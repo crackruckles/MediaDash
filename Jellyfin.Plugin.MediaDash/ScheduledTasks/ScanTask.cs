@@ -145,6 +145,16 @@ public sealed class ScanTask : IScheduledTask
             _logger.LogInformation("Stopped automatic scan: Jellyfin's library scan started. Incomplete scanner results were not saved.");
             progress.Report(100);
         }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested && !libraryScanCancellation.Token.IsCancellationRequested)
+        {
+            // Issue #81: nobody cancelled; something inside the scan timed out. Report it as a
+            // failure with an Errors-tab entry instead of letting Jellyfin show "Cancelled".
+            outcome = "Failed";
+            failure = ex.Message;
+            _logger.LogWarning(ex, "MediaDash scan stopped: a step timed out.");
+            Api.Diagnostics.Record("ScanTask.Timeout.Run", "The scan stopped because a step (such as a network call or a tool) took too long and gave up. Results from this scan were not saved; the previous results are still shown. It runs again next time. If it keeps happening, check the server's internet connection and that your media drives respond quickly. Details: " + ex.Message);
+            throw new TimeoutException("A step of the MediaDash scan timed out: " + ex.Message, ex);
+        }
         catch (OperationCanceledException)
         {
             outcome = "Cancelled";
@@ -419,16 +429,28 @@ public sealed class ScanTask : IScheduledTask
                     issues = await scanner.ScanAsync(candidates, diagnostics?.Observe(scannerProgress) ?? scannerProgress, cancellationToken).ConfigureAwait(false);
                     cancellationToken.ThrowIfCancellationRequested();
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     scannerOutcome = "Cancelled";
                     throw;
                 }
                 catch (Exception ex)
                 {
+                    // Issue #81: an OperationCanceledException that is not ours (an internal timeout,
+                    // such as a network call giving up) is a failure of this one scanner. It used to
+                    // be rethrown and reported the whole scan as cancelled.
                     scannerOutcome = "Failed";
-                    _logger.LogWarning(ex, "MediaDash scanner {Type} failed; continuing with remaining scanners.", scanner.Type);
-                    Api.Diagnostics.Record("ScanTask." + scanner.GetType().Name + ".Failed", "The " + scanner.Type + " check failed this scan, so its results were not updated (the previous results are still shown). The other checks ran normally, and it will try again on the next scan. Details: " + ex.GetType().Name + ": " + ex.Message);
+                    if (ex is OperationCanceledException)
+                    {
+                        _logger.LogWarning(ex, "MediaDash scanner {Type} timed out; continuing with remaining scanners.", scanner.Type);
+                        Api.Diagnostics.Record("ScanTask.Timeout." + scanner.GetType().Name, "The " + scanner.Type + " check timed out this scan: a step (such as a network call or a tool) took too long and gave up. Its results were not updated (the previous results are still shown). The other checks ran normally, and it will try again on the next scan. If it keeps happening, check that the server can reach the internet and that your media drives respond quickly. Details: " + ex.Message);
+                    }
+                    else
+                    {
+                        _logger.LogWarning(ex, "MediaDash scanner {Type} failed; continuing with remaining scanners.", scanner.Type);
+                        Api.Diagnostics.Record("ScanTask." + scanner.GetType().Name + ".Failed", "The " + scanner.Type + " check failed this scan, so its results were not updated (the previous results are still shown). The other checks ran normally, and it will try again on the next scan. Details: " + ex.GetType().Name + ": " + ex.Message);
+                    }
+
                     Plugin.ScanScannersDone = i + 1;
                     continue;
                 }

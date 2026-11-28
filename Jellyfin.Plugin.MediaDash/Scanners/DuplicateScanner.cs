@@ -349,7 +349,9 @@ public sealed partial class DuplicateScanner : IScanner
         }
 
         var apiKey = string.IsNullOrWhiteSpace(Config.TvdbApiKey) ? Metadata.TvdbClient.ProjectApiKey : Config.TvdbApiKey.Trim();
-        var online = _tvdb is not null;
+        // Null until the first series that needs a TVDb episode list; then TVDb is tested once
+        // (issue #81) so an unreachable TVDb is skipped instead of costing a timeout.
+        bool? online = _tvdb is null ? false : null;
         foreach (var seriesId in groupKeys.Select(SeriesTvdbId).OfType<int>().Distinct())
         {
             if (_identities.TryGetEpisodeGuide(seriesId, TimeSpan.FromDays(7), out var cached))
@@ -358,7 +360,8 @@ public sealed partial class DuplicateScanner : IScanner
                 continue;
             }
 
-            if (!online)
+            online ??= await _tvdb!.IsAvailableAsync(cancellationToken).ConfigureAwait(false);
+            if (online == false)
             {
                 continue;
             }

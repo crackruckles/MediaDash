@@ -75,6 +75,14 @@ public sealed partial class MediaIdentityService
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(config);
         var apiKey = _tvdb is null ? null : string.IsNullOrWhiteSpace(config.TvdbApiKey) ? TvdbClient.ProjectApiKey : config.TvdbApiKey.Trim();
+        if (apiKey is not null && !await _tvdb!.IsAvailableAsync(cancellationToken).ConfigureAwait(false))
+        {
+            // Issue #81: TVDb can't be reached. Skip it for this scan instead of waiting on timeouts;
+            // Jellyfin's own ids, NFO files and name matching still group most series.
+            _logger.LogWarning("TVDb can't be reached; grouping series by Jellyfin ids, NFO files and folder names only this scan.");
+            apiKey = null;
+        }
+
         // Scan item lists carry episodes but not their Series containers, and a folder left behind by
         // an earlier move has no episodes at all; read every series from Jellyfin so each folder gets
         // an identity row and can be matched to its master.

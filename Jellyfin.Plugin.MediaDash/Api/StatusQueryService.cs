@@ -39,6 +39,7 @@ public sealed class StatusQueryService
     private readonly ILibraryManager _libraryManager;
     private readonly ITaskManager _taskManager;
     private readonly RunState _runState;
+    private readonly Metadata.TvdbReachability? _tvdb;
 
     /// <summary>Initializes a new instance of the <see cref="StatusQueryService"/> class.</summary>
     /// <param name="db">Plugin DB — source of the Playability RepairSummary aggregation (history table).</param>
@@ -48,6 +49,7 @@ public sealed class StatusQueryService
     /// <param name="libraryManager">Jellyfin library manager, used to enumerate library root paths for drive classification.</param>
     /// <param name="taskManager">Jellyfin task manager, used to look up the ScanTask and FixTask workers for progress reporting.</param>
     /// <param name="runState">Shared run-state holder (02-A), used to surface the fix-pause reason.</param>
+    /// <param name="tvdb">TVDb reachability state for the Overview banner.</param>
     public StatusQueryService(
         MediaDashDb db,
         IssueStore issues,
@@ -55,7 +57,8 @@ public sealed class StatusQueryService
         Fixers.RecycleBin recycleBin,
         ILibraryManager libraryManager,
         ITaskManager taskManager,
-        RunState runState)
+        RunState runState,
+        Metadata.TvdbReachability? tvdb = null)
     {
         _db = db;
         _issues = issues;
@@ -64,6 +67,7 @@ public sealed class StatusQueryService
         _libraryManager = libraryManager;
         _taskManager = taskManager;
         _runState = runState;
+        _tvdb = tvdb;
     }
 
     /// <summary>Builds the full <see cref="StatusResponse"/> payload for the dashboard.</summary>
@@ -304,6 +308,7 @@ public sealed class StatusQueryService
             RecycleBinRetentionDays = config.RecycleBinRetentionDays,
             LastFixRun = Plugin.LastFixRun,
             FixPauseReason = fixSnapshot.PauseReason,
+            FixPauseText = fixSnapshot.PauseReason is null ? null : _runState.GetPauseText(RunRole.Fix),
             CurrentOperationProgress = fixSnapshot.CurrentOperationProgress,
             RedownloadWarnings = Plugin.RedownloadWarnings,
             RecurringIssues = recurrences
@@ -313,7 +318,9 @@ public sealed class StatusQueryService
                 .Select(RecurringIssue.From)
                 .ToList(),
             RecurringIssueTotal = recurrences.Count,
-            Repair = _db.GetRepairSummary(DateTime.UtcNow.AddDays(-30).Ticks)
+            Repair = _db.GetRepairSummary(DateTime.UtcNow.AddDays(-30).Ticks),
+            Tvdb = _tvdb?.Snapshot(),
+            DatabaseHealth = Data.DatabaseIntegrity.Current
         };
     }
 
@@ -340,7 +347,8 @@ public sealed class StatusQueryService
             CurrentActivity = Plugin.CurrentActivity,
             CurrentActivityLabel = Plugin.CurrentActivityLabel,
             CurrentOperationProgress = fixSnapshot.CurrentOperationProgress,
-            FixPauseReason = fixSnapshot.PauseReason
+            FixPauseReason = fixSnapshot.PauseReason,
+            FixPauseText = fixSnapshot.PauseReason is null ? null : _runState.GetPauseText(RunRole.Fix)
         };
     }
 

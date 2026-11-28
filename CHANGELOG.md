@@ -4,6 +4,15 @@ Release notes for every published version are on GitHub Releases: https://github
 
 The Jellyfin plugin catalog also shows the changelog for each version — open **Dashboard → Plugins → Catalog** in your Jellyfin server, or read `manifest.json` in this repo.
 
+## 1.0.8.3 (2026-11-28)
+
+### Fixes and improvements
+
+- MediaDash now tests whether it can reach TVDb (api4.thetvdb.com) shortly after Jellyfin starts and before a scan needs it. When it can't, the Overview shows a **MediaDash can't reach TVDb** banner with a **Test again** button, and TVDb is skipped straight away instead of each scan waiting on 30-second timeouts. Media grouping and duplicate detection then match by Jellyfin's ids and file names only and may be less accurate; scans and fixes carry on. TVDb is tested again every 15 minutes. (#81)
+- A scanner or fix whose network call or tool times out now fails on its own and the rest of the scan or fix run continues, and the timeout is listed on the Errors tab (**Scan — a check timed out**, **Fix run — a step timed out**). Previously the timeout was treated as a cancellation, so Jellyfin showed the whole scan as cancelled with no explanation. A timeout outside a single check stops the run as failed (not cancelled) with its own Errors-tab entry. (#81)
+- Every banner and notice is now shown in your language, like the rest of MediaDash: the Overview banners (dry-run, update, recycle bin, low disk space, redownloads, recurring issues, TVDb, stale queue, post-Jellyfin-12 cleanup), the fix-run pause reasons, the database popup, the Recycle bin consolidation banner and the recycle bin free-space warnings in setup and Settings. Translations ship for German, Spanish, French, Italian, Dutch, Brazilian Portuguese, Russian and Simplified Chinese. The Recycle bin tab name is translated too.
+- MediaDash checks its database for damage every time Jellyfin starts. A damaged database is backed up next to the original (`mediadash.db.damaged-<date>`), then repaired by rebuilding its indexes or copying every readable record into a fresh database. If records were lost, or the database could not be repaired and MediaDash had to start an empty one, a popup on the dashboard says what happened and what to do until you acknowledge it. Every outcome is also listed on the Errors tab. (#81)
+
 ## 1.0.8.2 (2026-11-27)
 
 ### Features and improvements

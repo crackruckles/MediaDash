@@ -2174,12 +2174,13 @@
                 var warnEl = deps.view.querySelector('#mdBinDiskWarn');
                 if (!warnEl) return;
                 var freeGb = Math.round((info.FreeBytes || 0) / (1024 * 1024 * 1024));
+                var banner = deps.STR.banner || {};
                 warnEl.innerHTML =
-                    '<div style="margin-bottom:.5em;"><strong>Warning:</strong> ' +
-                    deps.esc(info.PathProbed || '(default location)') + ' has only ' + freeGb + ' GB free.</div>' +
-                    '<div style="margin-bottom:.7em;">MediaDash recommends at least 5 GB free before it uses a folder for the recycle bin (Jellyfin itself needs about 2 GB to keep running). You can pick a location with more room, or save these settings anyway if you know what you\'re doing — GitHub #58.</div>' +
-                    '<button is="emby-button" type="button" id="mdBinDiskWarnJump" class="raised" style="background:#dc2626;color:#fff;font-size:80%;margin-right:.5em;"><span class="material-icons" style="font-size:1em;vertical-align:-2px;margin-right:.3em;">arrow_downward</span><span>Go to Recycle bin settings</span></button>' +
-                    '<button is="emby-button" type="button" id="mdBinDiskWarnForce" class="raised" style="font-size:80%;"><span class="material-icons" style="font-size:1em;vertical-align:-2px;margin-right:.3em;">save</span><span>Save anyway</span></button>';
+                    '<div style="margin-bottom:.5em;"><strong>' + deps.esc(banner.binWarnWarning) + '</strong> ' +
+                    deps.esc(deps.fmt(banner.binWarnFree, info.PathProbed || banner.binWarnDefaultLocation, freeGb)) + '</div>' +
+                    '<div style="margin-bottom:.7em;">' + deps.esc(banner.binWarnSettingsBody) + '</div>' +
+                    '<button is="emby-button" type="button" id="mdBinDiskWarnJump" class="raised" style="background:#dc2626;color:#fff;font-size:80%;margin-right:.5em;"><span class="material-icons" style="font-size:1em;vertical-align:-2px;margin-right:.3em;">arrow_downward</span><span>' + deps.esc(banner.binWarnJump) + '</span></button>' +
+                    '<button is="emby-button" type="button" id="mdBinDiskWarnForce" class="raised" style="font-size:80%;"><span class="material-icons" style="font-size:1em;vertical-align:-2px;margin-right:.3em;">save</span><span>' + deps.esc(banner.binWarnForce) + '</span></button>';
                 warnEl.style.display = '';
                 var jumpBtn = warnEl.querySelector('#mdBinDiskWarnJump');
                 if (jumpBtn) {

@@ -122,11 +122,25 @@ public sealed class RunState
     /// <summary>Sets or clears the pause reason for a role. Sticky after Complete so the dashboard can explain a run that stopped early.</summary>
     /// <param name="role">Which slot's pause banner.</param>
     /// <param name="reason">Human-readable reason, or null to clear.</param>
-    public void SetPauseReason(RunRole role, string? reason)
+    /// <param name="text">The same reason as translatable parts for the dashboard (joined with spaces), or null when there is none.</param>
+    public void SetPauseReason(RunRole role, string? reason, IReadOnlyList<Api.LocalizedText>? text = null)
     {
         lock (_sync)
         {
-            Get(role).PauseReason = reason;
+            var slot = Get(role);
+            slot.PauseReason = reason;
+            slot.PauseText = reason is null ? null : text;
+        }
+    }
+
+    /// <summary>Gets the translatable parts of the current pause reason, or null.</summary>
+    /// <param name="role">Which slot.</param>
+    /// <returns>The parts, or null.</returns>
+    public IReadOnlyList<Api.LocalizedText>? GetPauseText(RunRole role)
+    {
+        lock (_sync)
+        {
+            return Get(role).PauseText;
         }
     }
 
@@ -433,6 +447,8 @@ public sealed class RunState
 
         public string? PauseReason { get; set; }
 
+        public IReadOnlyList<Api.LocalizedText>? PauseText { get; set; }
+
         public double? CurrentOperationProgress { get; set; }
 
         public void Reset()
@@ -443,6 +459,7 @@ public sealed class RunState
             Processed = 0;
             Total = 0;
             PauseReason = null;
+            PauseText = null;
             CurrentOperationProgress = null;
         }
     }

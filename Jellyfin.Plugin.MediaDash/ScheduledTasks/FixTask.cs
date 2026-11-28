@@ -202,6 +202,16 @@ public sealed class FixTask : IScheduledTask
             _logger.LogInformation("Stopped automatic fixes: Jellyfin's library scan started. Remaining issues stay queued.");
             progress.Report(100);
         }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested && !libraryScanCancellation.Token.IsCancellationRequested)
+        {
+            // Issue #81: nobody cancelled; something inside the fix run timed out. Report it as a
+            // failure with an Errors-tab entry instead of letting Jellyfin show "Cancelled".
+            outcome = "Failed";
+            failure = ex.Message;
+            _logger.LogWarning(ex, "MediaDash fix run stopped: a step timed out.");
+            Api.Diagnostics.Record("FixTask.RunTimedOut", "The fix run stopped because a step (such as a network call or a tool) took too long and gave up. Fixes that already finished are kept; the rest stay queued and run next time. Details: " + ex.Message);
+            throw new TimeoutException("A step of the MediaDash fix run timed out: " + ex.Message, ex);
+        }
         catch (OperationCanceledException)
         {
             outcome = "Cancelled";
@@ -302,12 +312,13 @@ public sealed class FixTask : IScheduledTask
             var capBytes = (long)pauseGb * 1024L * 1024L * 1024L;
             if (binSizeBytes >= capBytes)
             {
-                var msg = "Paused: recycle bin is at " + (binSizeBytes / (1024L * 1024L * 1024L)) + " GB (cap " + pauseGb + " GB). Empty it from the Recycle bin tab to resume.";
+                var binGb = binSizeBytes / (1024L * 1024L * 1024L);
+                var msg = "Paused: recycle bin is at " + binGb + " GB (cap " + pauseGb + " GB). Empty it from the Recycle bin tab to resume.";
                 _logger.LogInformation("Skipping fix run: {Msg}", msg);
                 Api.Diagnostics.Record("FixTask.RecycleBinFull", msg);
                 if (isManualRun)
                 {
-                    _runState.SetPauseReason(RunRole.Fix, msg);
+                    _runState.SetPauseReason(RunRole.Fix, msg, [new Api.LocalizedText("binFull", binGb, pauseGb)]);
                 }
 
                 progress.Report(100);
@@ -319,13 +330,13 @@ public sealed class FixTask : IScheduledTask
         // not disable-able — Jellyfin itself needs headroom, and recycling more files while the
         // volume is critically full risks corrupting the plugin data folder that lives alongside
         // the bin. 3 GB matches the Jellyfin runtime's ~2 GB working set plus a 1 GB safety.
-        if (!config.DryRun && IsBinVolumeCriticallyFull(out var floorMsg))
+        if (!config.DryRun && IsBinVolumeCriticallyFull(out var floorMsg, out var floorText))
         {
             _logger.LogInformation("Skipping fix run: {Msg}", floorMsg);
             Api.Diagnostics.Record("FixTask.BinVolumeCriticallyFull", floorMsg);
             if (isManualRun)
             {
-                _runState.SetPauseReason(RunRole.Fix, floorMsg);
+                _runState.SetPauseReason(RunRole.Fix, floorMsg, floorText);
             }
 
             progress.Report(100);
@@ -463,36 +474,43 @@ public sealed class FixTask : IScheduledTask
             if (isManualRun || allQueued.Count > 0)
             {
                 var reasons = new List<string>();
+                var reasonText = new List<Api.LocalizedText> { new("noWork") };
                 var disabledCount = allQueued.Count(i => config.GetFixMode(i.Type) != FixMode.Off && disabled.Contains(i.Type.ToString(), StringComparer.Ordinal));
                 if (offCount > 0)
                 {
                     reasons.Add(offCount + " approved issue(s) have their type set to Off. Check Settings → What to fix.");
+                    reasonText.Add(new("noWorkOff", offCount));
                 }
 
                 if (disabledCount > 0)
                 {
                     reasons.Add(disabledCount + " approved issue(s) have their fixer disabled. Re-enable it in Settings → Fix order.");
+                    reasonText.Add(new("noWorkDisabled", disabledCount));
                 }
 
                 if (scopedOut > 0)
                 {
                     reasons.Add(scopedOut + " approved issue(s) are outside enabled libraries. Check Settings → Libraries; moved files may need a rescan.");
+                    reasonText.Add(new("noWorkScopedOut", scopedOut));
                 }
 
                 if (allQueued.Count > offCount + disabledCount + scopedOut)
                 {
                     reasons.Add("Other approved issues were refused by the current fix policy. Review them on the Issues tab.");
+                    reasonText.Add(new("noWorkRefused"));
                 }
 
                 if (allQueued.Count == 0)
                 {
-                    reasons.Add(_issues.GetIssues(status: IssueStatus.Detected).Any(i => FixableTypes.Contains(i.Type))
+                    var anyDetected = _issues.GetIssues(status: IssueStatus.Detected).Any(i => FixableTypes.Contains(i.Type));
+                    reasons.Add(anyDetected
                         ? "No fixes are approved or automatically eligible. Review the Issues tab and approve the fixes you want; check their mode in Settings → What to fix."
                         : "There are no fixable issues waiting. Click Scan now to look for new issues.");
+                    reasonText.Add(new(anyDetected ? "noWorkNoneApproved" : "noWorkNoneWaiting"));
                 }
 
                 var noWorkReason = "No fixes ran. " + string.Join(" ", reasons);
-                _runState.SetPauseReason(RunRole.Fix, noWorkReason);
+                _runState.SetPauseReason(RunRole.Fix, noWorkReason, reasonText);
                 Plugin.LastFixRun = new Api.FixRunSummary
                 {
                     FinishedAtUtc = DateTime.UtcNow,
@@ -616,13 +634,13 @@ public sealed class FixTask : IScheduledTask
                 // Re-check the free-space floor between items — a single big remux can shift the bin
                 // volume by many GB. If we cross the floor mid-run, drop the remaining queue rather
                 // than fill the disk to empty.
-                if (!config.DryRun && IsBinVolumeCriticallyFull(out var midRunFloorMsg))
+                if (!config.DryRun && IsBinVolumeCriticallyFull(out var midRunFloorMsg, out var midRunFloorText))
                 {
                     _logger.LogInformation("Pausing fix run mid-queue: {Msg}", midRunFloorMsg);
                     Api.Diagnostics.Record("FixTask.BinVolumeCriticallyFull", midRunFloorMsg);
                     if (isManualRun)
                     {
-                        _runState.SetPauseReason(RunRole.Fix, midRunFloorMsg);
+                        _runState.SetPauseReason(RunRole.Fix, midRunFloorMsg, midRunFloorText);
                     }
 
                     break;
@@ -650,13 +668,14 @@ public sealed class FixTask : IScheduledTask
                     var midCapBytes = (long)pauseGb * 1024L * 1024L * 1024L;
                     if (midBinBytes >= midCapBytes)
                     {
+                        var midBinGb = midBinBytes / (1024L * 1024L * 1024L);
                         var msg = "Paused mid-run: recycle bin crossed the " + pauseGb + " GB cap (now "
-                            + (midBinBytes / (1024L * 1024L * 1024L)) + " GB). Empty it from the Recycle bin tab to resume.";
+                            + midBinGb + " GB). Empty it from the Recycle bin tab to resume.";
                         _logger.LogInformation("Pausing fix run mid-queue: {Msg}", msg);
                         Api.Diagnostics.Record("FixTask.RecycleBinFull", msg);
                         if (isManualRun)
                         {
-                            _runState.SetPauseReason(RunRole.Fix, msg);
+                            _runState.SetPauseReason(RunRole.Fix, msg, [new Api.LocalizedText("binFullMidRun", pauseGb, midBinGb)]);
                         }
 
                         break;
@@ -676,7 +695,7 @@ public sealed class FixTask : IScheduledTask
                         // Manual run: the user is standing at the dashboard waiting for this to finish, so pause
                         // rather than break. Re-poll every 30 s. The user can bail out via Stop, unstick the loop
                         // by flipping _runState.FixIgnoreActivity, or wait for the viewer to finish.
-                        _runState.SetPauseReason(RunRole.Fix, "Paused: someone is watching. Click 'Ignore activity' to resume anyway.");
+                        _runState.SetPauseReason(RunRole.Fix, "Paused: someone is watching. Click 'Ignore activity' to resume anyway.", [new Api.LocalizedText("watching")]);
                         _logger.LogInformation("Fix run paused for viewer activity; waiting for idle or ignore-flag.");
                         while (config.PauseDuringPlayback
                             && !_runState.FixIgnoreActivity
@@ -1045,9 +1064,10 @@ public sealed class FixTask : IScheduledTask
 
     // Reads free space on the bin volume; returns true when it's below the floor. Reason string is
     // set only when true, phrased for direct display in the dashboard's pause banner.
-    private bool IsBinVolumeCriticallyFull(out string reason)
+    private bool IsBinVolumeCriticallyFull(out string reason, out Api.LocalizedText[] text)
     {
         reason = string.Empty;
+        text = [];
         try
         {
             var binRoot = _recycleBin.GetEffectiveRoot();
@@ -1065,6 +1085,7 @@ public sealed class FixTask : IScheduledTask
 
             var freeGb = (int)(free / (1024L * 1024 * 1024));
             reason = "Paused: bin volume '" + drive.RootDirectory.FullName + "' has " + freeGb + " GB free. Jellyfin needs 2 GB of free space to run so MediaDash requires 3 GB to ensure nothing goes wrong. Free some space (empty the recycle bin, move files off this volume) and the next run will resume.";
+            text = [new Api.LocalizedText("binVolumeLow", drive.RootDirectory.FullName, freeGb)];
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

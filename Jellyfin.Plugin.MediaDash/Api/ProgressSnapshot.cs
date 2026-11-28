@@ -42,4 +42,7 @@ public sealed class ProgressSnapshot
 
     /// <summary>Gets or sets the human-readable pause/no-work reason, if any.</summary>
     public string? FixPauseReason { get; set; }
+
+    /// <summary>Gets or sets <see cref="FixPauseReason"/> as translatable parts, or null.</summary>
+    public System.Collections.Generic.IReadOnlyList<LocalizedText>? FixPauseText { get; set; }
 }

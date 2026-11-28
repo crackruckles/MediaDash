@@ -303,21 +303,99 @@
                 try { localStorage.setItem(lowSpaceDismissedKey(root), String(Date.now() + LOW_SPACE_DISMISS_MS)); } catch (e) {}
             }
 
+            // Banner strings in the user's language (STR.banner, merged from the locale file).
+            function L(key) {
+                var table = deps.STR.banner || {};
+                return typeof table[key] === 'string' ? table[key] : '';
+            }
+            function Lf(key) {
+                return deps.fmt.apply(null, [L(key)].concat(Array.prototype.slice.call(arguments, 1)));
+            }
+
+            // Fix pause / no-work reason in the user's language. The server sends the reason as
+            // keys + values (FixPauseText) beside its English text; any unknown key falls back to English.
+            function localizedPause(parts, fallback) {
+                var table = deps.STR.pause || {};
+                if (!parts || !parts.length) return fallback;
+                var out = [];
+                for (var i = 0; i < parts.length; i++) {
+                    var template = table[parts[i].Key];
+                    if (typeof template !== 'string') return fallback;
+                    out.push(deps.fmt.apply(null, [template].concat(parts[i].Args || [])));
+                }
+                return out.join(' ');
+            }
+
+            // Issue #81: TVDb can't be reached. Shown while the last test failed; "Test again" and the
+            // session dismiss are wired in page-controller.js.
+            function renderTvdbWarning(tvdb) {
+                var banner = deps.view.querySelector('#mdTvdbWarn');
+                if (!banner) return;
+                if (tvdb && tvdb.Reachable === false && !deps.bannerDismissed('mdTvdbWarn')) {
+                    deps.view.querySelector('#mdTvdbWarnText').textContent = Lf('tvdbBody', tvdb.Host || 'api4.thetvdb.com');
+                    var when = tvdb.CheckedAtUtc ? new Date(tvdb.CheckedAtUtc).toLocaleString() : '';
+                    deps.view.querySelector('#mdTvdbWarnDetail').textContent =
+                        (when ? Lf('tvdbLastTested', when) : '') + (tvdb.Error ? (when ? ': ' : '') + tvdb.Error : '');
+                    banner.style.display = '';
+                } else {
+                    banner.style.display = 'none';
+                }
+            }
+
+            // Startup database check popup. The server only sends DatabaseHealth when the user must be
+            // told (repaired with lost records, reset to empty, or unrepairable) and keeps sending it
+            // until "I understand" acknowledges it. Shown once per report per page load. The text is
+            // built here from the state so it appears in the user's language; the Errors tab keeps
+            // the server's full English message.
+            var dbHealthShownFor = null;
+            var DB_HEALTH_STATES = ['Healthy', 'Repaired', 'RepairedWithDataLoss', 'Reset', 'Unrepairable'];
+            function renderDatabaseHealth(health) {
+                var dialog = deps.view.querySelector('#mdDbHealthDialog');
+                if (!dialog) return;
+                if (!health) {
+                    dialog.style.display = '';
+                    return;
+                }
+                var key = String(health.CheckedAtUtc || '') + '|' + String(health.State);
+                if (dbHealthShownFor === key) return;
+                dbHealthShownFor = key;
+                var state = typeof health.State === 'number' ? DB_HEALTH_STATES[health.State] : health.State;
+                var title = { RepairedWithDataLoss: 'dbTitleDataLoss', Reset: 'dbTitleReset', Unrepairable: 'dbTitleUnrepairable' }[state] || 'dbTitleProblem';
+                var tables = (deps.STR.banner && deps.STR.banner.dbTables) || {};
+                var lost = (health.LostTables || []).map(function (t) { return tables[t] || t; }).join(', ');
+                var body = state === 'RepairedWithDataLoss' ? Lf('dbBodyDataLoss', lost)
+                    : state === 'Reset' ? L('dbBodyReset')
+                    : L('dbBodyUnrepairable');
+                if (health.BackupPath) body += '\n\n' + Lf('dbBackup', health.BackupPath);
+                deps.view.querySelector('#mdDbHealthTitle').textContent = L(title);
+                deps.view.querySelector('#mdDbHealthWhen').textContent = health.CheckedAtUtc
+                    ? Lf('dbWhen', new Date(health.CheckedAtUtc).toLocaleString())
+                    : '';
+                var message = deps.view.querySelector('#mdDbHealthMessage');
+                message.textContent = body;
+                message.style.whiteSpace = 'pre-line';
+                dialog.style.display = 'flex';
+                var ok = dialog.querySelector('#mdDbHealthOk');
+                if (ok) setTimeout(function () { ok.focus(); }, 0);
+            }
+
             function renderLowSpaceWarnings(drives) {
                 var host = deps.view.querySelector('#mdLowSpaceWarnings');
                 if (!host) return;
                 var warned = drives.filter(function (d) { return d.LowSpaceWarning && !lowSpaceIsDismissed(d.Root); });
                 if (warned.length === 0) { host.innerHTML = ''; return; }
                 host.innerHTML = warned.map(function (d) {
-                    var role = d.IsLibraryDrive ? 'Library drive' : (d.IsPluginDataDrive ? 'Plugin data drive' : (d.IsRecycleBinDrive ? 'Recycle bin drive' : 'Drive'));
+                    var roleKey = d.IsLibraryDrive ? 'lowSpaceLibrary' : (d.IsPluginDataDrive ? 'lowSpacePluginData' : (d.IsRecycleBinDrive ? 'lowSpaceBin' : 'lowSpaceDrive'));
+                    var usedPct = d.TotalBytes > 0 ? Math.floor((d.TotalBytes - d.FreeBytes) * 100 / d.TotalBytes) : 0;
+                    var lowText = d.TotalBytes > 0 ? Lf('lowSpaceBody', usedPct, deps.bytes(d.FreeBytes)) : d.LowSpaceWarning;
                     return '<div class="mdLowSpaceBanner" data-root="' + deps.esc(d.Root) + '" style="margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(245,158,11,.16);border:2px solid #f59e0b;">' +
                         '<div style="display:flex;gap:.8em;align-items:center;flex-wrap:wrap;">' +
                         '<span class="material-icons" style="color:#f59e0b;font-size:1.5em;">warning</span>' +
                         '<div style="flex:1;min-width:20em;">' +
-                        '<div style="font-weight:600;color:#f59e0b;">' + deps.esc(role) + ' ' + deps.esc(d.Root) + '</div>' +
-                        '<div class="fieldDescription" style="margin-top:.2em;">' + deps.esc(d.LowSpaceWarning) + '</div>' +
+                        '<div style="font-weight:600;color:#f59e0b;">' + deps.esc(Lf(roleKey, d.Root)) + '</div>' +
+                        '<div class="fieldDescription" style="margin-top:.2em;">' + deps.esc(lowText) + '</div>' +
                         '</div>' +
-                        '<button is="emby-button" type="button" class="mdLowSpaceDismiss" style="background:transparent;border:0;color:#f59e0b;padding:.3em;min-width:0;" title="Hide this warning for 7 days on this drive."><span class="material-icons" style="font-size:1.2em;">close</span></button>' +
+                        '<button is="emby-button" type="button" class="mdLowSpaceDismiss" style="background:transparent;border:0;color:#f59e0b;padding:.3em;min-width:0;" title="' + deps.esc(L('lowSpaceDismissTitle')) + '"><span class="material-icons" style="font-size:1.2em;">close</span></button>' +
                         '</div>' +
                         '</div>';
                 }).join('');
@@ -889,7 +967,9 @@
                     busy.fix = false;
                     progressStart.fixPendingBase = 0;
                     setProgress(false);
-                    state.textContent = curr && curr.FinishedAtUtc !== prevFinishedAt && curr.NoWorkReason ? curr.NoWorkReason : deps.STR.fixDone;
+                    state.textContent = curr && curr.FinishedAtUtc !== prevFinishedAt && curr.NoWorkReason
+                        ? (curr.NoWorkReason === s.FixPauseReason ? localizedPause(s.FixPauseText, curr.NoWorkReason) : curr.NoWorkReason)
+                        : deps.STR.fixDone;
                     if (deps.view.querySelector('#mdTab-history').style.display !== 'none' && deps.historyTab) deps.historyTab.activate();
                 } else if (s.LastScanCompletedUtc || s.LastScanUtc) {
                     setProgress(false);
@@ -925,7 +1005,7 @@
                 var pauseNote = deps.view.querySelector('#mdFixPauseNote');
                 var fixNote = s.FixPauseReason;
                 if (!s.IsScanning && fixNote) {
-                    deps.view.querySelector('#mdFixPauseText').textContent = fixNote;
+                    deps.view.querySelector('#mdFixPauseText').textContent = localizedPause(s.FixPauseText, fixNote);
                     pauseNote.style.display = 'flex';
                 } else {
                     pauseNote.style.display = 'none';
@@ -951,15 +1031,14 @@
                 var recycleWarn = deps.view.querySelector('#mdRecycleWarn');
                 if (s.RecycleBinCrossVolume && !deps.bannerDismissed('mdRecycleWarn')) {
                     recycleWarn.style.display = '';
-                    deps.view.querySelector('#mdRecycleWarnText').textContent =
-                        'The recycle bin is at "' + (s.RecycleBinPath || '') + '", which is on a different volume than your library. ' +
-                        'Recycling files requires copying them across — needs matching free space and fails when the bin volume fills up. ' +
-                        'Move the recycle bin onto the same volume as your media (e.g. "/mnt/media/.mediadash-recycle") to make recycles instant.';
+                    deps.view.querySelector('#mdRecycleWarnText').textContent = Lf('recycleCrossVolume', s.RecycleBinPath || '');
                 } else {
                     recycleWarn.style.display = 'none';
                 }
 
                 renderLowSpaceWarnings(s.Drives || []);
+                renderTvdbWarning(s.Tvdb);
+                renderDatabaseHealth(s.DatabaseHealth);
 
                 // Stale-queue banner: the last completed fix run recorded queued items outside
                 // any enabled library. Session-dismissible via the standard dismissBanner path
@@ -969,9 +1048,7 @@
                 if (staleWarn) {
                     var skipCount = (curr && curr.SkippedLibraryDisabled) || 0;
                     if (skipCount > 0 && !deps.bannerDismissed('mdStaleQueueWarn')) {
-                        deps.view.querySelector('#mdStaleQueueWarnText').textContent =
-                            skipCount + ' queued issue' + (skipCount === 1 ? '' : 's') +
-                            ' were skipped because their library is no longer enabled in Settings → Libraries. Re-enable the library to have them run, or clear them here (recoverable from the Issues tab via Revert).';
+                        deps.view.querySelector('#mdStaleQueueWarnText').textContent = Lf('staleQueue', skipCount);
                         staleWarn.style.display = '';
                     } else {
                         staleWarn.style.display = 'none';
@@ -983,24 +1060,24 @@
                 if (redl.length > 0 && !deps.bannerDismissed('mdRedownloadWarn')) {
                     redlBanner.style.display = '';
                     var artifactCount = redl.filter(function (w) { return w.LikelySubtitleBugArtifact; }).length;
-                    var leadText = redl.length + ' file' + (redl.length === 1 ? '' : 's') + ' flagged since the last scan.';
+                    var leadText = Lf('redownloadLead', redl.length);
                     if (artifactCount > 0) {
-                        leadText += ' ' + artifactCount + ' look like leftovers from a pre-0.9.9 subtitle-fixer bug that deleted the file (not a real redownload) — see the marked rows below.';
+                        leadText += ' ' + Lf('redownloadArtifacts', artifactCount);
                     }
                     deps.view.querySelector('#mdRedownloadWarnLead').textContent = leadText;
                     var listEl = deps.view.querySelector('#mdRedownloadWarnList');
                     listEl.innerHTML = redl.map(function (w) {
                         var mb = function (b) { return (b / 1048576).toFixed(0) + ' MB'; };
                         var artifactTag = w.LikelySubtitleBugArtifact
-                            ? ' <span style="color:#f59e0b;font-weight:600;" title="This flag is likely a downstream effect of the pre-0.9.9 subtitle-fixer path-collision bug — the video was deleted by MediaDash and later refilled by *arr or a manual restore. Not an actual redownload of a re-encoded file.">[likely subtitle-bug artefact]</span>'
+                            ? ' <span style="color:#f59e0b;font-weight:600;" title="' + deps.esc(L('redownloadArtifactTitle')) + '">' + deps.esc(L('redownloadArtifactTag')) + '</span>'
                             : '';
                         var restoreBtn = w.LikelySubtitleBugArtifact
-                            ? ' <button type="button" class="mdRedownloadRestoreOpt" data-history-id="' + w.HistoryId + '" style="background:transparent;border:1px solid #f59e0b;color:#f59e0b;border-radius:6px;padding:.05em .5em;margin-left:.4em;font-size:.85em;cursor:pointer;" title="Find the smaller remuxed copy in the recycle bin and restore it here. Acknowledges the row after.">Restore optimized</button>'
+                            ? ' <button type="button" class="mdRedownloadRestoreOpt" data-history-id="' + w.HistoryId + '" style="background:transparent;border:1px solid #f59e0b;color:#f59e0b;border-radius:6px;padding:.05em .5em;margin-left:.4em;font-size:.85em;cursor:pointer;" title="' + deps.esc(L('redownloadRestoreTitle')) + '">' + deps.esc(L('redownloadRestore')) + '</button>'
                             : '';
-                        var ackBtn = ' <button type="button" class="mdRedownloadAck" data-history-id="' + w.HistoryId + '" style="background:transparent;border:1px solid #94a3b8;color:#94a3b8;border-radius:6px;padding:.05em .5em;margin-left:.4em;font-size:.85em;cursor:pointer;" title="Acknowledge this warning. The row stays in history; the banner stops flagging it on future scans.">Acknowledge</button>';
-                        return '<li title="' + deps.esc(w.Path) + '" data-history-id="' + w.HistoryId + '">' + deps.esc(w.Path.split(/[\\/]/).pop()) +
-                               ' — original ' + mb(w.OriginalBytes) + ' → shrunk → now back at ' + mb(w.CurrentBytes) +
-                               ' (fixed ' + new Date(w.FixedAtUtc).toLocaleDateString() + ')' + artifactTag + restoreBtn + ackBtn + '</li>';
+                        var ackBtn = ' <button type="button" class="mdRedownloadAck" data-history-id="' + w.HistoryId + '" style="background:transparent;border:1px solid #94a3b8;color:#94a3b8;border-radius:6px;padding:.05em .5em;margin-left:.4em;font-size:.85em;cursor:pointer;" title="' + deps.esc(L('redownloadAckTitle')) + '">' + deps.esc(L('redownloadAck')) + '</button>';
+                        return '<li title="' + deps.esc(w.Path) + '" data-history-id="' + w.HistoryId + '">' +
+                               deps.esc(Lf('redownloadRow', w.Path.split(/[\\/]/).pop(), mb(w.OriginalBytes), mb(w.CurrentBytes), new Date(w.FixedAtUtc).toLocaleDateString())) +
+                               artifactTag + restoreBtn + ackBtn + '</li>';
                     }).join('');
                 } else {
                     redlBanner.style.display = 'none';
@@ -1013,16 +1090,16 @@
                 var recurTotal = s.RecurringIssueTotal || recur.length;
                 if (recurBanner && recur.length > 0 && !deps.bannerDismissed('mdRecurringWarn')) {
                     recurBanner.style.display = '';
-                    var recurLead = recurTotal + ' open issue' + (recurTotal === 1 ? ' has' : 's have') + ' come back after being fixed.';
+                    var recurLead = Lf('recurringLead', recurTotal);
                     if (recurTotal > recur.length) {
-                        recurLead += ' The ' + recur.length + ' that came back most often are listed.';
+                        recurLead += ' ' + Lf('recurringListed', recur.length);
                     }
                     deps.view.querySelector('#mdRecurringWarnLead').textContent = recurLead;
                     deps.view.querySelector('#mdRecurringWarnList').innerHTML = recur.map(function (r) {
                         var typeTitle = (deps.STR.types[r.Type] || { title: r.Type }).title;
-                        var times = r.TimesFixed === 1 ? 'fixed once before' : 'fixed ' + r.TimesFixed + ' times before';
+                        var times = r.TimesFixed === 1 ? L('recurringFixedOnce') : Lf('recurringFixedTimes', r.TimesFixed);
                         var last = r.LastFixMessage
-                            ? '<div style="opacity:.75;">Last fix (' + new Date(r.LastFixedAtUtc).toLocaleString() + (r.LastFixSucceeded ? '' : ', changed nothing') + '): ' + deps.esc(r.LastFixMessage) + '</div>'
+                            ? '<div style="opacity:.75;">' + deps.esc(Lf(r.LastFixSucceeded ? 'recurringLastFix' : 'recurringLastFixNothing', new Date(r.LastFixedAtUtc).toLocaleString(), r.LastFixMessage)) + '</div>'
                             : '';
                         return '<li style="margin-bottom:.35em;" title="' + deps.esc(r.Path) + '"><span style="font-family:monospace;">' + deps.esc(r.Path) + '</span>' +
                                ' <span style="color:#fbbf24;">— ' + deps.esc(typeTitle) + ', ' + times + '</span>' + last + '</li>';

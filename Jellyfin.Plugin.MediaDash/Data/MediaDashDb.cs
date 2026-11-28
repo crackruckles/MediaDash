@@ -57,6 +57,10 @@ public sealed class MediaDashDb
         _moves = new MediaMoveStore(_connectionFactory);
         _identities = new MediaIdentityStore(_connectionFactory);
 
+        // Integrity check before the schema is touched: a damaged file is backed up and repaired (or
+        // replaced with an empty database) here, so the rest of startup works on a usable file.
+        var integrity = CheckIntegrity(dbPath);
+
         SqliteConnection connection;
         try
         {
@@ -104,6 +108,9 @@ public sealed class MediaDashDb
         // the redownload-warning banner until the next scan. PluginState.Attach rehydrates them
         // from the plugin_state table; the property setters on Plugin write back through.
         Api.PluginState.Attach(this);
+
+        // Errors-tab entry plus, for results that affect the user, the popup on the dashboard.
+        DatabaseIntegrity.Publish(this, integrity);
     }
 
     /// <summary>
@@ -198,6 +205,24 @@ public sealed class MediaDashDb
                 // separate status UPDATE path for a migration or erase unrelated approvals.
                 RecordFixOutcome([], [issue.Id], [IssueStatus.Queued], IssueStatus.Detected, issue);
             }
+        }
+    }
+
+    private static Api.DatabaseHealth CheckIntegrity(string dbPath)
+    {
+        try
+        {
+            return DatabaseIntegrity.CheckAndRepair(dbPath);
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // The check must never stop MediaDash from starting; the normal open below reports real failures.
+            return new Api.DatabaseHealth
+            {
+                State = Api.DatabaseHealthState.Healthy,
+                CheckedAtUtc = DateTime.UtcNow,
+                Message = "Integrity check could not run: " + ex.Message
+            };
         }
     }
 

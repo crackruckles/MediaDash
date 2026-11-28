@@ -443,6 +443,23 @@ public sealed class FixExecutorTests : IDisposable
             await executor.ExecuteAsync(SinglePlan(Load(id)), withinEnabledLibrary: true, NullProgress, cts.Token));
     }
 
+    [Fact]
+    public async Task ExecuteAsync_InternalTimeoutFailsOnlyThisFix()
+    {
+        // Issue #81: a step that gives up on its own (HttpClient/ffmpeg timeout) surfaces as an
+        // OperationCanceledException while the run's token is not cancelled. That must fail this
+        // fix, not stop the whole run as if the user pressed Stop.
+        var id = SeedQueued(IssueType.Playability, "");
+        var executor = NewExecutor(new StubFixer(IssueType.Playability, _ => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.")));
+
+        var result = await executor.ExecuteAsync(SinglePlan(Load(id)), withinEnabledLibrary: true, NullProgress, CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.False(result!.Result.Success);
+        Assert.Equal(FixReason.Unknown, result.Result.Reason);
+        Assert.Contains("timed out", result.Result.Message);
+    }
+
     private static IProgress<double> NullProgress => new Progress<double>(_ => { });
 
     /// <summary>

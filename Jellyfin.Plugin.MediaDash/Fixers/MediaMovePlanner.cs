@@ -106,7 +106,7 @@ public sealed partial class MediaMovePlanner
             {
                 masters = await _identities.ResolveSeriesMastersAsync(items, config, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 // Identity matching only refines grouping; name-based grouping still runs without it.
                 Api.Diagnostics.Record("MediaMove.Identity", "TVDb matching failed, so this scan grouped series by their names only. It will try again on the next scan; if this keeps happening, check that the server can reach the internet. Details: " + ex.Message);
