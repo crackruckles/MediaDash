@@ -348,7 +348,7 @@
             // built here from the state so it appears in the user's language; the Errors tab keeps
             // the server's full English message.
             var dbHealthShownFor = null;
-            var DB_HEALTH_STATES = ['Healthy', 'Repaired', 'RepairedWithDataLoss', 'Reset', 'Unrepairable'];
+            var DB_HEALTH_STATES = ['Healthy', 'Repaired', 'RepairedWithDataLoss', 'Reset', 'Unrepairable', 'Unusable'];
             function renderDatabaseHealth(health) {
                 var dialog = deps.view.querySelector('#mdDbHealthDialog');
                 if (!dialog) return;
@@ -360,11 +360,12 @@
                 if (dbHealthShownFor === key) return;
                 dbHealthShownFor = key;
                 var state = typeof health.State === 'number' ? DB_HEALTH_STATES[health.State] : health.State;
-                var title = { RepairedWithDataLoss: 'dbTitleDataLoss', Reset: 'dbTitleReset', Unrepairable: 'dbTitleUnrepairable' }[state] || 'dbTitleProblem';
+                var title = { RepairedWithDataLoss: 'dbTitleDataLoss', Reset: 'dbTitleReset', Unrepairable: 'dbTitleUnrepairable', Unusable: 'dbTitleUnusable' }[state] || 'dbTitleProblem';
                 var tables = (deps.STR.banner && deps.STR.banner.dbTables) || {};
                 var lost = (health.LostTables || []).map(function (t) { return tables[t] || t; }).join(', ');
                 var body = state === 'RepairedWithDataLoss' ? Lf('dbBodyDataLoss', lost)
                     : state === 'Reset' ? L('dbBodyReset')
+                    : state === 'Unusable' ? L('dbBodyUnusable')
                     : L('dbBodyUnrepairable');
                 if (health.BackupPath) body += '\n\n' + Lf('dbBackup', health.BackupPath);
                 deps.view.querySelector('#mdDbHealthTitle').textContent = L(title);

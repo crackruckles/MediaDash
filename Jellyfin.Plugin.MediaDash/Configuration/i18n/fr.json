@@ -210,6 +210,8 @@
     "binFullTitle":  "La corbeille contient {0} dans {1} fichier(s)",
     "binFullBody":  "Les fichiers sont supprimés automatiquement après la durée de conservation définie dans Paramètres → Corbeille. Restaurez ce que vous voulez garder, ou videz la corbeille pour récupérer l'espace maintenant.",
     "banner":  {
+        "dbBodyUnusable": "MediaDash ne peut pas ouvrir ni écrire sa base de données (le fichier est peut-être en lecture seule ou appartient à un autre utilisateur, ou le disque est plein). Jellyfin et MediaDash continuent de fonctionner avec une base de données temporaire et vide : rien de ce que MediaDash enregistre maintenant ne sera conservé après un redémarrage, et les corrections sont en pause pour qu'aucune ne perde ses informations d'annulation. Vérifiez que l'utilisateur sous lequel tourne Jellyfin peut lire et écrire le dossier de données de MediaDash, puis redémarrez Jellyfin. Votre base de données d'origine n'a pas été modifiée. Les détails sont dans l'onglet Erreurs.",
+        "dbTitleUnusable": "MediaDash ne peut pas enregistrer dans sa base de données",
         "tvdbBody": "MediaDash n'a pas pu se connecter à {0} et ignore donc TVDb pour le moment. Le regroupement des médias et la détection des doublons peuvent être moins précis : les séries et films ne sont identifiés que par les identifiants de Jellyfin et les noms de fichiers. Les analyses et corrections continuent normalement. Si Jellyfin tourne dans Docker ou derrière un pare-feu ou un VPN, vérifiez que le serveur peut ouvrir https://{0}, puis cliquez sur Tester à nouveau.",
         "tvdbLastTested": "Dernier test : {0}",
         "tvdbBackTitle": "TVDb est de nouveau joignable",
@@ -285,6 +287,7 @@
         "binWarnForce": "Enregistrer quand même"
     },
     "pause":  {
+        "dbFallback": "Les corrections sont en pause : MediaDash ne peut pas enregistrer dans sa base de données, les informations d'annulation seraient perdues. Consultez l'onglet Erreurs, corrigez les permissions du fichier de base de données, puis redémarrez Jellyfin.",
         "binFull": "En pause : la corbeille occupe {0} Go (limite {1} Go). Videz-la depuis l'onglet Corbeille pour reprendre.",
         "binFullMidRun": "En pause en cours d'exécution : la corbeille a dépassé la limite de {0} Go (maintenant {1} Go). Videz-la depuis l'onglet Corbeille pour reprendre.",
         "binVolumeLow": "En pause : le disque de la corbeille « {0} » n'a que {1} Go libres. Jellyfin a besoin de 2 Go libres pour fonctionner, donc MediaDash exige 3 Go par sécurité. Libérez de l'espace (videz la corbeille ou déplacez des fichiers de ce disque) et la prochaine exécution reprendra.",

@@ -87,6 +87,44 @@ public sealed class DatabaseIntegrityTests : IDisposable
     }
 
     [Fact]
+    public void TruncatedFileKeepsEveryTableThatSurvived()
+    {
+        // Found on the test hosts: a file cut short (failed copy, full disk during a backup restore)
+        // used to end in a reset because ATTACH refuses the whole file. The rows before the cut are
+        // still readable.
+        CreateWithIssues(20);
+        using (var connection = OpenRaw())
+        {
+            using var tx = connection.BeginTransaction();
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "INSERT INTO probe_cache (path, size, mtime_utc, probed_at_utc, json) VALUES (@p, 1, 1, 1, @j)";
+            var path = cmd.Parameters.Add("@p", SqliteType.Text);
+            cmd.Parameters.AddWithValue("@j", new string('x', 900));
+            for (var i = 0; i < 2000; i++)
+            {
+                path.Value = "/media/cache-" + i.ToString(CultureInfo.InvariantCulture) + ".mkv";
+                cmd.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+        }
+
+        SqliteConnection.ClearAllPools();
+        using (var file = new FileStream(DbPath, FileMode.Open, FileAccess.ReadWrite))
+        {
+            file.SetLength(file.Length * 7 / 10);
+        }
+
+        var result = DatabaseIntegrity.CheckAndRepair(DbPath);
+
+        Assert.Equal(DatabaseHealthState.Repaired, result.State);
+        Assert.Null(DatabaseIntegrity.FindProblem(DbPath));
+        Assert.Equal(20, CountRows("issues"));
+        Assert.InRange(CountRows("probe_cache"), 1, 1999);
+    }
+
+    [Fact]
     public void UnreadableFileIsReplacedWithAnEmptyDatabaseAndKeptAsABackup()
     {
         var garbage = Enumerable.Range(0, 8192).Select(i => (byte)(i * 31)).ToArray();
@@ -104,6 +142,51 @@ public sealed class DatabaseIntegrityTests : IDisposable
         // MediaDash then starts on a fresh database.
         var db = new MediaDashDb(DbPath);
         Assert.Empty(db.Issues.GetIssues(IssueType.AudioLanguage));
+    }
+
+    [Fact]
+    public void ReadOnlyDatabaseFallsBackInsteadOfStoppingJellyfin()
+    {
+        // Found on the test hosts: a read-only mediadash.db threw out of the constructor while
+        // Jellyfin was starting, and Jellyfin itself failed to start.
+        CreateWithIssues(3);
+        var fallbackDir = Path.Combine(_dir.FullName, "fallback");
+        MakeReadOnly(DbPath, true);
+        try
+        {
+            var before = File.ReadAllBytes(DbPath);
+            var db = new MediaDashDb(DbPath, fallbackDir);
+
+            Assert.NotNull(db.FallbackPath);
+            Assert.StartsWith(fallbackDir, db.FallbackPath, StringComparison.Ordinal);
+            var saved = db.GetState(DatabaseIntegrity.StateKey);
+            Assert.NotNull(saved);
+            Assert.Contains("\"State\":5", saved, StringComparison.Ordinal);
+            Assert.Empty(db.Issues.GetIssues(IssueType.AudioLanguage));
+            Assert.Equal(before, File.ReadAllBytes(DbPath));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            MakeReadOnly(DbPath, false);
+        }
+
+        // Once the file is writable again, the next start uses it normally.
+        var fixedDb = new MediaDashDb(DbPath, fallbackDir);
+        Assert.Null(fixedDb.FallbackPath);
+        Assert.Equal(3, fixedDb.Issues.GetIssues(IssueType.AudioLanguage).Count);
+    }
+
+    private static void MakeReadOnly(string path, bool readOnly)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(path, readOnly ? FileAttributes.ReadOnly : FileAttributes.Normal);
+        }
+        else
+        {
+            File.SetUnixFileMode(path, readOnly ? UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        }
     }
 
     [Fact]
@@ -145,6 +228,9 @@ public sealed class DatabaseIntegrityTests : IDisposable
             null);
 
         // Fold the WAL into the main file and close everything so the file on disk is complete.
+        // MediaDashDb's pooled connections must close first, or the journal-mode change waits out
+        // SQLite's 30-second busy timeout.
+        SqliteConnection.ClearAllPools();
         using (var connection = OpenRaw())
         {
             using var cmd = connection.CreateCommand();

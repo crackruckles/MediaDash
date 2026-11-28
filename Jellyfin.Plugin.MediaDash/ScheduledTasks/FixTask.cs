@@ -145,6 +145,17 @@ public sealed class FixTask : IScheduledTask
         var config = _configProvider.GetSnapshot();
         var isManualRun = _runState.ConsumeBypassIdleCheck(RunRole.Fix);
 
+        // MediaDash is running on a temporary database because its real one can't be used. Fixes
+        // would recycle files whose undo records disappear at the next restart, so none run.
+        if (_db.FallbackPath is not null)
+        {
+            const string FallbackMsg = "Fixes are paused: MediaDash can't save to its database, so a fix's undo record would be lost. See the Errors tab, fix the database file's permissions, then restart Jellyfin.";
+            _logger.LogWarning("Skipping fix run: MediaDash is running on a temporary database.");
+            _runState.SetPauseReason(RunRole.Fix, FallbackMsg, [new Api.LocalizedText("dbFallback")]);
+            progress.Report(100);
+            return;
+        }
+
         if (config.PauseDuringPlayback && !isManualRun && IdleCheck.IsServerBusy(_sessionManager))
         {
             _logger.LogInformation("Skipping fix run: someone is watching or was recently active. Queued issues stay queued.");

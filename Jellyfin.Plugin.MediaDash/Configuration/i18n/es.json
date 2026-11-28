@@ -210,6 +210,8 @@
     "binFullTitle":  "La papelera contiene {0} en {1} archivo(s)",
     "binFullBody":  "Los archivos se eliminan automáticamente tras el periodo de retención de Ajustes → Papelera. Restaura lo que quieras conservar o vacía la papelera para recuperar el espacio ahora.",
     "banner":  {
+        "dbBodyUnusable": "MediaDash no puede abrir ni escribir su base de datos (puede que el archivo sea de solo lectura o pertenezca a otro usuario, o que el disco esté lleno). Jellyfin y MediaDash siguen funcionando con una base de datos temporal y vacía: nada de lo que MediaDash registre ahora se conservará tras reiniciar, y las correcciones están en pausa para que ninguna pierda su información para deshacer. Asegúrate de que el usuario con el que se ejecuta Jellyfin puede leer y escribir la carpeta de datos de MediaDash y reinicia Jellyfin. Tu base de datos original no se ha modificado. Los detalles están en la pestaña Errores.",
+        "dbTitleUnusable": "MediaDash no puede guardar en su base de datos",
         "tvdbBody": "MediaDash no pudo conectar con {0}, así que omite TVDb por ahora. La agrupación de medios y la detección de duplicados pueden funcionar peor de lo normal: las series y películas solo se identifican por los ID de Jellyfin y los nombres de archivo. Los escaneos y las correcciones siguen con normalidad. Si Jellyfin se ejecuta en Docker o detrás de un cortafuegos o una VPN, comprueba que el servidor puede abrir https://{0} y pulsa Probar de nuevo.",
         "tvdbLastTested": "Última prueba: {0}",
         "tvdbBackTitle": "TVDb vuelve a estar disponible",
@@ -285,6 +287,7 @@
         "binWarnForce": "Guardar igualmente"
     },
     "pause":  {
+        "dbFallback": "Las correcciones están en pausa: MediaDash no puede guardar en su base de datos y se perdería la información para deshacerlas. Consulta la pestaña Errores, corrige los permisos del archivo de la base de datos y reinicia Jellyfin.",
         "binFull": "En pausa: la papelera ocupa {0} GB (límite {1} GB). Vacíala desde la pestaña Papelera para continuar.",
         "binFullMidRun": "En pausa a mitad de ejecución: la papelera superó el límite de {0} GB (ahora {1} GB). Vacíala desde la pestaña Papelera para continuar.",
         "binVolumeLow": "En pausa: la unidad de la papelera «{0}» tiene {1} GB libres. Jellyfin necesita 2 GB libres para funcionar, así que MediaDash exige 3 GB por seguridad. Libera espacio (vacía la papelera o mueve archivos de esta unidad) y la próxima ejecución continuará.",

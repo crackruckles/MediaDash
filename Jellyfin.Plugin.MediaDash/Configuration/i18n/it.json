@@ -210,6 +210,8 @@
     "binFullTitle":  "Il cestino contiene {0} in {1} file",
     "binFullBody":  "I file vengono eliminati automaticamente dopo il periodo di conservazione impostato in Impostazioni → Cestino. Ripristina ciò che vuoi tenere oppure svuota il cestino per recuperare subito lo spazio.",
     "banner":  {
+        "dbBodyUnusable": "MediaDash non riesce ad aprire o scrivere il suo database (il file potrebbe essere di sola lettura o appartenere a un altro utente, oppure il disco è pieno). Jellyfin e MediaDash continuano a funzionare con un database temporaneo e vuoto: nulla di ciò che MediaDash registra ora verrà conservato dopo un riavvio, e le correzioni sono in pausa così nessuna perde le informazioni per annullarla. Assicurati che l'utente con cui gira Jellyfin possa leggere e scrivere la cartella dati di MediaDash, poi riavvia Jellyfin. Il database originale non è stato modificato. I dettagli sono nella scheda Errori.",
+        "dbTitleUnusable": "MediaDash non riesce a salvare nel suo database",
         "tvdbBody": "MediaDash non è riuscito a connettersi a {0} e per ora salta TVDb. Il raggruppamento dei media e il rilevamento dei duplicati potrebbero funzionare peggio del solito: serie e film vengono riconosciuti solo tramite gli ID di Jellyfin e i nomi dei file. Scansioni e correzioni proseguono normalmente. Se Jellyfin gira in Docker o dietro un firewall o una VPN, verifica che il server possa aprire https://{0}, poi fai clic su Riprova.",
         "tvdbLastTested": "Ultimo test: {0}",
         "tvdbBackTitle": "TVDb è di nuovo raggiungibile",
@@ -285,6 +287,7 @@
         "binWarnForce": "Salva comunque"
     },
     "pause":  {
+        "dbFallback": "Le correzioni sono in pausa: MediaDash non riesce a salvare nel suo database, quindi le informazioni per annullarle andrebbero perse. Consulta la scheda Errori, correggi i permessi del file del database e riavvia Jellyfin.",
         "binFull": "In pausa: il cestino occupa {0} GB (limite {1} GB). Svuotalo dalla scheda Cestino per riprendere.",
         "binFullMidRun": "In pausa durante l'esecuzione: il cestino ha superato il limite di {0} GB (ora {1} GB). Svuotalo dalla scheda Cestino per riprendere.",
         "binVolumeLow": "In pausa: l'unità del cestino \"{0}\" ha {1} GB liberi. Jellyfin ha bisogno di 2 GB liberi per funzionare, quindi per sicurezza MediaDash richiede 3 GB. Libera spazio (svuota il cestino o sposta file da questa unità) e la prossima esecuzione riprenderà.",

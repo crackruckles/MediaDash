@@ -210,6 +210,8 @@
     "binFullTitle":  "回收站中有 {1} 个文件,共 {0}",
     "binFullBody":  "文件会在 设置 → 回收站 中设定的保留期后自动清除。恢复仍需要的文件,或立即清空回收站以释放空间。",
     "banner":  {
+        "dbBodyUnusable": "MediaDash 无法打开或写入其数据库(文件可能是只读的或属于其他用户,也可能是磁盘已满)。Jellyfin 和 MediaDash 会继续使用一个临时的空数据库运行:MediaDash 现在记录的内容在重启后都不会保留,修复也已暂停,以免任何修复丢失撤销信息。请确认运行 Jellyfin 的用户能读写 MediaDash 的数据文件夹,然后重启 Jellyfin。原始数据库没有被修改。详细信息见“错误”标签页。",
+        "dbTitleUnusable": "MediaDash 无法写入其数据库",
         "tvdbBody": "MediaDash 无法连接到 {0},因此暂时跳过 TVDb。媒体分组和重复检测的效果可能不如平常:剧集和电影只能通过 Jellyfin 自己的 ID 和文件名来匹配。扫描和修复会照常进行。如果 Jellyfin 运行在 Docker 中,或位于防火墙或 VPN 之后,请确认服务器能打开 https://{0},然后点击“重新测试”。",
         "tvdbLastTested": "上次测试:{0}",
         "tvdbBackTitle": "TVDb 已恢复连接",
@@ -285,6 +287,7 @@
         "binWarnForce": "仍然保存"
     },
     "pause":  {
+        "dbFallback": "修复已暂停:MediaDash 无法写入其数据库,修复的撤销信息会丢失。请查看“错误”标签页,修正数据库文件的权限,然后重启 Jellyfin。",
         "binFull": "已暂停:回收站已占用 {0} GB(上限 {1} GB)。在“回收站”标签页清空后即可继续。",
         "binFullMidRun": "运行中暂停:回收站超过了 {0} GB 上限(现在 {1} GB)。在“回收站”标签页清空后即可继续。",
         "binVolumeLow": "已暂停:回收站所在磁盘“{0}”只有 {1} GB 可用空间。Jellyfin 运行需要 2 GB 可用空间,因此 MediaDash 为安全起见要求 3 GB。释放空间(清空回收站或把文件移出此磁盘)后,下次运行会继续。",

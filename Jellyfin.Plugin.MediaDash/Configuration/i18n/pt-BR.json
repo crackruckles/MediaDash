@@ -210,6 +210,8 @@
     "binFullTitle":  "A lixeira está com {0} em {1} arquivo(s)",
     "binFullBody":  "Os arquivos são apagados automaticamente após o período de retenção em Configurações → Lixeira. Restaure o que quiser manter, ou esvazie a lixeira para liberar o espaço agora.",
     "banner":  {
+        "dbBodyUnusable": "O MediaDash não consegue abrir nem gravar o banco de dados (o arquivo pode estar somente leitura ou pertencer a outro usuário, ou o disco pode estar cheio). O Jellyfin e o MediaDash continuam funcionando com um banco de dados temporário e vazio: nada do que o MediaDash registrar agora será mantido após reiniciar, e as correções estão pausadas para que nenhuma perca suas informações para desfazer. Garanta que o usuário com que o Jellyfin roda consiga ler e gravar a pasta de dados do MediaDash e reinicie o Jellyfin. Seu banco de dados original não foi alterado. Os detalhes estão na aba Erros.",
+        "dbTitleUnusable": "O MediaDash não consegue salvar no banco de dados",
         "tvdbBody": "O MediaDash não conseguiu conectar a {0} e por enquanto está pulando o TVDb. O agrupamento de mídia e a detecção de duplicados podem funcionar pior que o normal: séries e filmes são identificados só pelos IDs do próprio Jellyfin e pelos nomes dos arquivos. Varreduras e correções continuam normalmente. Se o Jellyfin roda no Docker ou atrás de um firewall ou VPN, verifique se o servidor consegue abrir https://{0} e clique em Testar de novo.",
         "tvdbLastTested": "Último teste: {0}",
         "tvdbBackTitle": "O TVDb voltou a ficar acessível",
@@ -285,6 +287,7 @@
         "binWarnForce": "Salvar mesmo assim"
     },
     "pause":  {
+        "dbFallback": "As correções estão pausadas: o MediaDash não consegue salvar no banco de dados, então as informações para desfazer seriam perdidas. Veja a aba Erros, corrija as permissões do arquivo do banco de dados e reinicie o Jellyfin.",
         "binFull": "Pausado: a lixeira está com {0} GB (limite {1} GB). Esvazie-a pela aba Lixeira para continuar.",
         "binFullMidRun": "Pausado no meio da execução: a lixeira passou do limite de {0} GB (agora {1} GB). Esvazie-a pela aba Lixeira para continuar.",
         "binVolumeLow": "Pausado: a unidade da lixeira \"{0}\" tem {1} GB livres. O Jellyfin precisa de 2 GB livres para funcionar, então o MediaDash exige 3 GB por segurança. Libere espaço (esvazie a lixeira ou mova arquivos desta unidade) e a próxima execução continuará.",

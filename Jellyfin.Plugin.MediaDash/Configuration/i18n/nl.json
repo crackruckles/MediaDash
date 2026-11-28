@@ -210,6 +210,8 @@
     "binFullTitle":  "De prullenbak bevat {0} in {1} bestand(en)",
     "binFullBody":  "Bestanden worden automatisch verwijderd na de bewaartermijn in Instellingen → Prullenbak. Zet terug wat je nog wilt houden, of leeg de prullenbak om de ruimte nu vrij te maken.",
     "banner":  {
+        "dbBodyUnusable": "MediaDash kan zijn database niet openen of beschrijven (het bestand is mogelijk alleen-lezen of van een andere gebruiker, of de schijf is vol). Jellyfin en MediaDash draaien door op een tijdelijke, lege database: wat MediaDash nu vastlegt, is na een herstart weg, en correctieruns zijn gepauzeerd zodat geen correctie haar gegevens om terug te draaien verliest. Zorg dat de gebruiker waaronder Jellyfin draait de gegevensmap van MediaDash kan lezen en beschrijven, en start Jellyfin opnieuw. Je oorspronkelijke database is niet gewijzigd. De details staan op het tabblad Fouten.",
+        "dbTitleUnusable": "MediaDash kan niet opslaan in zijn database",
         "tvdbBody": "MediaDash kon geen verbinding maken met {0} en slaat TVDb voorlopig over. Mediagroepering en duplicaatdetectie werken daardoor mogelijk minder goed: series en films worden alleen herkend aan de eigen ID's van Jellyfin en bestandsnamen. Scans en correcties gaan gewoon door. Draait Jellyfin in Docker of achter een firewall of VPN, controleer dan of de server https://{0} kan openen en klik daarna op Opnieuw testen.",
         "tvdbLastTested": "Laatst getest {0}",
         "tvdbBackTitle": "TVDb is weer bereikbaar",
@@ -285,6 +287,7 @@
         "binWarnForce": "Toch opslaan"
     },
     "pause":  {
+        "dbFallback": "Correcties zijn gepauzeerd: MediaDash kan niet opslaan in zijn database, dus de gegevens om een correctie terug te draaien zouden verloren gaan. Zie het tabblad Fouten, herstel de rechten op het databasebestand en start Jellyfin opnieuw.",
         "binFull": "Gepauzeerd: de prullenbak is {0} GB (grens {1} GB). Leeg hem via het tabblad Prullenbak om verder te gaan.",
         "binFullMidRun": "Halverwege gepauzeerd: de prullenbak ging over de grens van {0} GB (nu {1} GB). Leeg hem via het tabblad Prullenbak om verder te gaan.",
         "binVolumeLow": "Gepauzeerd: de schijf van de prullenbak '{0}' heeft {1} GB vrij. Jellyfin heeft 2 GB vrije ruimte nodig om te draaien, dus MediaDash vereist voor de zekerheid 3 GB. Maak ruimte vrij (leeg de prullenbak of verplaats bestanden van deze schijf) en de volgende run gaat verder.",

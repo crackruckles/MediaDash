@@ -26,5 +26,5 @@ public sealed class DatabaseHealth
     public DateTime CheckedAtUtc { get; set; }
 
     /// <summary>Gets a value indicating whether the user should be told in a popup.</summary>
-    public bool NeedsAttention => State is DatabaseHealthState.RepairedWithDataLoss or DatabaseHealthState.Reset or DatabaseHealthState.Unrepairable;
+    public bool NeedsAttention => State is DatabaseHealthState.RepairedWithDataLoss or DatabaseHealthState.Reset or DatabaseHealthState.Unrepairable or DatabaseHealthState.Unusable;
 }

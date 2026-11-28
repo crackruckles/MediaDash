@@ -344,6 +344,8 @@
     "binFullTitle":  "Recycle bin is holding {0} across {1} file{2}",
     "binFullBody":  "Files are auto-purged after the retention window in Settings → Recycle bin. Restore anything you still want, or empty the bin to reclaim the space now.",
     "banner":  {
+        "dbBodyUnusable": "MediaDash can't open or write its database (the file may be read-only or owned by another user, or the disk may be full). Jellyfin and MediaDash keep running on a temporary, empty database: nothing MediaDash records now is kept after a restart, and fix runs are paused so no fix loses its undo record. Make sure the user Jellyfin runs as can read and write MediaDash's data folder, then restart Jellyfin. Your original database was not changed. The Errors tab has the details.",
+        "dbTitleUnusable": "MediaDash can't save to its database",
         "tvdbBody": "MediaDash couldn't connect to {0}, so it is skipping TVDb for now. Media grouping and duplicate detection may not work as well as they should: shows and movies are matched by Jellyfin's own IDs and file names only. Scans and fixes carry on as normal. If Jellyfin runs in Docker or behind a firewall or VPN, check that the server can open https://{0}, then click Test again.",
         "tvdbLastTested": "Last tested {0}",
         "tvdbBackTitle": "TVDb can be reached again",
@@ -419,6 +421,7 @@
         "binWarnForce": "Save anyway"
     },
     "pause":  {
+        "dbFallback": "Fixes are paused: MediaDash can't save to its database, so a fix's undo record would be lost. See the Errors tab, fix the database file's permissions, then restart Jellyfin.",
         "binFull": "Paused: the recycle bin is at {0} GB (limit {1} GB). Empty it from the Recycle bin tab to resume.",
         "binFullMidRun": "Paused mid-run: the recycle bin went over the {0} GB limit (now {1} GB). Empty it from the Recycle bin tab to resume.",
         "binVolumeLow": "Paused: the recycle bin's drive '{0}' has {1} GB free. Jellyfin needs 2 GB of free space to run, so MediaDash requires 3 GB to be safe. Free some space (empty the recycle bin or move files off this drive) and the next run will resume.",

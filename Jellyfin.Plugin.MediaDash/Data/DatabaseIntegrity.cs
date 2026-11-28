@@ -351,6 +351,10 @@ internal static class DatabaseIntegrity
 
     // Copies every readable row into a new database built from the current schema, then swaps it in.
     // Returns the tables that could not be read at all and those only partly read.
+    // The damaged file is read through its own read-only connection with writable_schema on: SQLite
+    // then reads whatever schema rows it can instead of refusing the whole file (a truncated file
+    // or one with a damaged schema page still gives up the tables whose pages survived). ATTACH
+    // cannot do this; it rejects such files outright.
     private static (List<string> Lost, List<string> Partial) Salvage(string dbPath)
     {
         var rebuild = dbPath + ".rebuild";
@@ -359,29 +363,30 @@ internal static class DatabaseIntegrity
         var partial = new List<string>();
         try
         {
+            using (var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()))
             using (var fresh = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = rebuild, Pooling = false }.ToString()))
             {
+                source.Open();
+                Execute(source, "PRAGMA writable_schema = ON");
                 fresh.Open();
                 MediaDashSchema.CreateTables(fresh);
                 MediaDashSchema.Migrate(fresh);
                 Execute(fresh, "PRAGMA journal_mode = DELETE");
-                using (var attach = fresh.CreateCommand())
+
+                var damagedTables = ReadTableNames(source);
+                if (damagedTables is null || damagedTables.Count == 0)
                 {
-                    attach.CommandText = "ATTACH DATABASE @path AS damaged";
-                    attach.Parameters.AddWithValue("@path", dbPath);
-                    attach.ExecuteNonQuery();
+                    throw new InvalidOperationException("none of the damaged database's tables could be read");
                 }
 
-                var damagedTables = ReadTableNames(fresh, "damaged")
-                    ?? throw new InvalidOperationException("none of the damaged database's tables could be read");
-                foreach (var table in ReadTableNames(fresh, "main") ?? [])
+                foreach (var table in ReadTableNames(fresh) ?? [])
                 {
                     if (!damagedTables.Contains(table))
                     {
                         continue;
                     }
 
-                    switch (CopyTable(fresh, table))
+                    switch (CopyTable(source, fresh, table))
                     {
                         case CopyResult.Lost:
                             lost.Add(table);
@@ -394,8 +399,7 @@ internal static class DatabaseIntegrity
 
                 // Keep the damaged file's schema version so MediaDashSchema.Migrate re-runs any one-time
                 // data fixes the copied rows still need. Unreadable: keep the current version.
-                var oldVersion = TryReadUserVersion(fresh);
-                Execute(fresh, "DETACH DATABASE damaged");
+                var oldVersion = TryReadUserVersion(source);
                 if (oldVersion is int version && version >= 0 && version < MediaDashSchema.Version)
                 {
                     Execute(fresh, "PRAGMA user_version = " + version.ToString(CultureInfo.InvariantCulture));
@@ -422,47 +426,30 @@ internal static class DatabaseIntegrity
     // own schema and are quoted with Quote(); every row value is bound as a parameter. No user text
     // reaches these SQL strings.
 #pragma warning disable CA2100
-    private static CopyResult CopyTable(SqliteConnection connection, string table)
+    private static CopyResult CopyTable(SqliteConnection source, SqliteConnection target, string table)
     {
-        var columns = CommonColumns(connection, table);
+        var targetColumns = ReadColumns(target, table) ?? [];
+        var sourceColumns = ReadColumns(source, table);
+        var columns = sourceColumns is null ? targetColumns.ToList() : targetColumns.Where(sourceColumns.Contains).ToList();
         if (columns.Count == 0)
         {
             return CopyResult.Lost;
         }
 
         var quoted = string.Join(", ", columns.Select(Quote));
-        try
-        {
-            using var tx = connection.BeginTransaction();
-            using (var bulk = connection.CreateCommand())
-            {
-                bulk.Transaction = tx;
-                bulk.CommandText = "INSERT OR IGNORE INTO main." + Quote(table) + " (" + quoted + ") SELECT " + quoted + " FROM damaged." + Quote(table);
-                bulk.ExecuteNonQuery();
-            }
-
-            tx.Commit();
-            return CopyResult.Copied;
-        }
-        catch (SqliteException)
-        {
-            // The table is damaged somewhere. Copy row by row up to the damage instead.
-        }
-
         var copied = 0;
         var complete = false;
         try
         {
-            using var tx = connection.BeginTransaction();
-            using var read = connection.CreateCommand();
-            read.Transaction = tx;
-            read.CommandText = "SELECT " + quoted + " FROM damaged." + Quote(table);
-            using var insert = connection.CreateCommand();
+            using var tx = target.BeginTransaction();
+            using var insert = target.CreateCommand();
             insert.Transaction = tx;
-            insert.CommandText = "INSERT OR IGNORE INTO main." + Quote(table) + " (" + quoted + ") VALUES (" + string.Join(", ", columns.Select((_, i) => "@p" + i.ToString(CultureInfo.InvariantCulture))) + ")";
+            insert.CommandText = "INSERT OR IGNORE INTO " + Quote(table) + " (" + quoted + ") VALUES (" + string.Join(", ", columns.Select((_, i) => "@p" + i.ToString(CultureInfo.InvariantCulture))) + ")";
             var parameters = columns.Select((_, i) => insert.Parameters.AddWithValue("@p" + i.ToString(CultureInfo.InvariantCulture), DBNull.Value)).ToArray();
             try
             {
+                using var read = source.CreateCommand();
+                read.CommandText = "SELECT " + quoted + " FROM " + Quote(table);
                 using var reader = read.ExecuteReader();
                 while (reader.Read())
                 {
@@ -492,27 +479,13 @@ internal static class DatabaseIntegrity
         return complete ? CopyResult.Copied : copied > 0 ? CopyResult.Partial : CopyResult.Lost;
     }
 
-    private static List<string> CommonColumns(SqliteConnection connection, string table)
-    {
-        var target = ReadColumns(connection, "main", table);
-        var source = ReadColumns(connection, "damaged", table);
-        if (source is null)
-        {
-            // Column list unreadable: assume the damaged table has the target's columns and let the copy try.
-            return target?.ToList() ?? [];
-        }
-
-        return (target ?? []).Where(source.Contains).ToList();
-    }
-
-    private static HashSet<string>? ReadColumns(SqliteConnection connection, string schema, string table)
+    private static HashSet<string>? ReadColumns(SqliteConnection connection, string table)
     {
         try
         {
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = "SELECT name FROM pragma_table_info(@table, @schema)";
+            cmd.CommandText = "SELECT name FROM pragma_table_info(@table)";
             cmd.Parameters.AddWithValue("@table", table);
-            cmd.Parameters.AddWithValue("@schema", schema);
             var columns = new HashSet<string>(StringComparer.Ordinal);
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -520,7 +493,7 @@ internal static class DatabaseIntegrity
                 columns.Add(reader.GetString(0));
             }
 
-            return columns;
+            return columns.Count == 0 ? null : columns;
         }
         catch (SqliteException)
         {
@@ -528,12 +501,12 @@ internal static class DatabaseIntegrity
         }
     }
 
-    private static HashSet<string>? ReadTableNames(SqliteConnection connection, string schema)
+    private static HashSet<string>? ReadTableNames(SqliteConnection connection)
     {
         try
         {
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = "SELECT name FROM " + schema + ".sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
+            cmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
             var names = new HashSet<string>(StringComparer.Ordinal);
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -554,7 +527,7 @@ internal static class DatabaseIntegrity
         try
         {
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = "PRAGMA damaged.user_version";
+            cmd.CommandText = "PRAGMA user_version";
             return Convert.ToInt32(cmd.ExecuteScalar() ?? 0, CultureInfo.InvariantCulture);
         }
         catch (SqliteException)

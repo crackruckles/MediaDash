@@ -210,6 +210,8 @@
     "binFullTitle":  "Der Papierkorb enthält {0} in {1} Datei(en)",
     "binFullBody":  "Dateien werden nach der Aufbewahrungsfrist unter Einstellungen → Papierkorb automatisch gelöscht. Stelle wieder her, was du noch brauchst, oder leere den Papierkorb, um den Platz sofort freizugeben.",
     "banner":  {
+        "dbBodyUnusable": "MediaDash kann seine Datenbank nicht öffnen oder beschreiben (die Datei ist eventuell schreibgeschützt oder gehört einem anderen Benutzer, oder das Laufwerk ist voll). Jellyfin und MediaDash laufen mit einer vorübergehenden, leeren Datenbank weiter: Was MediaDash jetzt speichert, ist nach einem Neustart weg, und Korrekturläufe sind pausiert, damit keine Korrektur ihre Rückgängig-Information verliert. Stelle sicher, dass der Benutzer, unter dem Jellyfin läuft, den Datenordner von MediaDash lesen und beschreiben kann, und starte Jellyfin neu. Deine ursprüngliche Datenbank wurde nicht verändert. Details stehen im Fehler-Tab.",
+        "dbTitleUnusable": "MediaDash kann nicht in seine Datenbank speichern",
         "tvdbBody": "MediaDash konnte keine Verbindung zu {0} herstellen und überspringt TVDb vorerst. Mediengruppierung und Duplikaterkennung funktionieren dadurch eventuell nicht so gut wie sonst: Serien und Filme werden nur über Jellyfins eigene IDs und Dateinamen zugeordnet. Scans und Korrekturen laufen normal weiter. Läuft Jellyfin in Docker oder hinter einer Firewall oder einem VPN, prüfe, ob der Server https://{0} öffnen kann, und klicke dann auf Erneut testen.",
         "tvdbLastTested": "Zuletzt getestet {0}",
         "tvdbBackTitle": "TVDb ist wieder erreichbar",
@@ -285,6 +287,7 @@
         "binWarnForce": "Trotzdem speichern"
     },
     "pause":  {
+        "dbFallback": "Korrekturen sind pausiert: MediaDash kann nicht in seine Datenbank speichern, die Rückgängig-Information einer Korrektur ginge verloren. Siehe Fehler-Tab, korrigiere die Berechtigungen der Datenbankdatei und starte Jellyfin neu.",
         "binFull": "Pausiert: Der Papierkorb belegt {0} GB (Grenze {1} GB). Leere ihn im Tab Papierkorb, um fortzufahren.",
         "binFullMidRun": "Mitten im Lauf pausiert: Der Papierkorb hat die Grenze von {0} GB überschritten (jetzt {1} GB). Leere ihn im Tab Papierkorb, um fortzufahren.",
         "binVolumeLow": "Pausiert: Das Laufwerk des Papierkorbs „{0}“ hat {1} GB frei. Jellyfin braucht 2 GB freien Speicher zum Laufen, daher verlangt MediaDash zur Sicherheit 3 GB. Schaffe Platz (Papierkorb leeren oder Dateien von diesem Laufwerk verschieben), dann geht es beim nächsten Lauf weiter.",
