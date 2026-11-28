@@ -444,7 +444,7 @@
                     if (!silent) Dashboard.hideLoadingMsg();
                     var stateEl = view.querySelector('#mdScanState');
                     if (stateEl && _statusFailStreak >= 2) {
-                        stateEl.textContent = 'Status check failed — retrying…';
+                        stateEl.textContent = STR.statusCheckFailed;
                     }
                     if (lifetime.accepts(lifetime.current())) {
                         var backoff = Math.min(3000 * Math.pow(2, _statusFailStreak - 1), 15000);
@@ -969,6 +969,8 @@
                 { prefix: 'RecycleBin.IOError', title: 'Recycle bin — disk error', icon: 'sd_card_alert', hint: 'A recycled file could not be purged. Usually a lock; sometimes a full or offline drive.' },
                 { prefix: 'MediaSorter.BadTarget', title: 'Media sorter — bad target folder', icon: 'folder_off', hint: 'The Movies / TV / Anime target in Settings > Libraries is missing, or sits outside every Jellyfin library. Media sorter is a no-op until fixed.' },
                 { prefix: 'StaleScanner.UserApi', title: 'Stale scanner — Jellyfin API mismatch', icon: 'error_outline', hint: 'MediaDash could not enumerate users on this Jellyfin build. The Stale scanner is skipped this run; other scanners are unaffected.' },
+                { prefix: 'SystemStats.Timeout', title: 'System monitoring — counters not answering', icon: 'hourglass_empty', hint: 'The Overview gave up waiting for the performance counters, so CPU, memory, GPU or disk show N/A. On Windows this usually means the counters are damaged: run lodctr /R as administrator and restart Jellyfin. Scans and fixes are not affected.' },
+                { prefix: 'RunDiagnostics.ResourceSampleFailed', title: 'Diagnostics — resource readings missing', icon: 'monitoring', hint: 'Diagnostics mode could not read resource usage during a run, so some peak columns on the Diagnostics tab are blank. Blank means no reading, not zero. Timings and results are unaffected.' },
                 { prefix: 'SystemStats.Linux', title: 'System monitoring (Linux)', icon: 'monitoring', hint: 'A one-off failure reading /proc or /sys. The Overview stats card may show N/A for one poll. Not user-facing.' },
                 { prefix: 'SystemStats.WindowsGPU', title: 'System monitoring (Windows GPU)', icon: 'monitoring', hint: 'A GPU perf counter briefly failed. Overview GPU% may show N/A for one poll. Not user-facing.' },
                 { prefix: 'SystemStats', title: 'System monitoring', icon: 'monitoring', hint: 'A one-off system-stats sample failed. The Overview card may skip one poll. Not user-facing.' },

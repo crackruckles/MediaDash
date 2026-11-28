@@ -301,6 +301,9 @@
         "noWorkNoneApproved": "No hay correcciones aprobadas ni configuradas como automáticas. Revisa la pestaña Problemas, aprueba las que quieras y comprueba su modo en Ajustes → Qué corregir.",
         "noWorkNoneWaiting": "No hay problemas corregibles pendientes. Pulsa Escanear ahora para buscar problemas nuevos."
     },
+    "statusCheckFailed":  "Error al comprobar el estado; reintentando…",
+    "statReadFailed":  "No se pudieron leer los contadores de rendimiento de este servidor. Consulta la pestaña Errores.",
+    "diagnosticsSamplesFailed":  "Durante esta ejecución no se pudieron tomar algunas lecturas de recursos, así que algunos picos están en blanco. En blanco significa sin lectura, no cero. Consulta la pestaña Errores.",
     "html":  {
                  "banner.db.errors":  "Ver en la pestaña Errores",
                  "banner.db.ok":  "Entendido",

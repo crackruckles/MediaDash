@@ -301,6 +301,9 @@
         "noWorkNoneApproved": "Keine Korrekturen sind genehmigt oder auf automatisch gestellt. Prüfe den Tab Probleme, genehmige gewünschte Korrekturen und prüfe ihren Modus unter Einstellungen → Was beheben.",
         "noWorkNoneWaiting": "Es warten keine korrigierbaren Probleme. Klicke auf Jetzt scannen, um nach neuen Problemen zu suchen."
     },
+    "statusCheckFailed":  "Statusabfrage fehlgeschlagen – neuer Versuch…",
+    "statReadFailed":  "Die Leistungsindikatoren dieses Servers konnten nicht gelesen werden. Siehe Fehler-Tab.",
+    "diagnosticsSamplesFailed":  "Während dieses Laufs konnten einige Ressourcenwerte nicht gelesen werden, daher sind manche Spitzenwerte leer. Leer heißt kein Messwert, nicht null. Siehe Fehler-Tab.",
     "html":  {
                  "banner.db.errors":  "Im Fehler-Tab anzeigen",
                  "banner.db.ok":  "Verstanden",

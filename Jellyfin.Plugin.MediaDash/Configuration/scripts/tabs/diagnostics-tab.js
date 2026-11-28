@@ -38,6 +38,7 @@
                     esc(fixing ? (strings.diagnosticsNoFix || 'Run fixes with diagnostics enabled to record their details.') :
                         (strings.diagnosticsNoScan || 'Run a scan with diagnostics enabled to record its details.'))) + '</span>' +
                 '<span>' + esc(strings.diagnosticsPeaksHint || 'Sampled host/container peaks. I/O combines reads and writes; network combines receive and send.') + '</span>' +
+                (records.some(function (r) { return r && r.ResourceSampleFailures > 0; }) ? '<span class="mdDiagnosticsWarn">' + esc(strings.diagnosticsSamplesFailed) + '</span>' : '') +
                 (fixing ? '<span>' + esc(strings.diagnosticsFixersHint || 'Totals combine calls to each fixer. Targets include dry-run previews; resolved issues count applied fixes only.') + '</span>' : '') + '</caption>' +
                 '<thead><tr>' + columns.map(function (column) { return '<th scope="col">' + esc(column) + '</th>'; }).join('') + '</tr></thead><tbody>';
             var stages = new Map();

@@ -607,7 +607,8 @@
                 if (platform) platform.textContent = deps.fmt(deps.STR.statPlatform, sys.Platform || 'Unknown');
 
                 var naPlain = '<span style="opacity:.5;">N/A</span>';
-                var platformHint = deps.fmt(deps.STR.statUnavailable, sys.Platform || 'this host');
+                // The counters failed or timed out: say so instead of a bare N/A (details are on the Errors tab).
+                var platformHint = sys.SystemStatsError ? deps.STR.statReadFailed : deps.fmt(deps.STR.statUnavailable, sys.Platform || 'this host');
 
                 // CPU
                 if (!sys.SystemStatsAvailable) {

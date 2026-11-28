@@ -301,6 +301,9 @@
         "noWorkNoneApproved": "Er zijn geen correcties goedgekeurd of op automatisch gezet. Bekijk het tabblad Problemen, keur de gewenste correcties goed en controleer hun modus in Instellingen → Wat corrigeren.",
         "noWorkNoneWaiting": "Er wachten geen corrigeerbare problemen. Klik op Nu scannen om naar nieuwe problemen te zoeken."
     },
+    "statusCheckFailed":  "Statuscontrole mislukt, opnieuw proberen…",
+    "statReadFailed":  "De prestatiemeters van deze server konden niet worden gelezen. Zie het tabblad Fouten.",
+    "diagnosticsSamplesFailed":  "Tijdens deze run konden sommige resourcemetingen niet worden gedaan, dus sommige pieken zijn leeg. Leeg betekent geen meting, niet nul. Zie het tabblad Fouten.",
     "html":  {
                  "banner.db.errors":  "Tonen op tabblad Fouten",
                  "banner.db.ok":  "Begrepen",

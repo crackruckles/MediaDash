@@ -301,6 +301,9 @@
         "noWorkNoneApproved": "Nenhuma correção está aprovada ou configurada como automática. Revise a aba Problemas, aprove as correções que quiser e confira o modo delas em Configurações → O que corrigir.",
         "noWorkNoneWaiting": "Não há problemas corrigíveis esperando. Clique em Varrer agora para procurar problemas novos."
     },
+    "statusCheckFailed":  "Falha ao verificar o status — tentando de novo…",
+    "statReadFailed":  "Não foi possível ler os contadores de desempenho deste servidor. Veja a aba Erros.",
+    "diagnosticsSamplesFailed":  "Algumas leituras de recursos não puderam ser feitas nesta execução, então alguns picos estão em branco. Em branco significa sem leitura, não zero. Veja a aba Erros.",
     "html":  {
                  "banner.db.errors":  "Ver na aba Erros",
                  "banner.db.ok":  "Entendi",

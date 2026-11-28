@@ -301,6 +301,9 @@
         "noWorkNoneApproved": "Aucune correction n'est approuvée ni réglée en automatique. Examinez l'onglet Problèmes, approuvez les corrections voulues et vérifiez leur mode dans Paramètres → Quoi corriger.",
         "noWorkNoneWaiting": "Aucun problème corrigible en attente. Cliquez sur Analyser maintenant pour rechercher de nouveaux problèmes."
     },
+    "statusCheckFailed":  "Échec de la vérification de l'état — nouvel essai…",
+    "statReadFailed":  "Impossible de lire les compteurs de performances de ce serveur. Voir l'onglet Erreurs.",
+    "diagnosticsSamplesFailed":  "Certaines mesures de ressources n'ont pas pu être prises pendant cette exécution ; certains pics sont donc vides. Vide signifie aucune mesure, pas zéro. Voir l'onglet Erreurs.",
     "html":  {
                  "banner.db.errors":  "Voir dans l'onglet Erreurs",
                  "banner.db.ok":  "J'ai compris",

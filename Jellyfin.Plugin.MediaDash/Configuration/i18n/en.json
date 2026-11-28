@@ -435,6 +435,9 @@
         "noWorkNoneApproved": "No fixes are approved or set to run automatically. Review the Issues tab and approve the fixes you want, and check their mode in Settings → What to fix.",
         "noWorkNoneWaiting": "There are no fixable issues waiting. Click Scan now to look for new issues."
     },
+    "statusCheckFailed":  "Status check failed — retrying…",
+    "statReadFailed":  "Couldn't read this server's performance counters. See the Errors tab.",
+    "diagnosticsSamplesFailed":  "Some resource readings could not be taken during this run, so some peaks are blank. Blank means no reading, not zero. See the Errors tab.",
     "html":  {
                  "banner.db.errors":  "Show on Errors tab",
                  "banner.db.ok":  "I understand",

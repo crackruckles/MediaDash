@@ -301,6 +301,9 @@
         "noWorkNoneApproved": "Nessuna correzione è approvata o impostata come automatica. Controlla la scheda Problemi, approva le correzioni che vuoi e verifica la loro modalità in Impostazioni → Cosa correggere.",
         "noWorkNoneWaiting": "Non ci sono problemi correggibili in attesa. Fai clic su Scansiona ora per cercarne di nuovi."
     },
+    "statusCheckFailed":  "Controllo dello stato non riuscito, nuovo tentativo…",
+    "statReadFailed":  "Impossibile leggere i contatori delle prestazioni di questo server. Vedi la scheda Errori.",
+    "diagnosticsSamplesFailed":  "Durante questa esecuzione non è stato possibile leggere alcune risorse, quindi alcuni picchi sono vuoti. Vuoto significa nessuna lettura, non zero. Vedi la scheda Errori.",
     "html":  {
                  "banner.db.errors":  "Mostra nella scheda Errori",
                  "banner.db.ok":  "Ho capito",

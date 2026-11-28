@@ -301,6 +301,9 @@
         "noWorkNoneApproved": "没有已批准或设为自动的修复。请查看“问题”标签页,批准需要的修复,并在 设置 → 修复什么 中检查其模式。",
         "noWorkNoneWaiting": "没有待修复的问题。点击“立即扫描”查找新问题。"
     },
+    "statusCheckFailed":  "状态检查失败——正在重试……",
+    "statReadFailed":  "无法读取此服务器的性能计数器。请查看“错误”标签页。",
+    "diagnosticsSamplesFailed":  "本次运行中有部分资源读数未能获取,因此部分峰值为空。为空表示没有读数,而不是零。请查看“错误”标签页。",
     "html":  {
                  "banner.db.errors":  "在“错误”标签页查看",
                  "banner.db.ok":  "我知道了",
