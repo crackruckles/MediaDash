@@ -52,6 +52,7 @@ public sealed class SystemStatsResilienceTests : IDisposable
             return new SystemStats { SystemStatsAvailable = true, SystemCpuPercent = 12, Platform = "Windows" };
         };
 
+        Diagnostics.Clear();
         var first = SystemStats.Sample(TimeSpan.FromSeconds(1));
 
         // A later poll joins the overdue reading and answers at once instead of waiting another full timeout.
@@ -64,6 +65,9 @@ public sealed class SystemStatsResilienceTests : IDisposable
         Assert.False(first.SystemStatsAvailable);
         Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(500), watch.Elapsed.ToString());
         Assert.Equal(1, Volatile.Read(ref calls));
+
+        // A reading that is only briefly late is not reported as an error.
+        Assert.DoesNotContain(Diagnostics.Recent(), e => e.Source == "SystemStats.Timeout");
 
         // Once the counters answer again, the next refresh gets a normal reading.
         release.Set();
@@ -128,6 +132,72 @@ public sealed class SystemStatsResilienceTests : IDisposable
 
         Assert.Single(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("has not finished", StringComparison.Ordinal));
         Assert.Contains(logger.Entries, e => e.Message.Contains("\"ResourceSampleFailures\":2", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ShortRunEndingDuringAStuckReadingCountsIt()
+    {
+        var plugin = (Plugin)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Plugin));
+        typeof(Plugin).BaseType!.GetField("_configuration", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(plugin, new PluginConfiguration { DiagnosticsEnabled = true });
+        typeof(Plugin).GetProperty("Instance")!.SetValue(null, plugin);
+        var logger = new ListLogger();
+        var time = new ManualTime();
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var run = new RunDiagnostics(logger, "scan", "ShortScanner", time, null, () =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return new SystemStats();
+        });
+
+        var stuck = Task.Run(run.Tick);
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+        time.Advance(TimeSpan.FromSeconds(4));
+        run.Finish("Completed", 1, 0, null, null);
+        release.Set();
+        Assert.True(stuck.Wait(TimeSpan.FromSeconds(5)));
+
+        Assert.Single(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("still unfinished", StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, e => e.Message.Contains("\"ResourceSampleFailures\":1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ReadingBehindAStuckOneGivesUpInsteadOfParkingAThread()
+    {
+        var gate = typeof(SystemStats).GetField("SampleLock", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holder = new Thread(() =>
+        {
+            lock (gate)
+            {
+                held.Set();
+                release.Wait(TimeSpan.FromSeconds(30));
+            }
+        });
+        holder.Start();
+        Assert.True(held.Wait(TimeSpan.FromSeconds(5)));
+
+        var watch = Stopwatch.StartNew();
+        var error = Record.Exception(() => SystemStats.SampleCore(includeDisk: false));
+        watch.Stop();
+        release.Set();
+        holder.Join();
+
+        Assert.IsType<TimeoutException>(error);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+    }
+
+    private sealed class ManualTime : TimeProvider
+    {
+        private long _now = 1;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Read(ref _now);
+
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _now, by.Ticks);
     }
 
     private sealed class ListLogger : ILogger

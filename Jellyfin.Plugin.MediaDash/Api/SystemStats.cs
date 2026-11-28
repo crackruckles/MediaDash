@@ -8,6 +8,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Jellyfin.Plugin.MediaDash.Api;
@@ -30,6 +31,11 @@ public sealed class SystemStats
     // The Overview waits at most this long for a reading. Windows performance counters and WMI can
     // hang on servers whose counters are damaged; the request must not hang with them.
     private static readonly TimeSpan SampleTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(2);
+
+    // A first reading can be slow while Windows loads its counters; only a reading stuck this long is
+    // reported on the Errors tab, so a slow start shows N/A for one refresh without a false alarm.
+    private static readonly TimeSpan ReportStuckAfter = TimeSpan.FromSeconds(10);
     private static readonly char[] MeminfoSeparators = [' ', '\t'];
     private static readonly Regex LuidRegex = new(@"luid_(0x[0-9a-fA-F]+)_(0x[0-9a-fA-F]+)", RegexOptions.Compiled);
 
@@ -63,6 +69,7 @@ public sealed class SystemStats
     private static string? _cachedPlatform;
     private static Task<SystemStats>? _inFlight;
     private static long _inFlightStarted;
+    private static int _timeoutRecordedFor;
     private static SystemStats? _lastGood;
     private static bool _cachedInContainer;
     private static Dictionary<string, (long Read, long Write)?> _lastDiskCounters = new(StringComparer.Ordinal);
@@ -130,6 +137,7 @@ public sealed class SystemStats
     internal static SystemStats Sample(TimeSpan timeout)
     {
         Task<SystemStats> task;
+        long started;
         var wait = timeout;
         lock (InFlightLock)
         {
@@ -148,6 +156,8 @@ public sealed class SystemStats
                 task = Task.Run(SampleSafely);
                 _inFlight = task;
             }
+
+            started = _inFlightStarted;
         }
 
         if (task.Wait(wait))
@@ -155,14 +165,32 @@ public sealed class SystemStats
             return task.Result;
         }
 
-        Diagnostics.Record("SystemStats.Timeout", "The Overview gave up waiting for this server's performance counters (CPU, memory, GPU or disk) after " + timeout.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + " seconds, so those tiles show N/A. This usually means Windows performance counters are damaged or busy; running 'lodctr /R' as administrator and restarting Jellyfin rebuilds them. MediaDash keeps working normally.");
+        // Reported once per stuck reading, not on every refresh that finds it still stuck.
+        if (Stopwatch.GetElapsedTime(started) < ReportStuckAfter || Interlocked.Exchange(ref _timeoutRecordedFor, task.Id) == task.Id)
+        {
+            return Partial("timeout");
+        }
+
+        var hint = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+            ? "This usually means Windows performance counters are damaged or busy; running 'lodctr /R' as administrator and restarting Jellyfin rebuilds them."
+            : "This usually means reading the system's usage files (/proc, /sys or a GPU tool) is stuck, for example a hung lxcfs or FUSE mount or a GPU driver that stopped answering; restarting Jellyfin, or its container, usually clears it.";
+        Diagnostics.Record("SystemStats.Timeout", "The Overview gave up waiting for this server's performance counters (CPU, memory, GPU or disk) after " + timeout.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + " seconds and it has now been stuck for over " + ReportStuckAfter.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + " seconds, so those tiles show N/A. " + hint + " MediaDash keeps working normally.");
         return Partial("timeout");
     }
 
     internal static SystemStats SampleCore(bool includeDisk = true)
     {
-        lock (SampleLock)
+        // Bounded wait: when another reading is stuck holding the lock (a hung /proc read or counter),
+        // callers such as Diagnostics mode give up instead of each parking a thread here until it clears.
+        var lockTaken = false;
+        try
         {
+            Monitor.TryEnter(SampleLock, LockWait, ref lockTaken);
+            if (!lockTaken)
+            {
+                throw new TimeoutException("another resource reading has been stuck for over " + LockWait.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + " seconds");
+            }
+
             DetectPlatform();
 
             using var proc = Process.GetCurrentProcess();
@@ -233,6 +261,13 @@ public sealed class SystemStats
             }
 
             return stats;
+        }
+        finally
+        {
+            if (lockTaken)
+            {
+                Monitor.Exit(SampleLock);
+            }
         }
     }
 

@@ -30,6 +30,7 @@ internal sealed class RunDiagnostics : IDisposable
     private int _filesExamined;
     private bool _disposed;
     private int _sampling;
+    private long _sampleStarted;
     private int _samples;
     private int _sampleFailures;
     private Sample? _first;
@@ -110,7 +111,16 @@ internal sealed class RunDiagnostics : IDisposable
     }
 
     internal void Finish(string outcome, int? candidateItems, int? findings, int? fixTargets, int? resolvedIssues)
-        => Log("finish", outcome, candidateItems, findings, fixTargets, resolvedIssues);
+    {
+        // A short run can end while its only reading is still stuck; without this it would finish with
+        // blank peaks and no failure counted.
+        if (Volatile.Read(ref _sampling) == 1 && _time.GetElapsedTime(Interlocked.Read(ref _sampleStarted)) >= TimeSpan.FromSeconds(3))
+        {
+            ReportSampleFailure(new TimeoutException("a resource reading was still unfinished when the run ended"));
+        }
+
+        Log("finish", outcome, candidateItems, findings, fixTargets, resolvedIssues);
+    }
 
     public void Dispose()
     {
@@ -141,6 +151,7 @@ internal sealed class RunDiagnostics : IDisposable
             return;
         }
 
+        Interlocked.Exchange(ref _sampleStarted, _time.GetTimestamp());
         try
         {
             // Emit the operation state before querying optional platform counters.
