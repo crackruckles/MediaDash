@@ -138,17 +138,13 @@
     color: var(--md-body);
 }
 #MediaDashConfigPage .mdJumpRow:hover { background: rgba(255,255,255,.07); color: var(--md-ink); }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdJumpRow:hover { background: rgba(17,24,35,.05); }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdJumpRow:hover { background: rgba(17,24,35,.05); }
 #MediaDashConfigPage .mdJumpRow.mdJumpCurrentRow {
     background: rgba(255,255,255,.06);
     font-weight: 650;
     color: var(--md-ink);
 }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdJumpRow.mdJumpCurrentRow { background: rgba(17,24,35,.04); }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdJumpRow.mdJumpCurrentRow { background: rgba(17,24,35,.04); }
 #MediaDashConfigPage .mdJumpRow .material-icons {
     font-size: 17px; color: var(--md-accent, var(--md-primary));
 }

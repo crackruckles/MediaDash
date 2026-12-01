@@ -75,6 +75,24 @@ public sealed class PlayabilityRepairWorkflowTests : IDisposable
     }
 
     [Theory]
+    [InlineData(".png", DisposalMethod.Permanent)]
+    [InlineData(".png", DisposalMethod.RecycleBin)]
+    [InlineData(".epub", DisposalMethod.Permanent)]
+    [InlineData(".cbz", DisposalMethod.RecycleBin)]
+    public async Task LegacyDeletionApprovalCannotDisposePicturesOrDocuments(string extension, DisposalMethod disposal)
+    {
+        _config.PlayabilityDisposal = disposal;
+        var path = Path.ChangeExtension(_path, extension);
+        var payload = new byte[] { 0xFF, 0xD8, 0xFF, 0x00 };
+        File.WriteAllBytes(path, payload);
+        var issue = new Issue { Type = IssueType.Playability, Path = path, DetailsJson = "{\"reason\":\"no-duration\",\"deleteApproved\":true}", Status = IssueStatus.Queued };
+        var result = await _fixer.FixAsync(issue, null, CancellationToken.None);
+        Assert.NotEqual(FixOutcome.Applied, result.Outcome);
+        Assert.Equal(payload, File.ReadAllBytes(path));
+        Assert.Empty(Directory.Exists(_config.RecycleBinPath) ? Directory.GetFiles(_config.RecycleBinPath, "*", SearchOption.AllDirectories) : []);
+    }
+
+    [Theory]
     [InlineData(DisposalMethod.Permanent)]
     [InlineData(DisposalMethod.RecycleBin)]
     public async Task ExhaustedRepairPreservesSourceUntilSecondApproval(DisposalMethod disposal)

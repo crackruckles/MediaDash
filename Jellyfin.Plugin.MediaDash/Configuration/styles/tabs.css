@@ -35,9 +35,7 @@
     color: var(--md-ink) !important;
     background: rgba(255,255,255,.04) !important;
 }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdTab:hover { background: rgba(17,24,35,.05) !important; }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdTab:hover { background: rgba(17,24,35,.05) !important; }
 #MediaDashConfigPage .mdTab.mdTabActive {
     background: var(--md-page) !important;
     color: var(--md-ink) !important;
@@ -52,10 +50,8 @@
 #MediaDashConfigPage #mdIssueBadge { background: var(--md-primary) !important; color: var(--md-primary-ink) !important; }
 #MediaDashConfigPage #mdHistoryBadge { background: #f59e0b !important; color: #241a00 !important; }
 #MediaDashConfigPage #mdErrorBadge { background: #ef4444 !important; color: #fff !important; }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage #mdHistoryBadge { background: #b45309 !important; color: #fff !important; }
-    #MediaDashConfigPage #mdErrorBadge { background: #dc2626 !important; color: #fff !important; }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] #mdHistoryBadge { background: #b45309 !important; color: #fff !important; }
+#MediaDashConfigPage[data-md-color-scheme="light"] #mdErrorBadge { background: #dc2626 !important; color: #fff !important; }
 
 /* Tab content column — bottom-only bottom padding so the tab bar sits directly under
    the masthead. The 32px horizontal gutter is inherited from .mdColumn. Each tab body
@@ -109,9 +105,7 @@
 #MediaDashConfigPage .mdDismissBanner:hover {
     background: rgba(255,255,255,.06) !important;
 }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdDismissBanner:hover { background: rgba(17,24,35,.06) !important; }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdDismissBanner:hover { background: rgba(17,24,35,.06) !important; }
 
 /* ── Phase B: notification banners (dry-run, bin-full, post-upgrade, redownload) ── */
 #MediaDashConfigPage #mdDryRunNote,

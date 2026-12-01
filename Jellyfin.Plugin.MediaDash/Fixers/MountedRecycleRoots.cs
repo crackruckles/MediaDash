@@ -42,30 +42,54 @@ internal sealed class MountedRecycleRoots(string registry)
         }
 
         var mount = RecycleBin.FindDriveForPath(source)?.Name;
-        if (mount is null || mount == "/" || string.Equals(mount, source, StringComparison.Ordinal)
+        if (mount is null || string.Equals(mount, source, StringComparison.Ordinal)
             || RecycleBin.IsSystemReservedPath(mount))
         {
             return null;
         }
 
-        try
-        {
-            return GetOrCreateAt(mount);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            var libraryRoot = getLibraryLocations()
-                .Select(path => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)))
-                .Where(path => path != mount && path != source && LibraryGuard.IsUnder(source, path)
-                    && string.Equals(RecycleBin.FindDriveForPath(path)?.Name, mount, StringComparison.Ordinal))
-                .MinBy(path => path.Length);
-            if (libraryRoot is null)
-            {
-                throw;
-            }
+        return GetOrCreateOnSourceFilesystem(source, mount, getLibraryLocations(), path => RecycleBin.FindDriveForPath(path)?.Name, GetOrCreateAt);
+    }
 
-            return GetOrCreateAt(libraryRoot);
+    internal static string? GetOrCreateOnSourceFilesystem(string source, string mount, IEnumerable<string> locations, Func<string, string?> findMount, Func<string, string?> createRoot)
+    {
+        mount = Path.TrimEndingDirectorySeparator(Path.GetFullPath(mount));
+        // Never create a bin at the OS filesystem root. A library on that filesystem can
+        // still own a safe local bin when /config (or another configured bin) is a mount.
+        if (!string.Equals(mount, Path.GetPathRoot(mount), StringComparison.Ordinal))
+        {
+            try
+            {
+                if (createRoot(mount) is { } root)
+                {
+                    return root;
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                // EROFS is IOException on Linux, not UnauthorizedAccessException.
+            }
         }
+
+        foreach (var libraryRoot in locations
+            .Select(path => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)))
+            .Where(path => path != mount && path != source && LibraryGuard.IsUnder(source, path)
+                && string.Equals(Path.TrimEndingDirectorySeparator(findMount(path) ?? string.Empty), mount, StringComparison.Ordinal))
+            .OrderBy(path => path.Length))
+        {
+            try
+            {
+                if (createRoot(libraryRoot) is { } root)
+                {
+                    return root;
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+            }
+        }
+
+        return null;
     }
 
     [SupportedOSPlatform("linux")]

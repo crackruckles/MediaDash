@@ -57,6 +57,56 @@ public sealed class ReportedIssueRegressionTests : IDisposable
     private string Metadata => Path.Combine(_root, "metadata");
 
     [Fact]
+    public void Issue101_FullListingIncludesEntriesBeyond500AndBinFilesCanBeDownloaded()
+    {
+        var library = Library();
+        var paths = Proxy<IApplicationPaths>((method, _) => method.Name == "get_DataPath" ? _root : null);
+        var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History, library);
+        var source = Path.Combine(Media, "original.mp3");
+        File.WriteAllText(source, "owned payload");
+        var recycled = bin.MoveToBin(source);
+        for (var i = 0; i < 501; i++) File.WriteAllText(Path.Combine(Path.GetDirectoryName(recycled)!, i + ".mp3"), "owned payload");
+        var controller = new MediaDashController(_db, _db.Issues, _db.History, null!, bin, null!, library,
+            null!, [], [], null!, new LibraryGuard(library), new RunState(), null!, null!, null!);
+        var normal = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(controller.GetRecycleBinItems().Result);
+        var all = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(controller.GetRecycleBinItems(all: true).Result);
+        Assert.Equal(500, Assert.IsAssignableFrom<IReadOnlyList<RecycleBinItem>>(normal.Value).Count);
+        Assert.Equal(502, Assert.IsAssignableFrom<IReadOnlyList<RecycleBinItem>>(all.Value).Count);
+        var browser = new FileBrowserController(new LibraryGuard(library), bin, null!, library, paths, _db.History,
+            new ProtectionService(_db.Protection, library), NullLogger<FileBrowserController>.Instance);
+        Assert.True(browser.List(Path.GetDirectoryName(recycled)).Value!.IsRecycleBin);
+        var download = Assert.IsType<Microsoft.AspNetCore.Mvc.FileStreamResult>(browser.Download(recycled));
+        using (download.FileStream)
+        using (var reader = new StreamReader(download.FileStream)) Assert.Equal("owned payload", reader.ReadToEnd());
+        var outside = Path.Combine(_root, "private.txt");
+        File.WriteAllText(outside, "private");
+        Assert.IsType<Microsoft.AspNetCore.Mvc.StatusCodeResult>(browser.Download(outside));
+        Assert.IsType<Microsoft.AspNetCore.Mvc.StatusCodeResult>(browser.List(outside).Result);
+    }
+
+    [Fact]
+    public async Task Issue99_AutomaticOrphansAreQueuedAndFixedWithoutManualApproval()
+    {
+        _config.DryRun = false;
+        _config.OrphanCleanupFixMode = FixMode.Automatic;
+        _config.RecycleBinPauseFixesAtGb = 0;
+        var debris = Path.Combine(Media, "leftovers");
+        Directory.CreateDirectory(debris);
+        File.WriteAllText(Path.Combine(debris, "release.nfo"), "debris");
+        var library = Library();
+        var paths = Proxy<IApplicationPaths>((method, _) => method.Name == "get_DataPath" ? _root : null);
+        var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History, library);
+        _db.ReplaceDetectedIssues(IssueType.OrphanedDebris, [new Issue
+        {
+            Type = IssueType.OrphanedDebris, Path = debris, DetailsJson = "{\"kind\":\"EmptyFolder\"}", DetectedAtUtc = DateTime.UtcNow
+        }]);
+        await RunMetadataTask(library, new OrphanCleanupFixer(new LibraryGuard(library), bin, NullLogger<OrphanCleanupFixer>.Instance), bin: bin);
+        Assert.False(Directory.Exists(debris));
+        Assert.Equal(IssueStatus.Fixed, Assert.Single(_db.GetIssues(IssueType.OrphanedDebris)).Status);
+        Assert.Single(bin.ListContents());
+    }
+
+    [Fact]
     public void Issue81_LegacyXmlMigrationPreservesConsentAndUnrelatedSettings()
     {
         var serializer = new XmlSerializer(typeof(PluginConfiguration));
@@ -456,10 +506,10 @@ public sealed class ReportedIssueRegressionTests : IDisposable
     private MediaGrouperFixer Grouper(ILibraryManager library) => new(new MediaMoveService(_db, new LibraryGuard(library),
         new ProtectionService(_db.Protection, library), library, NullLogger<MediaMoveService>.Instance));
 
-    private async Task RunMetadataTask(ILibraryManager library, IFixer fixer, CancellationToken cancellationToken = default)
+    private async Task RunMetadataTask(ILibraryManager library, IFixer fixer, CancellationToken cancellationToken = default, RecycleBin? bin = null)
     {
         var state = new RunState();
-        var task = new FixTask(_db.Issues, null!, null!, null!,
+        var task = new FixTask(_db.Issues, bin!, null!, null!,
             new AnalyticsReporter(_db.History, _db.Issues, null!, NullLogger<AnalyticsReporter>.Instance),
             new LibraryGuard(library, Proxy<IServerApplicationPaths>((method, _) => method.Name == "get_InternalMetadataPath" ? Metadata : null)), state, new PluginConfigurationProvider(() => _config), Executor(library, fixer),
             new FixResultRecorder(_db, NullLogger<FixResultRecorder>.Instance), NullLogger<FixTask>.Instance, _db);

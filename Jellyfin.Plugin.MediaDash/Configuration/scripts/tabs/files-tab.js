@@ -315,8 +315,12 @@
                         row.querySelector('.mdFileName').addEventListener('click', function () { loadFiles(full); });
                     }
                     if (d.IsRecycleBin) {
-                        // Read-only view: no mutations from here. Restore / empty live on the Recycle bin tab.
-                        actions.innerHTML = '';
+                        // Download gives admins a manual recovery path without mutating bin contents.
+                        actions.innerHTML = isDir ? '' : '<button is="emby-button" type="button" class="raised mdBinDownload">Download</button>';
+                        if (!isDir) actions.querySelector('.mdBinDownload').addEventListener('click', function () {
+                            var token = ApiClient.accessToken ? ApiClient.accessToken() : '';
+                            window.open(ApiClient.getUrl('MediaDash/Files/Download') + '?path=' + encodeURIComponent(full) + '&ApiKey=' + encodeURIComponent(token), '_blank');
+                        });
                     } else if (d.IsLogsDir) {
                         // Logs are downloadable but never editable — grabbing a log for a bug report is the
                         // whole reason the shortcut exists.

@@ -129,10 +129,8 @@
     content: ''; display: inline-block; width: 8px; height: 8px;
     margin-inline-end: 6px; border-radius: 50%; background: currentColor;
 }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdDiskRead { color: #0369a1; }
-    #MediaDashConfigPage .mdDiskWrite { color: #c2410c; }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdDiskRead { color: #0369a1; }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdDiskWrite { color: #c2410c; }
 #MediaDashConfigPage .mdSysCell[data-kind^="disk-io-"] { position: relative; }
 #MediaDashConfigPage .mdSysInfo { margin-inline-start: auto; }
 #MediaDashConfigPage .mdSysInfo button {
@@ -177,9 +175,7 @@
     width: 100%;
 }
 #MediaDashConfigPage .mdSysCell .mdBarFill { height: 100%; }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdSysCell .mdBarTrack { background: rgba(17,24,35,.08); }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdSysCell .mdBarTrack { background: rgba(17,24,35,.08); }
 
 /* ── Overview: accent top bars on section cards ────────────────
    The Overview render functions wrap each panel in .mdCard. Give each of the

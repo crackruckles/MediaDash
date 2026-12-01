@@ -771,6 +771,7 @@ test('pagehide cancels pending long presses', () => {
 test('translation finishing after pagehide cannot initialize a hidden view', async () => {
     const env = environment(); let onShow, finish, initialized = 0;
     Object.assign(env.ctx, {
+        window: { MediaDash: { bindDashboardTheme: () => () => {} } },
         document: { querySelector: () => ({ addEventListener: (_name, fn) => { onShow = fn; } }) },
         ApiClient: { getUrl: x => x }, populateLanguageDatalist() {}, populateGenreDatalist() {},
         settingsTab: { populateLanguageDatalist() {}, populateGenreDatalist() {} },

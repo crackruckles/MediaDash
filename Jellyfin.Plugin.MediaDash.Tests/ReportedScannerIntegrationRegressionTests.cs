@@ -257,11 +257,11 @@ public sealed class ReportedScannerIntegrationRegressionTests : IDisposable
     }
 
     [Fact]
-    public async Task PhotoDecodeRunsWithThoroughCheckingDisabled()
+    public async Task PhotoUsesImageDecoderWithThoroughCheckingDisabled()
     {
         _config.ThoroughPlayabilityCheck = false;
         var path = Path.Combine(_root, "damaged.jpg");
-        File.WriteAllText(path, "owned photo fixture");
+        File.WriteAllBytes(path, [0xFF, 0xD8, 0xFF, 0x00]);
         var info = new FileInfo(path);
         _db.Probes.StoreDecode(path, info.Length, info.LastWriteTimeUtc.Ticks, "corrupt JPEG image data");
         var ffprobe = new FfprobeService(null!, _db.Probes, NullLogger<FfprobeService>.Instance);
@@ -271,7 +271,8 @@ public sealed class ReportedScannerIntegrationRegressionTests : IDisposable
         var evaluate = typeof(PlayabilityScanner).GetMethod("EvaluateAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var issue = await (Task<Issue?>)evaluate.Invoke(scanner, [photo, path, probe, CancellationToken.None])!;
         Assert.NotNull(issue);
-        Assert.Contains("decode-error", issue.DetailsJson);
+        Assert.Contains("picture-corrupt", issue.DetailsJson);
+        Assert.Contains("\"fixerAvailable\":false", issue.DetailsJson);
     }
 
     private sealed class CallbackFixer(Action action) : IFixer

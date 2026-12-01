@@ -70,9 +70,7 @@
 #MediaDashConfigPage .mdWizDot.mdWizDotDone {
     background: #22c55e;
 }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdWizDot.mdWizDotDone { background: #15803d; }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdWizDot.mdWizDotDone { background: #15803d; }
 #MediaDashConfigPage #mdWizSteps { flex: 1; }
 #MediaDashConfigPage .mdWizStep { display: none; animation: mdWizFade .22s ease; }
 #MediaDashConfigPage .mdWizStep.mdWizStepActive { display: block; }

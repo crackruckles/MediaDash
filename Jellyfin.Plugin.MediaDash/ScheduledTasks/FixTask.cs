@@ -354,18 +354,6 @@ public sealed class FixTask : IScheduledTask
                     continue;
                 }
 
-                // OrphanedDebris: same server-side Automatic-disable as Duplicate. Users report
-                // (issue #13, F-201) that when the scanner mis-classified a music/audiobook folder
-                // as "empty of media" (video-extensions-only check), Automatic mode recycled the
-                // whole tree without review. Until OrphanCleanupScanner's media-kind detector
-                // covers audio+books+comics (PR-D scope), block auto-queue here. Manual approval
-                // from the Issues tab still queues normally.
-                if (type == Data.IssueType.OrphanedDebris && config.GetFixMode(type) == FixMode.Automatic)
-                {
-                    _logger.LogInformation("OrphanedDebris is set to Automatic but auto-queue is disabled server-side (F-201): the scanner's media-kind detector can misclassify non-video libraries. Issues stay Detected until manually approved.");
-                    continue;
-                }
-
                 if (config.GetFixMode(type) == FixMode.Automatic)
                 {
                     // Duplicate is the only confidence-gated type today. Below-threshold rows stay

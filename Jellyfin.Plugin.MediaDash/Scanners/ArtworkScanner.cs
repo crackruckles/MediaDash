@@ -227,7 +227,7 @@ public sealed class ArtworkScanner : IScanner
 
     /// <summary>
     /// Peeks the first bytes of the file and returns true only when they match a raster image
-    /// signature the SkiaSharp bridge actually validates (PNG / JPEG / GIF / BMP / WEBP / TIFF).
+    /// signature the SkiaSharp bridge actually validates (PNG / JPEG / GIF / BMP / WEBP).
     /// Vector or unknown formats return false — the scanner then leaves them alone instead of
     /// treating a decoder refusal as proven corruption. Internal for direct unit testing.
     /// </summary>
@@ -267,13 +267,8 @@ public sealed class ArtworkScanner : IScanner
             return true;
         }
 
-        // TIFF: "II*\0" or "MM\0*"
-        if (read >= 4
-            && ((head[0] == 0x49 && head[1] == 0x49 && head[2] == 0x2A && head[3] == 0x00)
-                || (head[0] == 0x4D && head[1] == 0x4D && head[2] == 0x00 && head[3] == 0x2A)))
-        {
-            return true;
-        }
+        // SkiaSharp does not decode TIFF: recognizing its header is not evidence that a
+        // null bitmap means corruption. FormatCompatibility can still offer conversion.
 
         // WEBP: "RIFF" .... "WEBP"
         if (read >= 12 && head[0] == 0x52 && head[1] == 0x49 && head[2] == 0x46 && head[3] == 0x46

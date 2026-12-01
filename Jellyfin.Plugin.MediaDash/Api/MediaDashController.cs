@@ -1942,10 +1942,11 @@ public class MediaDashController : ControllerBase
     /// <summary>
     /// Lists the files currently held in the recycle bin, newest first.
     /// </summary>
+    /// <param name="all">Include the entire bin for bulk recovery, instead of the newest 500 entries.</param>
     /// <returns>The recycled files.</returns>
     [HttpGet("RecycleBin/Items")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<IReadOnlyList<RecycleBinItem>> GetRecycleBinItems()
+    public ActionResult<IReadOnlyList<RecycleBinItem>> GetRecycleBinItems([FromQuery] bool all = false)
     {
         // Join each bin file back to its history row so the UI can show a per-item Restore button.
         // History is authoritative for the original destination path AND the reason (issue type +
@@ -1956,7 +1957,7 @@ public class MediaDashController : ControllerBase
             .ToDictionary(g => g.Key, g => g.OrderByDescending(h => h.FixedAtUtc).First(), OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         var retentionDays = Plugin.Instance?.Configuration.RecycleBinRetentionDays ?? 0;
-        return Ok(_recycleBin.ListContents()
+        return Ok(_recycleBin.ListContents(limit: all ? int.MaxValue : 500)
             .Select(e =>
             {
                 var item = new RecycleBinItem { FileName = e.FileName, SizeBytes = e.SizeBytes, RecycledAtUtc = e.RecycledAtUtc };
@@ -1995,16 +1996,16 @@ public class MediaDashController : ControllerBase
                     item.BinPath = e.BinPath;
                     item.Provenance = RecycleProvenance.Manifest;
                     item.Reason = "Recycled by MediaDash — origin not recorded";
-                    item.ActionText = "Recycled by an older MediaDash build that didn't record which fix removed it. Restore uses the origin sidecar to send it back.";
+                    item.ActionText = "The original location is recorded, but no matching fix history is available. Restore uses the origin sidecar to send it back.";
                     item.RestoreHint = RecycleReasonMapper.RestoreHintFor(RecycleProvenance.Manifest, e.OriginalPath);
                 }
                 else
                 {
-                    // Truly orphaned: no HistoryEntry, no manifest. Recycled by a pre-manifest build.
+                    // Truly orphaned: no HistoryEntry and no manifest (pre-manifest build, or records removed).
                     // No safe automatic restore — the Files tab manual move is the only path.
                     item.Provenance = RecycleProvenance.Orphan;
                     item.Reason = "Origin unknown";
-                    item.ActionText = "Recycled by an older MediaDash build that didn't record where the file came from.";
+                    item.ActionText = "No fix history or origin record exists for this entry, so MediaDash can't tell where it came from. Use Open location to inspect or download it.";
                     item.RestoreHint = RecycleReasonMapper.RestoreHintFor(RecycleProvenance.Orphan, null);
                 }
 
@@ -2047,7 +2048,7 @@ public class MediaDashController : ControllerBase
         {
             var body = new BatchRestoreResult();
             var seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var entries = _recycleBin.ListContents(limit: 5000);
+            var entries = _recycleBin.ListContents(limit: int.MaxValue);
             foreach (var candidatePath in batch)
             {
                 if (string.IsNullOrEmpty(candidatePath) || !seen.Add(candidatePath))
@@ -2058,7 +2059,16 @@ public class MediaDashController : ControllerBase
                     continue;
                 }
 
-                var outcome = _restoreService.RestoreManifestEntryFromListing(candidatePath, entries);
+                RestoreOutcome outcome;
+                try
+                {
+                    outcome = _restoreService.RestoreManifestEntryFromListing(candidatePath, entries);
+                }
+                catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+                {
+                    outcome = new RestoreOutcome(false, FixReason.RecoveryRequired, null, false, "Recovery could not finish: " + ex.Message);
+                }
+
                 body.Results.Add(new BatchRestoreEntry
                 {
                     BinPath = candidatePath,

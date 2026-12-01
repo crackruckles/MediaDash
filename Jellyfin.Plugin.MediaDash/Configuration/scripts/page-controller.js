@@ -1067,6 +1067,7 @@
             document.querySelector('#MediaDashConfigPage').addEventListener('pageshow', function () {
                 view = this;
                 var showToken = lifetime.start();
+                lifetime.own(window.MediaDash.bindDashboardTheme(view));
                 _backgroundStatus = null;
                 _statusRefreshPending = false;
                 // Page-scoped requests discard stale callbacks; restore their transient UI on return.
@@ -1144,7 +1145,8 @@
                         fmt: fmt, bytes: bytes,
                         describeRelativeAgo: describeRelativeAgo, describeRetention: describeRetention,
                         postJson: postJson, restoreMessage: restoreMessage, errorMessage: errorMessage,
-                        consolidateAllOtherBins: consolidateAllOtherBins
+                        consolidateAllOtherBins: consolidateAllOtherBins,
+                        openInFileBrowser: openInFileBrowser
                     });
                 }
                 if (!issuesTab) {

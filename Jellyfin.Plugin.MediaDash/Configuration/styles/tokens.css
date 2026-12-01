@@ -1,7 +1,7 @@
 /*
  * TOKENS
  *
- * Webfonts, material-icons remap, emby-checkbox fix, design tokens (default + prefers-color-scheme: light) and the per-task accent map.
+ * Webfonts, material-icons remap, emby-checkbox fix, design tokens (dashboard light/dark) and the per-task accent map.
  *
  * Served via /MediaDash/Asset/tokens.css by Api/PluginAssetController.cs
  * (whitelist entry "tokens.css"). Extracted in 06-FOLLOWUP-3-bulk-2 from
@@ -42,8 +42,9 @@
 
 /* ── Design tokens ──────────────────────────────────────────
    Three surface levels: page (darkest) → panel (raised) → inner (recessed).
-   Dark by default; light theme via prefers-color-scheme. */
+   Dark by default; page-lifetime.js follows the active Jellyfin dashboard theme. */
 #MediaDashConfigPage {
+    color-scheme: dark;
     --md-page: #0f1216;
     --md-header-band: #191e26;
     --md-panel: #242b36;
@@ -107,59 +108,58 @@
 }
 
 
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage {
-        --md-page: #e4e7ec;
-        --md-header-band: #f6f7f9;
-        --md-panel: #f6f7f9;
-        --md-panel-hover: #f0f2f5;
-        --md-panel-inactive: #f0f2f5;
-        --md-inner: #eaedf1;
-        --md-inner-hover: #e4e7ec;
-        --md-track: #dee2e8;
-        --md-chip: #e4e7ec;
-        --md-scrim: #c9ced6;
-        --md-scrim-modal: #f6f7f9;
+#MediaDashConfigPage[data-md-color-scheme="light"] {
+    color-scheme: light;
+    --md-page: #e4e7ec;
+    --md-header-band: #f6f7f9;
+    --md-panel: #f6f7f9;
+    --md-panel-hover: #f0f2f5;
+    --md-panel-inactive: #f0f2f5;
+    --md-inner: #eaedf1;
+    --md-inner-hover: #e4e7ec;
+    --md-track: #dee2e8;
+    --md-chip: #e4e7ec;
+    --md-scrim: #c9ced6;
+    --md-scrim-modal: #f6f7f9;
 
-        --md-ink: #111823;
-        --md-body: rgba(17,24,35,.82);
-        --md-label: rgba(17,24,35,.75);
-        --md-subtitle: rgba(17,24,35,.72);
-        --md-meta: rgba(17,24,35,.66);
-        --md-disabled: rgba(17,24,35,.6);
+    --md-ink: #111823;
+    --md-body: rgba(17,24,35,.82);
+    --md-label: rgba(17,24,35,.75);
+    --md-subtitle: rgba(17,24,35,.72);
+    --md-meta: rgba(17,24,35,.66);
+    --md-disabled: rgba(17,24,35,.6);
 
-        --md-border-card: rgba(17,24,35,.10);
-        --md-border-inner: rgba(17,24,35,.08);
-        --md-border-row: rgba(17,24,35,.06);
-        --md-border-btn: rgba(17,24,35,.16);
-        --md-border-dashed: rgba(17,24,35,.22);
+    --md-border-card: rgba(17,24,35,.10);
+    --md-border-inner: rgba(17,24,35,.08);
+    --md-border-row: rgba(17,24,35,.06);
+    --md-border-btn: rgba(17,24,35,.16);
+    --md-border-dashed: rgba(17,24,35,.22);
 
-        --md-shadow-card: 0 1px 2px rgba(16,24,40,.06), 0 10px 28px rgba(16,24,40,.08);
-        --md-shadow-modal: 0 1px 3px rgba(16,24,40,.10), 0 26px 60px rgba(16,24,40,.16);
-        --md-shadow-popover: 0 24px 60px rgba(16,24,40,.18);
+    --md-shadow-card: 0 1px 2px rgba(16,24,40,.06), 0 10px 28px rgba(16,24,40,.08);
+    --md-shadow-modal: 0 1px 3px rgba(16,24,40,.10), 0 26px 60px rgba(16,24,40,.16);
+    --md-shadow-popover: 0 24px 60px rgba(16,24,40,.18);
 
-        --md-primary: #0e7490;
-        --md-primary-hover: #155e75;
-        --md-primary-ink: #ffffff;
-        --md-confirm: #047857;
-        --md-confirm-hover: #065f46;
-        --md-confirm-ink: #ffffff;
-        --md-neutral: #f6f7f9;
-        --md-neutral-hover: #eaedf1;
+    --md-primary: #0e7490;
+    --md-primary-hover: #155e75;
+    --md-primary-ink: #ffffff;
+    --md-confirm: #047857;
+    --md-confirm-hover: #065f46;
+    --md-confirm-ink: #ffffff;
+    --md-neutral: #f6f7f9;
+    --md-neutral-hover: #eaedf1;
 
-        --md-save-fill: #111823;
-        --md-save-ink: #f6f7f9;
-        --md-save-hover: #2a3444;
+    --md-save-fill: #111823;
+    --md-save-ink: #f6f7f9;
+    --md-save-hover: #2a3444;
 
-        --md-dest-fill: rgba(185,28,28,.09);
-        --md-dest-border: rgba(185,28,28,.35);
-        --md-dest-ink: #b91c1c;
-        --md-dest-hover: rgba(185,28,28,.16);
+    --md-dest-fill: rgba(185,28,28,.09);
+    --md-dest-border: rgba(185,28,28,.35);
+    --md-dest-ink: #b91c1c;
+    --md-dest-hover: rgba(185,28,28,.16);
 
-        --md-success: #047857;
-        --md-error: #b91c1c;
-        --md-dim: #475569;
-    }
+    --md-success: #047857;
+    --md-error: #b91c1c;
+    --md-dim: #475569;
 }
 
 /* ── Per-task accent map ──────────────────────────────────────
@@ -180,3 +180,11 @@
 #MediaDashConfigPage .mdTask[data-key="EmbeddedCoverArt"], #MediaDashConfigPage .mdSetChip[data-task-chip="EmbeddedCoverArt"] { --md-accent: #a855f7; --md-accent-tint: rgba(168,85,247,.16); --md-accent-ink: #ffffff; --md-accent-light: #7e22ce; }
 #MediaDashConfigPage .mdTask[data-key="OrphanedDebris"],   #MediaDashConfigPage .mdSetChip[data-task-chip="OrphanedDebris"]   { --md-accent: #78716c; --md-accent-tint: rgba(120,113,108,.16); --md-accent-ink: #ffffff; --md-accent-light: #57534e; }
 #MediaDashConfigPage .mdTask[data-key="CorruptNfo"],       #MediaDashConfigPage .mdSetChip[data-task-chip="CorruptNfo"]       { --md-accent: #e11d48; --md-accent-tint: rgba(225,29,72,.16);  --md-accent-ink: #ffffff; --md-accent-light: #be123c; }
+
+/* Keep native dropdowns readable even when the host theme styles emby-select. */
+#MediaDashConfigPage select,
+#MediaDashConfigPage select option {
+    background-color: var(--md-inner) !important;
+    color: var(--md-ink) !important;
+    color-scheme: inherit;
+}

@@ -42,8 +42,13 @@ public sealed class PlayabilityScanner : ProbingScannerBase
     protected override bool SupportsParallelFiles => true;
 
     /// <inheritdoc />
+    protected override bool NeedsMediaProbe(BaseItem item, string path) => MediaContentKinds.ForPath(path, item.GetBaseItemKind())
+        is MediaContentKind.Video or MediaContentKind.Audio;
+
+    /// <inheritdoc />
     protected override async Task<Issue?> EvaluateAsync(BaseItem item, string path, FfprobeData? probe, CancellationToken cancellationToken)
     {
+        var contentKind = MediaContentKinds.ForPath(path, item.GetBaseItemKind());
         string? reason = null;
         string? detail = null;
 
@@ -80,7 +85,18 @@ public sealed class PlayabilityScanner : ProbingScannerBase
             return null;
         }
 
-        if (item.GetBaseItemKind() == BaseItemKind.Book)
+        if (contentKind == MediaContentKind.Picture)
+        {
+            var imageError = ArtworkScanner.EvaluateFile(path, expectedLength: null);
+            return imageError is null ? null : new Issue
+            {
+                DetailsJson = JsonSerializer.Serialize(new { reason = "picture-corrupt", detail = imageError, fixerAvailable = false }),
+                SuggestedFix = "This picture could not be decoded. Image repair is unavailable; inspect it in Files, or Ignore to keep it.",
+                SizeSavings = 0
+            };
+        }
+
+        if (contentKind is MediaContentKind.Book or MediaContentKind.Comic)
         {
             var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
             bool ok;
@@ -157,6 +173,11 @@ public sealed class PlayabilityScanner : ProbingScannerBase
             };
         }
 
+        if (contentKind == MediaContentKind.Unknown)
+        {
+            return null;
+        }
+
         if (probe is null || FfprobeService.IsInfrastructureError(probe.Error?.Message))
         {
             // ffprobe unavailable — infrastructure problem, not a file problem.
@@ -205,19 +226,19 @@ public sealed class PlayabilityScanner : ProbingScannerBase
             reason = "container-extension-mismatch";
             detail = mismatchDetail;
         }
-        else if (!IsAudioKind(item.GetBaseItemKind())
-            && !probe.Streams.Any(s => string.Equals(s.CodecType, "video", StringComparison.OrdinalIgnoreCase)))
+        else if (contentKind == MediaContentKind.Video
+            && !probe.Streams.Any(s => string.Equals(s.CodecType, "video", StringComparison.OrdinalIgnoreCase) && !s.IsAttachedPicture))
         {
             reason = "no-video";
             detail = "The file contains no video stream.";
         }
-        else if (IsAudioKind(item.GetBaseItemKind())
+        else if (contentKind == MediaContentKind.Audio
             && !probe.Streams.Any(s => string.Equals(s.CodecType, "audio", StringComparison.OrdinalIgnoreCase)))
         {
             reason = "no-audio";
             detail = "The file contains no audio stream.";
         }
-        else if (!Config.ThoroughPlayabilityCheck && item.GetBaseItemKind() != BaseItemKind.Photo)
+        else if (!Config.ThoroughPlayabilityCheck)
         {
             var decodeError = await Ffprobe.CheckSampledPlaybackAsync(path, probe, cancellationToken).ConfigureAwait(false);
             if (decodeError is not null)
@@ -227,7 +248,7 @@ public sealed class PlayabilityScanner : ProbingScannerBase
                 technical = decodeError;
             }
         }
-        else if (Config.ThoroughPlayabilityCheck || item.GetBaseItemKind() == BaseItemKind.Photo)
+        else
         {
             probe.TryGetDuration(out var duration);
             // Decode-check is the source of truth for truncation and corruption. Removed a
@@ -239,10 +260,8 @@ public sealed class PlayabilityScanner : ProbingScannerBase
             // MEDIA-02 / issue #76: route audio items (Audio / AudioBook) through the audio-only
             // decode path so attached cover art pictures don't get selected as the "best video"
             // stream and reported as truncated-at-0s.
-            var isAudioOnly = IsAudioKind(item.GetBaseItemKind());
-            var decodeError = item.GetBaseItemKind() == BaseItemKind.Photo
-                ? await Ffprobe.DecodeCheckAsync(path, durationSeconds: 0, cancellationToken, isAudioOnly).ConfigureAwait(false)
-                : await Ffprobe.DecodeCheckAsync(path, duration, cancellationToken, isAudioOnly).ConfigureAwait(false);
+            var isAudioOnly = contentKind == MediaContentKind.Audio;
+            var decodeError = await Ffprobe.DecodeCheckAsync(path, duration, cancellationToken, isAudioOnly).ConfigureAwait(false);
             if (decodeError is not null)
             {
                 reason = "decode-error";
@@ -305,7 +324,7 @@ public sealed class PlayabilityScanner : ProbingScannerBase
     // issues — this is a scanner, not a "surface everything we're not sure about" alert.
     private async Task<Issue?> EvaluateInterleaveAsync(BaseItem item, string path, FfprobeData? probe, CancellationToken cancellationToken)
     {
-        if (!Config.ThoroughPlayabilityCheck || IsAudioKind(item.GetBaseItemKind()) || probe is null)
+        if (!Config.ThoroughPlayabilityCheck || MediaContentKinds.ForPath(path, item.GetBaseItemKind()) != MediaContentKind.Video || probe is null)
         {
             return null;
         }
@@ -327,9 +346,6 @@ public sealed class PlayabilityScanner : ProbingScannerBase
             SizeSavings = 0
         };
     }
-
-    private static bool IsAudioKind(BaseItemKind kind)
-        => kind == BaseItemKind.Audio || kind == BaseItemKind.AudioBook;
 
     /// <summary>
     /// F-213: flags files whose extension disagrees with their actual container. The file

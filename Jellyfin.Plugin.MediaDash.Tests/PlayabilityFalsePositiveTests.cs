@@ -34,6 +34,57 @@ public sealed class PlayabilityFalsePositiveTests : IDisposable
     public async Task HealthyPhotoDoesNotNeedAVideoDuration()
         => Assert.Null(await Evaluate(new Photo(), new FfprobeData { Streams = new[] { new FfprobeStreamInfo { CodecType = "video", CodecName = "mjpeg" } } }));
 
+    [Fact]
+    public async Task PictureScanDoesNotDependOnFfprobeBeingAvailable()
+    {
+        var path = Path.ChangeExtension(_path, ".jpg");
+        File.WriteAllBytes(path, [0xFF, 0xD8, 0xFF, 0x00]);
+        try
+        {
+            var scanner = new PlayabilityScanner(null!, null!, null!, NullLogger<PlayabilityScanner>.Instance);
+            var issues = await scanner.ScanAsync([new Photo { Path = path }], new Progress<double>(), CancellationToken.None);
+            Assert.Contains("picture-corrupt", Assert.Single(issues).DetailsJson);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData(".mp3")]
+    [InlineData(".flac")]
+    [InlineData(".m4b")]
+    [InlineData(".opus")]
+    [InlineData(".wav")]
+    public async Task AudioExtensionDoesNotRequireVideoWhenJellyfinMisclassifiesTheItem(string extension)
+    {
+        var audioPath = Path.ChangeExtension(_path, extension);
+        File.Move(_path, audioPath);
+        try
+        {
+            // A decode must be attempted; the deliberately unconfigured encoder throws.
+            var scanner = new PlayabilityScanner(new FfprobeService(DispatchProxy.Create<IMediaEncoder, IdleCheckTests.ProxyHandler>(),
+                new MediaDashDb(_path + ".db").Probes, NullLogger<FfprobeService>.Instance), null!, null!, NullLogger<PlayabilityScanner>.Instance);
+            var method = typeof(PlayabilityScanner).GetMethod("EvaluateAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            await Assert.ThrowsAsync<InvalidOperationException>(() => (Task<Issue?>)method.Invoke(scanner,
+                [new Video(), audioPath, new FfprobeData { Streams = [new FfprobeStreamInfo { CodecType = "audio" }] }, CancellationToken.None])!);
+        }
+        finally { File.Move(audioPath, _path); }
+    }
+
+    [Fact]
+    public async Task PictureExtensionUsesImageValidationEvenForVideoItemAndFailedFfprobe()
+    {
+        var photoPath = Path.ChangeExtension(_path, ".png");
+        File.Move(_path, photoPath);
+        try
+        {
+            var scanner = new PlayabilityScanner(null!, null!, null!, NullLogger<PlayabilityScanner>.Instance);
+            var result = await (Task<Issue?>)typeof(PlayabilityScanner).GetMethod("EvaluateAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(scanner, [new Video(), photoPath, new FfprobeData { Error = new FfprobeError { Message = "Unsupported codec" } }, CancellationToken.None])!;
+            Assert.Null(result); // Unknown image bytes are unverifiable, not proven broken.
+        }
+        finally { File.Move(photoPath, _path); }
+    }
+
     [Theory]
     [InlineData("N/A")]
     [InlineData("0")]
@@ -84,7 +135,7 @@ public sealed class PlayabilityFalsePositiveTests : IDisposable
             var scanner = new PlayabilityScanner(null!, new BookProbeService(db.Probes), new ComicProbeService(db.Probes),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<PlayabilityScanner>.Instance);
             var result = await (Task<Issue?>)typeof(PlayabilityScanner).GetMethod("EvaluateAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .Invoke(scanner, [new Book { Path = path }, path, null, CancellationToken.None])!;
+                .Invoke(scanner, [new Video { Path = path }, path, null, CancellationToken.None])!;
             Assert.NotNull(result);
             using var details = System.Text.Json.JsonDocument.Parse(result.DetailsJson);
             Assert.True(details.RootElement.TryGetProperty("fixerAvailable", out var available));

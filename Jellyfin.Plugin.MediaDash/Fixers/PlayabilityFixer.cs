@@ -117,6 +117,22 @@ public sealed class PlayabilityFixer : IFixer
             return FixResult.Refused(FixReason.OutsideLibrary, "The file is outside your library folders; MediaDash will not touch it.");
         }
 
+        // Legacy approvals must never route an image/document through video repair or disposal.
+        var contentKind = Scanners.MediaContentKinds.ForPath(issue.Path);
+        if (contentKind == Scanners.MediaContentKind.Picture)
+        {
+            return Scanners.ArtworkScanner.EvaluateFile(issue.Path, expectedLength: null) is null
+                ? FixResult.NoChange(FixReason.AlreadyHealthy, "No picture corruption could be confirmed. The file was left unchanged.")
+                : FixResult.Refused(FixReason.UnsupportedFormat, "Image repair is unavailable. Inspect this picture in Files; it was left unchanged.");
+        }
+
+        IssueDetailsReader.TryReadPlayability(issue.DetailsJson, out var earlyDetails);
+        if (contentKind is Scanners.MediaContentKind.Book or Scanners.MediaContentKind.Comic
+            && earlyDetails?.Reason != "container-extension-mismatch")
+        {
+            return FixResult.Refused(FixReason.UnsupportedFormat, "Document repair is unavailable. Inspect this file in Files; it was left unchanged.");
+        }
+
         // 01-C: route the persisted details through the shared IssueDetailsReader boundary.
         // A malformed / non-object payload returns (false, null); we default fixReason to null
         // so the fixer falls into the safe legacy branch that treats an unknown reason as a
@@ -1422,6 +1438,12 @@ public sealed class PlayabilityFixer : IFixer
                 return !probe.Streams!.Any(s => string.Equals(s.CodecType, "audio", StringComparison.OrdinalIgnoreCase));
 
             case "no-video":
+                if (Scanners.MediaContentKinds.ForPath(issue.Path) == Scanners.MediaContentKind.Audio
+                    || (Scanners.MediaFormats.Audio.Contains(Path.GetExtension(issue.Path)) && IsAudioOnlySource(probe)))
+                {
+                    return null; // Old classification must pass an audio decode before repair.
+                }
+
                 return !probe.Streams!.Any(s => string.Equals(s.CodecType, "video", StringComparison.OrdinalIgnoreCase));
 
             case "no-duration":
@@ -1460,12 +1482,9 @@ public sealed class PlayabilityFixer : IFixer
                 return false;
 
             default:
-                if (!probe.Streams!.Any(s => string.Equals(s.CodecType, "video", StringComparison.OrdinalIgnoreCase)))
-                {
-                    return true;
-                }
-
-                return !TryGetDuration(probe, out var legacyDuration) || legacyDuration <= 0;
+                // Legacy/malformed findings carry no reliable content rule. Only an actual
+                // decode failure may justify repair; audio and still pictures need no video duration.
+                return null;
         }
     }
 

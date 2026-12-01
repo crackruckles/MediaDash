@@ -5,6 +5,20 @@ namespace Jellyfin.Plugin.MediaDash.Tests;
 
 public sealed class PlayabilityFixerDetailReasonTests
 {
+    [Theory]
+    [InlineData(null, ".mp3")]
+    [InlineData("unknown-legacy-reason", ".mp3")]
+    [InlineData("no-video", ".3gp")]
+    public void LegacyAudioFindingsRequireDecodeInsteadOfVideoPresence(string? reason, string extension)
+    {
+        var probe = new Jellyfin.Plugin.MediaDash.Probing.FfprobeData
+        {
+            Format = new() { Duration = "120" }, Streams = [new() { CodecType = "audio", CodecName = "mp3" }]
+        };
+        var method = typeof(PlayabilityFixer).GetMethod("ReasonStillHolds", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        Assert.Null(method.Invoke(null, [reason, probe, new Jellyfin.Plugin.MediaDash.Data.Issue { Path = "owned" + extension }]));
+    }
+
     [Fact]
     public void ReadsDetailFromScannerJson()
     {

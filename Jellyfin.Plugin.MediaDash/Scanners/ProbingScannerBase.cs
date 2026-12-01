@@ -187,7 +187,7 @@ public abstract class ProbingScannerBase : IScanner
         try
         {
             using var operation = ScheduledTasks.RunDiagnostics.Track("probe and evaluate media", examinesFile: true);
-            var probe = await Ffprobe.ProbeAsync(path, cancellationToken).ConfigureAwait(false);
+            var probe = NeedsMediaProbe(item, path) ? await Ffprobe.ProbeAsync(path, cancellationToken).ConfigureAwait(false) : null;
             var issue = await EvaluateAsync(item, path, probe, cancellationToken).ConfigureAwait(false);
             if (issue is not null)
             {
@@ -219,6 +219,12 @@ public abstract class ProbingScannerBase : IScanner
     /// </summary>
     /// <returns>True when the scanner should run.</returns>
     protected virtual bool IsConfigured() => true;
+
+    /// <summary>Whether this file needs ffprobe rather than a dedicated image/document validator.</summary>
+    /// <param name="item">Library item.</param>
+    /// <param name="path">File path.</param>
+    /// <returns>True for ordinary audio/video probing.</returns>
+    protected virtual bool NeedsMediaProbe(BaseItem item, string path) => true;
 
     /// <summary>
     /// Evaluates a single file. Return null when the file is fine.

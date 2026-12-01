@@ -171,8 +171,8 @@
 
             function disposalOptions(typeKey) {
                 var t = deps.STR.types[typeKey] || {};
-                return '<option value="RecycleBin">' + deps.esc(t.doRecycle || deps.STR.disposalRecycle) + '</option>' +
-                    '<option value="Permanent">' + deps.esc(t.doPermanent || deps.STR.disposalPermanent) + '</option>';
+                return '<option value="RecycleBin" data-description="' + deps.esc(t.doRecycle || deps.STR.disposalRecycle) + '">' + deps.esc(deps.STR.disposalRecycle) + '</option>' +
+                    '<option value="Permanent" data-description="' + deps.esc(t.doPermanent || deps.STR.disposalPermanent) + '">' + deps.esc(deps.STR.disposalPermanent) + '</option>';
             }
 
 
@@ -338,7 +338,8 @@
             function disposalField(key, label) {
                 return '<div class="mdField">' +
                     '<label for="mdDisposal' + key + '">' + deps.esc(label) + '</label>' +
-                    '<select is="emby-select" id="mdDisposal' + key + '" class="emby-select-withcolor emby-select">' + disposalOptions(key) + '</select>' +
+                    '<select is="emby-select" id="mdDisposal' + key + '" aria-describedby="mdDisposalHint' + key + '" class="mdDisposalSelect emby-select-withcolor emby-select">' + disposalOptions(key) + '</select>' +
+                    '<span id="mdDisposalHint' + key + '" class="mdFieldHint mdDisposalHint"></span>' +
                     '</div>';
             }
 
@@ -392,10 +393,12 @@
                             '<input id="mdDuplicateMinAge" type="number" min="0" max="365" is="emby-input" />' +
                             '<span class="mdFieldHint">Freshly-imported items can transiently look like duplicates of themselves while Jellyfin\'s metadata scrape catches up. Default 0 (no wait — flag duplicates immediately). Set a positive value to defer flagging until every copy is that many days old.</span>' +
                         '</div>' +
-                        '<label class="mdInsetRow" style="grid-column:1/-1;cursor:pointer;">' +
-                            '<input id="mdEditions" type="checkbox" class="mdInsetCheck" checked />' +
-                            '<span style="font-size:13px;font-weight:600;flex:0 0 auto;">Treat different editions as duplicates</span>' +
-                            '<span class="mdFieldHint" style="margin:0;flex:1;">Off: a Director\'s Cut and the theatrical cut stay as separate movies.</span>' +
+                        '<label class="mdInsetRow--stack" style="grid-column:1/-1;cursor:pointer;">' +
+                            '<span class="mdInsetRowMain">' +
+                                '<input id="mdEditions" type="checkbox" class="mdInsetCheck" checked />' +
+                                '<span style="font-size:13px;font-weight:600;">Treat different editions as duplicates</span>' +
+                            '</span>' +
+                            '<span class="mdFieldHint mdInsetRowHint">Off: a Director\'s Cut and the theatrical cut stay as separate movies.</span>' +
                         '</label>' +
                         // Confidence ladder controls (2026-08-22 rework §7). Kept collapsed under one
                         // grid so they don't overwhelm the "just tell me if I have duplicates" user.
@@ -427,7 +430,7 @@
                             '</div>' +
                         '</div>' +
                         '</div>' +
-                        '<span class="mdFieldHint">Retention and bin location live in the <a href="#" class="mdGoRecycleTab" style="color:rgba(230,237,243,.85);text-decoration:underline;">Recycle bin tab</a>.</span>';
+                        '<span class="mdFieldHint">Retention and bin location live in the <a href="#" class="mdGoRecycleTab">Recycle bin tab</a>.</span>';
                 }
                 if (key === 'Playability') {
                     return '<div class="mdFieldGrid mdFieldGrid-2">' +
@@ -528,7 +531,7 @@
                             disposalField('Quality', 'The original file goes to') +
                         '</div>' +
                         '<div class="mdInsetRow" style="gap:14px;flex-wrap:wrap;">' +
-                            '<label for="mdEncoder" title="CPU (software) produces the best quality per bit but is much slower. GPUs are much faster but the file is slightly larger for the same quality. Auto lets Jellyfin pick the first available GPU." style="font-size:12.5px;font-weight:600;color:rgba(230,237,243,.85);">Encoder</label>' +
+                            '<label for="mdEncoder" title="CPU (software) produces the best quality per bit but is much slower. GPUs are much faster but the file is slightly larger for the same quality. Auto lets Jellyfin pick the first available GPU." style="font-size:12.5px;font-weight:600;color:var(--md-label);">Encoder</label>' +
                             '<select is="emby-select" id="mdEncoder" class="emby-select-withcolor emby-select" style="max-width:26em;flex:1 1 12em;min-width:0;"></select>' +
                             '<span class="mdFieldHint" style="margin:0;flex:1 1 100%;">Falls back to software automatically if a hardware encode fails.</span>' +
                         '</div>' +
@@ -706,7 +709,7 @@
                         '</div>';
                 }
                 if (key === 'MissingSubtitles') {
-                    return '<div class="mdFieldHint">Uses the subtitle languages set in <a href="#mdSet-task-SubtitleLanguage" style="color:rgba(230,237,243,.85);text-decoration:underline;">Subtitles</a>. Downloads go through Jellyfin\'s configured subtitle providers.</div>' +
+                    return '<div class="mdFieldHint">Uses the subtitle languages set in <a href="#mdSet-task-SubtitleLanguage">Subtitles</a>. Downloads go through Jellyfin\'s configured subtitle providers.</div>' +
                         '<div class="mdFieldHint" id="mdProviderHint" style="display:none;"></div>' +
                         '<label class="mdInsetRow--stack" style="cursor:pointer;" title="Applies to any subtitle provider that respects Jellyfin\'s automated-search hint (currently OpenSubtitles.com; most other providers ignore it and behave the same either way). When on, MediaDash searches as if a human clicked \"Search subtitles\" in Jellyfin\'s UI, unlocking the full result set. Turn off to respect provider throttling and accept fewer hits.">' +
                             '<span class="mdInsetRowMain">' +
@@ -767,7 +770,7 @@
                             '<label style="font-weight:600;">Detect which orphan kinds</label>' +
                             '<label class="emby-checkbox-label" style="display:flex;align-items:center;gap:.6em;margin:.35em 0;">' +
                                 '<input id="mdOrphanEmpty" type="checkbox" is="emby-checkbox" />' +
-                                '<span>Empty folders (no video files anywhere in the subtree — the library root itself is always kept)</span>' +
+                                '<span>Empty folders (no media anywhere in the subtree — the library root itself is always kept)</span>' +
                             '</label>' +
                             '<label class="emby-checkbox-label" style="display:flex;align-items:center;gap:.6em;margin:.35em 0;">' +
                                 '<input id="mdOrphanSubs" type="checkbox" is="emby-checkbox" />' +
@@ -781,7 +784,7 @@
                                 '<input id="mdOrphanMetadata" type="checkbox" is="emby-checkbox" />' +
                                 '<span>Jellyfin metadata folders whose item no longer exists (global cleanup; missing owners cannot be assigned to a selected library)</span>' +
                             '</label>' +
-                            '<span class="mdFieldHint">Every fix is re-verified at delete time — if a video reappeared between scan and fix, the orphan is left alone.</span>' +
+                            '<span class="mdFieldHint">Every fix checks again for media and companion files before removal. Automatic cleanup runs in the next eligible fix window; Run fixes now starts it sooner without approving each orphan.</span>' +
                         '</div>' +
                         disposalField('OrphanedDebris', 'Deleted orphans go to') +
                         '</div>';
@@ -1474,7 +1477,20 @@
             }
 
 
+            function syncDisposalHint(select) {
+                var hint = deps.view.querySelector('#' + select.getAttribute('aria-describedby'));
+                var option = select.options[select.selectedIndex];
+                if (hint) hint.textContent = option ? option.getAttribute('data-description') : '';
+            }
+
             function initTaskCardsAfterLoad() {
+                deps.view.querySelectorAll('.mdDisposalSelect').forEach(function (select) {
+                    syncDisposalHint(select);
+                    if (!select._mdHintWired) {
+                        select._mdHintWired = true;
+                        select.addEventListener('change', function () { syncDisposalHint(select); });
+                    }
+                });
                 TASK_ORDER.forEach(function (k) {
                     syncModeSegments(k);
                     applyTaskState(k);

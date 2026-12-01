@@ -9,6 +9,19 @@ namespace Jellyfin.Plugin.MediaDash.Tests;
 public sealed class ArtworkScannerTests
 {
     [Fact]
+    public void HealthyTiffIsNotCorruptWhenRasterDecoderDoesNotSupportTiff()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            // Complete 1x1 uncompressed grayscale TIFF, with a valid IFD and pixel strip.
+            File.WriteAllBytes(path, Convert.FromBase64String("SUkqAAgAAAAJAAABBAABAAAAAQAAAAEBBAABAAAAAQAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAABEBBAABAAAAegAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAABAAAAAQAAAAAAAAB/"));
+            Assert.Null(ArtworkScanner.EvaluateFile(path, expectedLength: null));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void ZeroByteFile_IsFlaggedAsCorrupt()
     {
         var tmp = Path.GetTempFileName();

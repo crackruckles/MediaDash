@@ -925,10 +925,13 @@
                                 <input type="search" id="mdBinSearch" placeholder="Search by filename…" autocomplete="off" title="Client-side filter — matches the filename shown on each row.">
                             </div>
                             <button is="emby-button" type="button" id="mdBinRefresh" class="raised" title="Reload the recycle bin list."><span class="material-icons">refresh</span><span>Refresh</span></button>
+                            <button is="emby-button" type="button" id="mdBinRestoreSelected" class="raised"><span class="material-icons">restore</span><span>Restore selected</span></button>
+                            <button is="emby-button" type="button" id="mdBinRestoreAll" class="raised"><span class="material-icons">restore</span><span>Restore all</span></button>
                             <button is="emby-button" type="button" id="mdBinEmpty" class="raised" title="Permanently deletes every file in the recycle bin. Restore stops working for those files."><span class="material-icons">delete_sweep</span><span>Empty recycle bin now</span></button>
                         </div>
                     </div>
                     <div class="mdCard mdBinListCard">
+                        <div id="mdBinRecoveryStatus" role="status" aria-live="polite" style="white-space:pre-wrap;"></div>
                         <div class="mdBinHeader">
                             <div class="mdBinHeadFile">File</div>
                             <div class="mdBinHeadSize">Size</div>

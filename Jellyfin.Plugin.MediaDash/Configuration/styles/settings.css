@@ -237,9 +237,7 @@
     filter: invert(1) opacity(.7);
     cursor: pointer;
 }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage #mdTab-settings input[type="time"]::-webkit-calendar-picker-indicator { filter: none; }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] #mdTab-settings input[type="time"]::-webkit-calendar-picker-indicator { filter: none; }
 #MediaDashConfigPage #mdTab-settings input[type="text"]:focus,
 #MediaDashConfigPage #mdTab-settings input[type="number"]:focus,
 #MediaDashConfigPage #mdTab-settings input[type="time"]:focus,
@@ -284,8 +282,11 @@
     align-items: flex-start; gap: 4px;
     padding: 8px 0; user-select: none;
 }
-#MediaDashConfigPage .mdInsetRow--stack .mdInsetRowMain { display: inline-flex; align-items: center; gap: 8px; }
+#MediaDashConfigPage .mdInsetRow--stack .mdInsetRowMain { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; }
+#MediaDashConfigPage .mdInsetRow--stack .mdInsetRowMain > span { min-width: 0; overflow-wrap: anywhere; }
 #MediaDashConfigPage .mdInsetRow--stack .mdInsetRowHint { margin: 0; font-size: 12.5px; color: var(--md-meta); }
+#MediaDashConfigPage .mdFieldHint a { color: var(--md-ink); text-decoration: underline; }
+#MediaDashConfigPage .mdDisposalHint { overflow-wrap: anywhere; }
 
 #MediaDashConfigPage .mdBitrateField label { display: inline-flex; align-items: baseline; gap: 10px; justify-content: flex-start; }
 #MediaDashConfigPage .mdBitrateValue { color: var(--md-primary); font: 600 14px 'IBM Plex Mono', monospace; }
@@ -337,16 +338,14 @@
 #MediaDashConfigPage .mdSetCard--advanced   { --md-accent: #94a3b8;               --md-accent-tint: rgba(148,163,184,.16); --md-accent-ink: #0f1216; }
 #MediaDashConfigPage .mdSetCard--bin        { --md-accent: var(--md-recycle);     --md-accent-tint: rgba(236,72,153,.16);  --md-accent-ink: #ffffff; }
 #MediaDashConfigPage .mdSetCard--maintenance{ --md-accent: var(--md-maintenance); --md-accent-tint: rgba(148,163,184,.16); --md-accent-ink: #0f1216; }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdSetCard--safety     { --md-accent: #0e7490; --md-accent-ink: #ffffff; }
-    #MediaDashConfigPage .mdSetCard--languages  { --md-accent: #0f766e; --md-accent-ink: #ffffff; }
-    #MediaDashConfigPage .mdSetCard--fix        { --md-accent: #1d4ed8; --md-accent-ink: #ffffff; }
-    #MediaDashConfigPage .mdSetCard--quality    { --md-accent: #1d4ed8; --md-accent-ink: #ffffff; }
-    #MediaDashConfigPage .mdSetCard--libraries  { --md-accent: #0e7490; --md-accent-ink: #ffffff; }
-    #MediaDashConfigPage .mdSetCard--advanced   { --md-accent: #475569; --md-accent-ink: #ffffff; }
-    #MediaDashConfigPage .mdSetCard--bin        { --md-accent: #be185d; --md-accent-ink: #ffffff; }
-    #MediaDashConfigPage .mdSetCard--maintenance{ --md-accent: #475569; --md-accent-ink: #ffffff; }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdSetCard--safety     { --md-accent: #0e7490; --md-accent-ink: #ffffff; }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdSetCard--languages  { --md-accent: #0f766e; --md-accent-ink: #ffffff; }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdSetCard--fix        { --md-accent: #1d4ed8; --md-accent-ink: #ffffff; }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdSetCard--quality    { --md-accent: #1d4ed8; --md-accent-ink: #ffffff; }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdSetCard--libraries  { --md-accent: #0e7490; --md-accent-ink: #ffffff; }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdSetCard--advanced   { --md-accent: #475569; --md-accent-ink: #ffffff; }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdSetCard--bin        { --md-accent: #be185d; --md-accent-ink: #ffffff; }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdSetCard--maintenance{ --md-accent: #475569; --md-accent-ink: #ffffff; }
 
 /* ── Task cards (per-scanner) ─────────────────────────────────
    18px radius, 4px accent top bar, header padding 22px 30px, 42px round icon disc
@@ -468,9 +467,7 @@
 #MediaDashConfigPage .mdTaskModes button.mdTaskModeActive[data-mode="Off"] {
     background: rgba(255,255,255,.12); color: var(--md-ink);
 }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdTaskModes button.mdTaskModeActive[data-mode="Off"] { background: rgba(17,24,35,.16); }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdTaskModes button.mdTaskModeActive[data-mode="Off"] { background: rgba(17,24,35,.16); }
 
 /* Chevron: 34px round button on the right, rotates when collapsed. */
 #MediaDashConfigPage .mdTaskChevron {
@@ -482,9 +479,7 @@
     transition: transform .2s ease, background .12s ease;
 }
 #MediaDashConfigPage .mdTaskHead:hover .mdTaskChevron { background: rgba(255,255,255,.05); }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdTaskHead:hover .mdTaskChevron { background: rgba(17,24,35,.06); }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdTaskHead:hover .mdTaskChevron { background: rgba(17,24,35,.06); }
 #MediaDashConfigPage .mdTask.mdTaskCollapsed .mdTaskChevron { transform: rotate(180deg); }
 
 #MediaDashConfigPage .mdTaskBody {
@@ -546,9 +541,7 @@
     color: #fcd34d;
     font-size: 12.5px;
 }
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdWarnStrip { background: rgba(180,83,9,.1); border-color: rgba(180,83,9,.35); color: #92400e; }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdWarnStrip { background: rgba(180,83,9,.1); border-color: rgba(180,83,9,.35); color: #92400e; }
 #MediaDashConfigPage .mdWarnStrip .material-icons { font-size: 18px; }
 
 /* Language chip input. */
@@ -790,8 +783,6 @@
 }
 /* Light-mode: amber-on-amber-tint washes out. Same darker-amber pair the
    .mdWarnStrip override above uses. */
-@media (prefers-color-scheme: light) {
-    #MediaDashConfigPage .mdProtOrphanBanner { background: rgba(180,83,9,.1); border-color: #b45309; }
-    #MediaDashConfigPage .mdProtOrphanBannerIcon,
-    #MediaDashConfigPage .mdProtOrphanBannerTitle { color: #92400e; }
-}
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdProtOrphanBanner { background: rgba(180,83,9,.1); border-color: #b45309; }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdProtOrphanBannerIcon,
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdProtOrphanBannerTitle { color: #92400e; }

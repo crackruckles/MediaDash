@@ -33,6 +33,52 @@
         return { kind: 'none' };
     };
 
+    ns.MediaDash.restoreBinItems = async function (items, restore, progress, stopped, restoreBatch) {
+        var result = { done: 0, successes: 0, failures: 0, skipped: 0, errors: [] };
+        var handled = new Set();
+        function record(item, error, skipped) {
+            if (skipped) result.skipped++;
+            else if (error) { result.failures++; result.errors.push({ BinPath: item.BinPath, Error: error }); }
+            else result.successes++;
+            result.done++;
+            progress(result, items.length);
+        }
+        for (var i = 0; i < items.length && !stopped(); i++) {
+            if (handled.has(i)) continue;
+            var item = items[i];
+            var kind = ns.MediaDash.binRestoreVariant(item).kind;
+            if (kind === 'none') {
+                record(item, null, true);
+            } else if (kind === 'path' && restoreBatch) {
+                // Share one filesystem listing for up to 50 legacy entries. History-backed
+                // entries keep their authoritative history restore route.
+                var batch = [];
+                for (var j = i; j < items.length && batch.length < 50; j++) {
+                    if (!handled.has(j) && ns.MediaDash.binRestoreVariant(items[j]).kind === 'path') {
+                        batch.push(items[j]); handled.add(j);
+                    }
+                }
+                try {
+                    var response = await restoreBatch(batch);
+                    batch.forEach(function (entry) {
+                        var outcome = response.Results && response.Results.find(function (r) { return r.BinPath === entry.BinPath; });
+                        record(entry, outcome && outcome.Success ? null : new Error(outcome && outcome.Error || 'No successful restore result was returned.'));
+                    });
+                } catch (batchError) {
+                    batch.forEach(function (entry) { record(entry, batchError); });
+                }
+            } else {
+                try {
+                    await restore(item);
+                    record(item, null);
+                } catch (err) {
+                    record(item, err);
+                }
+            }
+        }
+        return result;
+    };
+
     ns.MediaDash.createRecycleTab = function createRecycleTab(deps) {
         var root = deps.root, api = deps.api, strings = deps.strings;
         var fmt = deps.fmt, bytes = deps.bytes;
@@ -42,13 +88,82 @@
         var esc = ns.MediaDash.esc;
         var binProvenanceChipClass = ns.MediaDash.binProvenanceChipClass;
         var binRestoreVariant = ns.MediaDash.binRestoreVariant;
-        // deps.lifetime is accepted for API-shape parity with createHistoryTab but is not
-        // consumed here: every fetch in this factory routes through the wrapped `api()`
-        // seam, which already carries the page-lifetime token guard. Per-endpoint loadSeq
+        // Requests use the page-lifetime API guard; bulk recovery also checks its starting
+        // generation before sending the next mutation. Per-endpoint loadSeq
         // counters (infoSeq / listSeq / bannerSeq) layer latest-request-wins semantics on
         // top of that, so a slow older response cannot render over a fresher one within
         // the same page lifetime.
         var infoSeq = 0, listSeq = 0, bannerSeq = 0;
+        var listedItems = [], selected = new Set(), recovering = false, disposed = false, recoveryToken;
+
+        function recoveryStopped(token) {
+            return disposed || (deps.lifetime && !deps.lifetime.accepts(token));
+        }
+
+        function restoreItem(item) {
+            var variant = binRestoreVariant(item);
+            return variant.kind === 'history' ? postJson('History/' + variant.historyId + '/Restore')
+                : api.ajax({ type: 'POST', url: ApiClient.getUrl('MediaDash/RecycleBin/Items/Restore'),
+                    dataType: 'json', contentType: 'application/json', data: JSON.stringify({ BinPath: variant.binPath }) });
+        }
+
+        function restoreManifestBatch(items) {
+            if (items.length === 1) return restoreItem(items[0]).then(function () {
+                return { Results: [{ BinPath: items[0].BinPath, Success: true }] };
+            });
+            return api.ajax({ type: 'POST', url: ApiClient.getUrl('MediaDash/RecycleBin/Items/Restore'),
+                dataType: 'json', contentType: 'application/json', data: JSON.stringify({ BinPaths: items.map(function (f) { return f.BinPath; }) }) });
+        }
+
+        function lockRecoveryControls(locked) {
+            root.querySelectorAll('#mdBinRestoreSelected, #mdBinRestoreAll, #mdBinEmpty, #mdBinRefresh, .mdBinRestore, .mdBinDelete, .mdBinSelect').forEach(function (button) {
+                button.disabled = locked;
+            });
+        }
+
+        async function recover(all) {
+            if (recovering || disposed) return;
+            var status = root.querySelector('#mdBinRecoveryStatus');
+            var items = listedItems.filter(function (f) { return selected.has(f.BinPath); });
+            if (!all && !items.length) { status.textContent = 'Select files to restore first.'; return; }
+            if (!window.confirm(all
+                ? 'Restore every recoverable entry in the recycle bin? Existing files are kept; collisions are restored alongside them. Entries without an origin are left for manual recovery.'
+                : 'Restore ' + items.length + ' selected entries? Existing files are kept; collisions are restored alongside them.')) return;
+            recovering = true;
+            var token = recoveryToken = deps.lifetime ? deps.lifetime.current() : null;
+            lockRecoveryControls(true);
+            status.textContent = 'Preparing recovery…';
+            try {
+                if (all) items = await api('RecycleBin/Items?all=true');
+                if (recoveryStopped(token)) return;
+                var result = await ns.MediaDash.restoreBinItems(items, restoreItem, function (r, total) {
+                    if (recoveryStopped(token)) return;
+                    status.textContent = 'Recovering ' + r.done + ' of ' + total + ' entries — ' + r.successes + ' restored, ' + r.failures + ' failed, ' + r.skipped + ' without an origin.';
+                }, function () { return recoveryStopped(token); }, restoreManifestBatch);
+                if (recoveryStopped(token)) return;
+                status.textContent = 'Recovery finished: ' + result.successes + ' restored, ' + result.failures + ' failed, ' + result.skipped + ' without an origin. Existing files were kept.';
+                result.errors.forEach(function (failure) {
+                    status.textContent += '\n' + failure.BinPath + ': ' + errorMessage(failure.Error);
+                });
+                if (result.skipped) status.textContent += '\nUse Open location on entries without an origin to inspect or download them for manual recovery.';
+                selected.clear();
+                refreshInfo();
+                refreshList();
+            } catch (err) {
+                if (!recoveryStopped(token)) status.textContent = 'Recovery could not finish: ' + errorMessage(err);
+            } finally {
+                if (!recoveryStopped(token)) { recovering = false; lockRecoveryControls(false); }
+            }
+        }
+
+        function ownClick(selector, handler) {
+            var button = root.querySelector(selector);
+            if (!button) return;
+            button.addEventListener('click', handler);
+            // Factories and view-DOM handlers persist across Jellyfin pagehide/pageshow.
+        }
+        ownClick('#mdBinRestoreAll', function () { recover(true); });
+        ownClick('#mdBinRestoreSelected', function () { recover(false); });
 
         function renderInfo(b) {
             var infoEl = root.querySelector('#mdBinInfo');
@@ -65,6 +180,7 @@
         }
 
         function renderList(items) {
+            listedItems = items;
             var listEl = root.querySelector('#mdBinList');
             if (!listEl) return;
             var html = '';
@@ -83,6 +199,10 @@
                         restoreBtn = '<span class="mdBinNoHistory" title="' + esc(hint) + '">no origin</span>';
                     }
 
+                    var locationBtn = f.BinPath
+                        ? '<button is="emby-button" type="button" class="raised mdBinLocation" data-bin-path="' + esc(f.BinPath) + '" title="Open the containing folder in Files to inspect or download files for manual recovery."><span class="material-icons">folder_open</span><span>Open location</span></button>' : '';
+                    var selectBox = f.BinPath && variant.kind !== 'none'
+                        ? '<input type="checkbox" class="mdBinSelect" aria-label="Select ' + esc(f.FileName) + ' for recovery" data-bin-path="' + esc(f.BinPath) + '"' + (selected.has(f.BinPath) ? ' checked' : '') + '>' : '';
                     var deleteBtn = f.BinPath
                         ? '<button is="emby-button" type="button" class="raised mdBinDelete" data-bin-path="' + esc(f.BinPath) + '" data-file-name="' + esc(f.FileName) + '" title="Permanently delete this file. Cannot be undone." style="margin-left:.4em;"><span class="material-icons">delete_forever</span><span>Delete</span></button>'
                         : '';
@@ -118,7 +238,7 @@
                     // display:block in configPage.css to pick up the new container width.
                     html += '<div class="mdBinRow" title="' + esc(f.OriginalPath || f.FileName) + '">' +
                         '<div class="mdBinRowFile">' +
-                            '<div class="mdBinRowName">' + esc(f.FileName) + '</div>' +
+                            '<div class="mdBinRowName">' + selectBox + esc(f.FileName) + '</div>' +
                             fromPath +
                             '<div class="mdBinReasonRow">' +
                                 reasonChip +
@@ -130,7 +250,7 @@
                         '</div>' +
                         '<div class="mdBinRowSize">' + esc(bytes(f.SizeBytes)) + '</div>' +
                         '<div class="mdBinRowDate">' + esc(recycledAt.toLocaleDateString()) + '</div>' +
-                        '<div class="mdBinRowAction">' + restoreBtn + deleteBtn + '</div>' +
+                        '<div class="mdBinRowAction">' + restoreBtn + locationBtn + deleteBtn + '</div>' +
                         '<div class="mdBinRowFooter"><span class="mdBinRowMsg"></span></div>' +
                         '</div>';
                 });
@@ -138,14 +258,27 @@
             listEl.innerHTML = html;
             listEl.style.display = '';
             wireRowHandlers(listEl);
+            if (recovering) lockRecoveryControls(true);
         }
 
         // Row-button click handlers get re-attached on every renderList() but attach to the
         // fresh innerHTML nodes; the previous set dies with the replaced DOM, so no
         // lifetime.own bookkeeping is needed.
         function wireRowHandlers(listEl) {
+            listEl.querySelectorAll('.mdBinSelect').forEach(function (box) {
+                box.addEventListener('change', function () {
+                    var path = box.getAttribute('data-bin-path');
+                    if (box.checked) selected.add(path); else selected.delete(path);
+                });
+            });
+            listEl.querySelectorAll('.mdBinLocation').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    deps.openInFileBrowser(button.getAttribute('data-bin-path'));
+                });
+            });
             listEl.querySelectorAll('.mdBinRestore').forEach(function (rb) {
                 rb.addEventListener('click', function () {
+                    if (recovering) return;
                     var id = rb.getAttribute('data-history-id');
                     var binPath = rb.getAttribute('data-bin-path');
                     var row = rb.closest('.mdBinRow');
@@ -175,6 +308,7 @@
             });
             listEl.querySelectorAll('.mdBinDelete').forEach(function (db) {
                 db.addEventListener('click', function () {
+                    if (recovering) return;
                     var binPath = db.getAttribute('data-bin-path');
                     var fileName = db.getAttribute('data-file-name') || 'this file';
                     if (!window.confirm('Permanently delete "' + fileName + '"?\n\nThis cannot be undone. The file will NOT be recoverable from the recycle bin or history.')) return;
@@ -283,6 +417,12 @@
         }
 
         function activate() {
+            if (recovering && recoveryStopped(recoveryToken)) {
+                recovering = false;
+                lockRecoveryControls(false);
+                var status = root.querySelector('#mdBinRecoveryStatus');
+                if (status) status.textContent = 'Recovery stopped when you left the page. Refresh the bin before continuing.';
+            }
             refreshInfo();
             refreshList();
             refreshBanner();
@@ -293,7 +433,7 @@
         // survives pagehide correctly, same rationale as createHistoryTab. Reserved for
         // future per-tab cleanups when 06-D pulls the search helper into its own owned
         // lifecycle.
-        function dispose() {}
+        function dispose() { disposed = true; }
 
         return {
             activate: activate,

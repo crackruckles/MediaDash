@@ -263,10 +263,8 @@ public class FileBrowserController : ControllerBase
             .ToList()
             .SelectMany(f => f.Locations)
             .Any(l => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(l)), trimmedFull, cmp));
-        var isRecycleBinRoot = isInsideBin && string.Equals(
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(_recycleBin.GetEffectiveRoot())),
-            trimmedFull,
-            cmp);
+        var isRecycleBinRoot = isInsideBin && _recycleBin.GetBrowseRoots().Any(root => string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), trimmedFull, cmp));
         var isLogsRoot = isInsideLogs && string.Equals(
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(_appPaths.LogDirectoryPath)),
             trimmedFull,
@@ -285,7 +283,16 @@ public class FileBrowserController : ControllerBase
 
     private bool TryResolveInsideRecycleBin(string? userPath, out string canonical)
     {
-        return TryResolveInsideRoot(userPath, _recycleBin.GetEffectiveRoot(), out canonical);
+        canonical = string.Empty;
+        foreach (var root in _recycleBin.GetBrowseRoots())
+        {
+            if (TryResolveInsideRoot(userPath, root, out canonical))
+            {
+                return !LibraryGuard.HasReparsePointAncestor(canonical);
+            }
+        }
+
+        return false;
     }
 
     private bool TryResolveInsideLogsDir(string? userPath, out string canonical)
@@ -921,7 +928,7 @@ public class FileBrowserController : ControllerBase
         // traversal escape possible.
         string full;
         ActionResult forbid;
-        if (TryResolveInsideLogsDir(path, out full))
+        if (TryResolveInsideRecycleBin(path, out full) || TryResolveInsideLogsDir(path, out full))
         {
             if (!System.IO.File.Exists(full))
             {

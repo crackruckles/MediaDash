@@ -4,6 +4,14 @@ Release notes for every published version are on GitHub Releases: https://github
 
 The Jellyfin plugin catalog also shows the changelog for each version — open **Dashboard → Plugins → Catalog** in your Jellyfin server, or read `manifest.json` in this repo.
 
+## Unreleased
+
+- Re-enabled automatic orphan cleanup with its existing media, companion-file, protection and fix-time checks. Settings explains when automatic fixes run. (#99)
+- Linux recycle fallback now tries a library-local managed bin when the source mount root is read-only, and supports libraries on the root filesystem. Failed recovery-storage checks explain the relevant paths without moving the original. (#98)
+- Playability uses supported file kinds: audio is checked as audio, pictures use the image decoder, and documents use their own validators. Unsupported image decoding is not treated as corruption; legacy picture/document approvals cannot enter audio/video repair. (#100)
+- Recycle bin offers Restore selected, Restore all, and Open location. Recovery includes entries beyond the visible 500, preserves collisions, reports failures independently, and batches legacy entries. Files inside the bin can be downloaded for manual recovery. (#101)
+- The dashboard now follows your Jellyfin theme (Light and Apple TV are light; the others are dark) instead of your device's light/dark setting, so drop-down menus are readable when the two disagree. (#70)
+
 ## 1.0.8.2 (2026-11-27)
 
 ### Features and improvements

@@ -172,18 +172,28 @@ public sealed class RecycleBin
     /// <returns>True when a supported recycle root is available.</returns>
     public bool CanRecycle(string path)
     {
+        var root = "(unavailable)";
         try
         {
-            if (!MediaMoveSafety.RequiresCopyDelete(path, Root))
+            root = Root;
+            if (!MediaMoveSafety.RequiresCopyDelete(path, root))
             {
                 return true;
             }
 
             var localRoot = _mountedRoots.GetOrCreate(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)), GetLibraryLocations);
-            return localRoot is not null && !MediaMoveSafety.RequiresCopyDelete(path, localRoot);
+            if (localRoot is not null && !MediaMoveSafety.RequiresCopyDelete(path, localRoot))
+            {
+                return true;
+            }
+
+            Api.Diagnostics.Record("RecycleBin.UnsafeLocation", "Cannot preserve the original '" + path + "' in recycle bin '" + root
+                + "': the paths are on different filesystems and no managed bin could be created on the source filesystem. Check write access to the source mount or its library folder and to Jellyfin's plugin data folder. On Windows, choose a bin on the source drive. The original was left unchanged.");
+            return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            Api.Diagnostics.Record("RecycleBin.UnsafeLocation", "Cannot prepare recycle storage for '" + path + "' using '" + root + "'. The original was left unchanged. Details: " + ex.Message);
             return false;
         }
     }
@@ -290,6 +300,10 @@ public sealed class RecycleBin
     /// <summary>Gets the effective recycle bin root that <see cref="MoveToBin"/> will use.</summary>
     /// <returns>The root path.</returns>
     public string GetEffectiveRoot() => Root;
+
+    internal IEnumerable<string> GetBrowseRoots() => new[] { Root, _metadataRoot }.Concat(_mountedRoots.List())
+        .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+        .Where(root => Directory.Exists(root) && !LibraryGuard.HasReparsePointAncestor(Path.GetFullPath(root)));
 
     /// <summary>
     /// Writes the ownership marker into an unowned batch directory sitting at the top level of the

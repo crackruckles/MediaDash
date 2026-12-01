@@ -381,7 +381,7 @@ public sealed class RestoreService
             return new RestoreOutcome(Success: false, FixReason.None, RestoredTo: null, Suffixed: false, TechnicalDetail: "Missing bin path.", IsNotFound: false);
         }
 
-        var entries = _recycleBin.ListContents(limit: 5000);
+        var entries = _recycleBin.ListContents(limit: int.MaxValue);
         return RestoreManifestEntryFromListing(binPath, entries);
     }
 
