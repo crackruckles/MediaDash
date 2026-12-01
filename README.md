@@ -87,26 +87,26 @@ _Refreshes on the 1st of each month from opt-in installs. See [docs/PRIVACY.md](
 
 | | Lifetime | This month |
 |---|---:|---:|
-| **Storage reclaimed** | 163.2 TB | 1.6 MB |
-| Duplicate copies removed | 59,408 | 0 |
-| Broken files removed | 88,913 | 0 |
-| Oversized files re-encoded | 37,741 | 0 |
-| Unwanted subtitles stripped | 327,691 | 43 |
-| Unwanted audio stripped | 106,029 | 0 |
+| **Storage reclaimed** | 165.0 TB | 2.3 GB |
+| Duplicate copies removed | 59,450 | 0 |
+| Broken files removed | 89,059 | 0 |
+| Oversized files re-encoded | 37,881 | 0 |
+| Unwanted subtitles stripped | 335,385 | 149 |
+| Unwanted audio stripped | 106,661 | 11 |
 | Misplaced files moved | 9,435 | 0 |
-| Missing subtitles downloaded | 119,624 | 20 |
-| Stale files retired | 375 | 0 |
-| Corrupt artwork repaired | 6,067 | 0 |
-| Suspicious files quarantined | 6,884 | 0 |
-| Ungrouped media grouped | 95,227 | 0 |
+| Missing subtitles downloaded | 119,761 | 1 |
+| Stale files retired | 376 | 0 |
+| Corrupt artwork repaired | 6,091 | 0 |
+| Suspicious files quarantined | 6,886 | 0 |
+| Ungrouped media grouped | 95,426 | 0 |
 | Trickplay thumbnails re-encoded | 55,719 | 0 |
 | Subtitle fonts stripped | 6 | 0 |
-| Orphaned debris removed | 1,117,235 | 0 |
-| Corrupt NFO deleted | 137,155 | 0 |
-| Heavy transcodes pre-encoded | 2,234 | 0 |
+| Orphaned debris removed | 1,118,089 | 0 |
+| Corrupt NFO deleted | 137,201 | 1 |
+| Heavy transcodes pre-encoded | 2,240 | 0 |
 | Failed transcodes recovered | 0 | 0 |
-| Embedded cover art consolidated | 60,369 | 0 |
-| **Reporting installs** | 3,228 lifetime | 79 this month |
+| Embedded cover art consolidated | 60,505 | 0 |
+| **Reporting installs** | 3,288 lifetime | 43 this month |
 <!-- STATS:END -->
 
 ## Built to be trusted with your media
