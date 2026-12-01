@@ -43,7 +43,11 @@ test('BUG-07 cleanup preview messages never claim deletion or reclamation', () =
         const lines = source.split('\n').filter(line => /textContent = .*WasDryRun/.test(line));
         assert(lines.length > 0);
         for (const line of lines) {
-            const context = {data:{WasDryRun:true},r:{WasDryRun:true},count:3,resultEl:{},msg:{}};
+            // The localized banner helpers (B / wizB) read the shipped English strings.
+            const en = JSON.parse(fs.readFileSync(path.resolve(base, '../i18n/en.json'), 'utf8').replace(/^\uFEFF/, ''));
+            const find = (node, key) => node && typeof node === 'object' ? (typeof node[key] === 'string' ? node[key] : Object.values(node).map(child => find(child, key)).find(Boolean)) : undefined;
+            const tr = (key, ...args) => String(find(en, key) ?? '').replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)]));
+            const context = {data:{WasDryRun:true},r:{WasDryRun:true},count:3,resultEl:{},msg:{},B:tr,wizB:tr,bytes:String,freed:0,deps:{bytes:String}};
             vm.runInNewContext(line.trim(), context);
             const message = context.resultEl.textContent || context.msg.textContent;
             assert.match(message, /Dry-run preview/);
