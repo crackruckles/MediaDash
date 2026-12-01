@@ -702,6 +702,13 @@ public sealed partial class MediaMovePlanner
         {
             foreach (var file in Directory.EnumerateFileSystemEntries(directory))
             {
+                // NAS / OS housekeeping (Synology @eaDir, AppleDouble ._ files) travels with the
+                // container but never counts as another item's media (issue #102).
+                if (Scanners.SystemFolderFilter.IsDisposableName(Path.GetFileName(file)))
+                {
+                    continue;
+                }
+
                 if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
                 {
                     blockers.Add("The container includes a linked path: '" + Path.GetRelativePath(folder, file) + "'. Its target was not inspected.");
@@ -762,8 +769,10 @@ public sealed partial class MediaMovePlanner
             }
 
             MediaMoveSnapshot.ValidateAncestors(parent);
-            var primaries = Directory.EnumerateFiles(parent).Where(path => MediaFormats.Video.Contains(Path.GetExtension(path)) || MediaFormats.Audio.Contains(Path.GetExtension(path))).ToArray();
+            var primaries = Directory.EnumerateFiles(parent).Where(path => !Scanners.SystemFolderFilter.IsDisposableName(Path.GetFileName(path))
+                && (MediaFormats.Video.Contains(Path.GetExtension(path)) || MediaFormats.Audio.Contains(Path.GetExtension(path)))).ToArray();
             foreach (var child in Directory.EnumerateFileSystemEntries(parent)
+                .Where(path => !Scanners.SystemFolderFilter.IsDisposableName(Path.GetFileName(path)))
                 .OrderBy(path => MediaFormats.Audio.Contains(Path.GetExtension(path)) ? 0 : 1)
                 .ThenBy(path => Path.GetFileNameWithoutExtension(path).Length).ThenBy(path => path, StringComparer.Ordinal))
             {
@@ -838,7 +847,7 @@ public sealed partial class MediaMovePlanner
         }
 
         var stems = entries.Where(entry => Paths.Equals(Path.GetDirectoryName(entry.Source), parent)).Select(entry => Path.GetFileNameWithoutExtension(entry.Source)).ToArray();
-        var children = Directory.EnumerateFileSystemEntries(parent).ToArray();
+        var children = Directory.EnumerateFileSystemEntries(parent).Where(path => !Scanners.SystemFolderFilter.IsDisposableName(Path.GetFileName(path))).ToArray();
         var primaries = children.Where(child => !Directory.Exists(child)
             && (MediaFormats.Video.Contains(Path.GetExtension(child)) || MediaFormats.Audio.Contains(Path.GetExtension(child)))).ToArray();
         return children.Where(Relevant).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()!;

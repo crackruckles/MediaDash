@@ -208,6 +208,11 @@ public sealed class EmbeddedCoverArtScanner : IScanner
         var hasFolderCover = false;
         foreach (var f in files)
         {
+            if (SystemFolderFilter.IsSystemName(Path.GetFileName(f)))
+            {
+                continue;
+            }
+
             if (!hasAudio && AudioExtensions.Contains(Path.GetExtension(f)))
             {
                 hasAudio = true;
@@ -231,6 +236,11 @@ public sealed class EmbeddedCoverArtScanner : IScanner
 
         foreach (var sub in subdirs)
         {
+            if (SystemFolderFilter.IsSystemName(Path.GetFileName(sub)))
+            {
+                continue;
+            }
+
             CollectCandidates(sub, candidates, cancellationToken);
         }
     }
@@ -300,7 +310,7 @@ public sealed class EmbeddedCoverArtScanner : IScanner
             var list = new List<string>();
             foreach (var f in Directory.EnumerateFiles(folder))
             {
-                if (AudioExtensions.Contains(Path.GetExtension(f)))
+                if (AudioExtensions.Contains(Path.GetExtension(f)) && !SystemFolderFilter.IsSystemName(Path.GetFileName(f)))
                 {
                     list.Add(f);
                 }

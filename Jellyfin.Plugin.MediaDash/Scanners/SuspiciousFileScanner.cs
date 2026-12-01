@@ -181,7 +181,9 @@ public sealed class SuspiciousFileScanner : IScanner
                 foreach (var path in Directory.EnumerateFiles(root, "*", WalkOptions))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (_protection?.IsScannerBlocked(path, Type) == true)
+                    // Only regenerated NAS / OS housekeeping is skipped; other hidden files are still
+                    // inspected so a disguised executable can't hide behind a dot (issue #102).
+                    if (SystemFolderFilter.IsInsideDisposableEntry(path, root) || _protection?.IsScannerBlocked(path, Type) == true)
                     {
                         continue;
                     }

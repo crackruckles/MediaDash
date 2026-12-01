@@ -116,6 +116,31 @@ public sealed class FixTaskNoWorkTests : IDisposable
         Assert.Null(_state.ReadSnapshot(RunRole.Fix).PauseReason);
     }
 
+    [Fact]
+    public async Task RefusedOrphanMetadataIsNotDescribedAsADisabledLibrary()
+    {
+        // Issue #86: metadata folders sit outside every library; the old message sent users to Settings → Libraries.
+        _config.OrphanCleanupFixMode = FixMode.ManualApprove;
+        _db.Issues.ReplaceDetectedIssues(IssueType.OrphanedDebris, new[]
+        {
+            new Issue
+            {
+                Type = IssueType.OrphanedDebris,
+                Path = Path.Combine(_directory, "metadata", "library", "ab", "abcdef"),
+                ItemId = Guid.NewGuid(),
+                DetailsJson = System.Text.Json.JsonSerializer.Serialize(new { kind = Scanners.OrphanCleanupScanner.KindOrphanMetadata }),
+                DetectedAtUtc = DateTime.UtcNow
+            }
+        });
+        _db.Issues.QueueDetectedIssues(IssueType.OrphanedDebris);
+        await Run(manual: true);
+
+        var reason = Plugin.LastFixRun!.NoWorkReason!;
+        Assert.Contains("1 approved Jellyfin metadata folder(s) changed since the scan", reason);
+        Assert.DoesNotContain("outside enabled libraries", reason);
+        Assert.Equal(IssueStatus.Queued, Assert.Single(_db.Issues.GetIssues()).Status);
+    }
+
     private void Add(IssueType type, bool queued, bool outside = false)
     {
         _db.Issues.ReplaceDetectedIssues(type, new[] { new Issue { Type = type, Path = Path.Combine(_directory, outside ? "excluded" : "media", type + ".mkv"), DetailsJson = "{}", DetectedAtUtc = DateTime.UtcNow } });

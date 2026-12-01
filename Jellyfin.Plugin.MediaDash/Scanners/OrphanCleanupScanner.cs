@@ -301,7 +301,7 @@ public sealed class OrphanCleanupScanner : IScanner
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(folder);
-                if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+                if (SystemFolderFilter.IsSystemName(name) || (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
                 {
                     continue;
                 }
@@ -415,6 +415,12 @@ public sealed class OrphanCleanupScanner : IScanner
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(file);
+                if (SystemFolderFilter.IsDisposableName(name))
+                {
+                    // Regenerated NAS / OS housekeeping goes with the folder (issue #102).
+                    continue;
+                }
+
                 var stem = Path.GetFileNameWithoutExtension(file);
                 var releaseName = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
                 var episodeNfo = Path.GetExtension(file).Equals(".nfo", StringComparison.OrdinalIgnoreCase)
@@ -457,6 +463,11 @@ public sealed class OrphanCleanupScanner : IScanner
         {
             return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any(file =>
             {
+                if (SystemFolderFilter.IsInsideDisposableEntry(file, dir))
+                {
+                    return false;
+                }
+
                 var extension = Path.GetExtension(file);
                 return MediaFormats.Video.Contains(extension) || MediaFormats.Audio.Contains(extension)
                     || (MediaFormats.Books.Contains(extension) && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase))
@@ -477,6 +488,14 @@ public sealed class OrphanCleanupScanner : IScanner
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+
+        // NAS / OS housekeeping (@eaDir, #recycle, hidden folders) and folders Jellyfin's .ignore
+        // marker excludes are never library content: never walk into or report them (issue #102).
+        if ((!isRoot && SystemFolderFilter.IsSystemName(Path.GetFileName(Path.TrimEndingDirectorySeparator(dir))))
+            || SystemFolderFilter.HasDotIgnore(dir))
+        {
+            return;
+        }
 
         // Never treat a Jellyfin companion folder as "empty" just because it has no videos.
         // `.trickplay/` holds sprite JPGs; whether it's orphaned or paired is the orphan-trickplay
@@ -560,6 +579,13 @@ public sealed class OrphanCleanupScanner : IScanner
             foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
             {
                 var extension = Path.GetExtension(f);
+                // Regenerated NAS / OS housekeeping (Synology @eaDir thumbnails, AppleDouble ._ files)
+                // is not content and must not keep an otherwise empty folder alive (issue #102).
+                if (SystemFolderFilter.IsInsideDisposableEntry(f, dir))
+                {
+                    continue;
+                }
+
                 if (videoLibrary && IsVideoLibraryMetadata(f))
                 {
                     continue;
@@ -608,8 +634,14 @@ public sealed class OrphanCleanupScanner : IScanner
                 continue;
             }
 
+            var ignoreCache = new Dictionary<string, bool>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (var file in files)
             {
+                if (SystemFolderFilter.IsInsideSystemEntry(file, root) || SystemFolderFilter.IsUnderDotIgnore(file, root, ignoreCache))
+                {
+                    continue;
+                }
+
                 if (reserved?.Invoke(file) == true || protection?.IsScannerBlocked(file, IssueType.OrphanedDebris) == true || protection?.IsAnyDescendantProtected(file, IssueType.OrphanedDebris, scanners: true) == true)
                 {
                     continue;
@@ -794,8 +826,14 @@ public sealed class OrphanCleanupScanner : IScanner
                 continue;
             }
 
+            var ignoreCache = new Dictionary<string, bool>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (var tp in tps)
             {
+                if (SystemFolderFilter.IsInsideSystemEntry(tp, root) || SystemFolderFilter.IsUnderDotIgnore(tp, root, ignoreCache))
+                {
+                    continue;
+                }
+
                 if (reserved?.Invoke(tp) == true || protection?.IsScannerBlocked(tp, IssueType.OrphanedDebris) == true || protection?.IsAnyDescendantProtected(tp, IssueType.OrphanedDebris, scanners: true) == true)
                 {
                     continue;

@@ -351,6 +351,7 @@
             "noWorkOff": "{0} approved issue(s) have their type set to Off. Check Settings → What to fix.",
             "noWorkDisabled": "{0} approved issue(s) have their fixer turned off. Turn it back on in Settings → Fix order.",
             "noWorkScopedOut": "{0} approved issue(s) are outside enabled libraries. Check Settings → Libraries; moved files may need a rescan.",
+            "noWorkMetadataStale": "{0} approved Jellyfin metadata folder(s) changed since the scan or hold files Jellyfin doesn't manage. Scan again to re-check them.",
             "noWorkRefused": "Other approved issues were refused by the current fix settings. Review them on the Issues tab.",
             "noWorkNoneApproved": "No fixes are approved or set to run automatically. Review the Issues tab and approve the fixes you want, and check their mode in Settings → What to fix.",
             "noWorkNoneWaiting": "There are no fixable issues waiting. Click Scan now to look for new issues."

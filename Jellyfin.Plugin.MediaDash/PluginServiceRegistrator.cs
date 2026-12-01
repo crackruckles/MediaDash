@@ -175,5 +175,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService<ScheduleMigrator>();
         serviceCollection.AddHostedService<ConfigChangeRescanner>();
         serviceCollection.AddHostedService<Metadata.TvdbReachabilityStartupCheck>();
+        serviceCollection.AddHostedService<ScheduledTasks.SystemFolderFindingsCleanup>();
     }
 }

@@ -460,11 +460,35 @@ public sealed class FixTask : IScheduledTask
                 hasApprovedCompanionOnPath: false).Allowed
             && !_libraryGuard.IsIssueInEnabledLocations(i, enabledLocations));
 
-        if (scopedOut > 0)
+        // Issue #86: Jellyfin metadata folders are not in a library, so "library no longer enabled"
+        // misdescribed them. They are refused when the folder changed since the scan or holds files
+        // Jellyfin doesn't manage; a new scan re-checks them.
+        var staleMetadata = allQueued.Count(i =>
+            i.Type == Data.IssueType.OrphanedDebris
+            && Fixers.OrphanCleanupFixer.ReadKind(i.DetailsJson) == Scanners.OrphanCleanupScanner.KindOrphanMetadata
+            && FixPolicyEvaluator.Evaluate(
+                config,
+                i.Type,
+                i.Status,
+                FixIntent.Approved,
+                withinEnabledLibrary: true,
+                autoQueueRestoredBlocked: false,
+                hasApprovedCompanionOnPath: false).Allowed
+            && !_libraryGuard.IsIssueInEnabledLocations(i, enabledLocations));
+        var outsideLibraries = scopedOut - staleMetadata;
+
+        if (outsideLibraries > 0)
         {
             _logger.LogInformation(
                 "Skipping {Count} queued issue(s) whose library is no longer enabled in Settings → Libraries; they stay queued and will run again if the library is re-enabled.",
-                scopedOut);
+                outsideLibraries);
+        }
+
+        if (staleMetadata > 0)
+        {
+            _logger.LogInformation(
+                "Skipping {Count} queued orphan metadata folder(s): each changed since the scan, holds files Jellyfin doesn't manage, or belongs to a disabled library. Run a scan to re-check them.",
+                staleMetadata);
         }
 
         if (queue.Count == 0)
@@ -487,10 +511,16 @@ public sealed class FixTask : IScheduledTask
                     reasonText.Add(new("noWorkDisabled", disabledCount));
                 }
 
-                if (scopedOut > 0)
+                if (outsideLibraries > 0)
                 {
-                    reasons.Add(scopedOut + " approved issue(s) are outside enabled libraries. Check Settings → Libraries; moved files may need a rescan.");
-                    reasonText.Add(new("noWorkScopedOut", scopedOut));
+                    reasons.Add(outsideLibraries + " approved issue(s) are outside enabled libraries. Check Settings → Libraries; moved files may need a rescan.");
+                    reasonText.Add(new("noWorkScopedOut", outsideLibraries));
+                }
+
+                if (staleMetadata > 0)
+                {
+                    reasons.Add(staleMetadata + " approved Jellyfin metadata folder(s) changed since the scan or hold files Jellyfin doesn't manage. Scan again to re-check them.");
+                    reasonText.Add(new("noWorkMetadataStale", staleMetadata));
                 }
 
                 if (allQueued.Count > offCount + disabledCount + scopedOut)

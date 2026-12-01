@@ -59,6 +59,13 @@ public sealed class OrphanCleanupFixer : IFixer
             return Task.FromResult(FixResult.Refused(FixReason.SourceChanged, "Refused: issue is missing its orphan kind tag — cannot pick a delete strategy."));
         }
 
+        // Issue #102: findings detected before NAS / OS housekeeping was filtered (Synology @eaDir and
+        // the like) must never run. Jellyfin's own metadata folders are judged by their own rules below.
+        if (kind != OrphanCleanupScanner.KindOrphanMetadata && _libraryGuard.IsInsideSystemEntry(issue.Path))
+        {
+            return Task.FromResult(FixResult.NoChange(FixReason.NothingToRemove, "This is NAS or operating-system housekeeping (for example Synology's @eaDir), not part of your library. MediaDash leaves it alone."));
+        }
+
         // Per-kind safety gates + live re-verification. Any failure returns FixResult.Fail rather
         // than proceeding — stale detections must not cause deletions.
         switch (kind)

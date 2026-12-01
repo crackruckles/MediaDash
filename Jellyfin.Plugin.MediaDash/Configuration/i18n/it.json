@@ -297,6 +297,7 @@
         "noWorkOff": "{0} problema/i approvato/i hanno il tipo impostato su Disattivato. Controlla Impostazioni → Cosa correggere.",
         "noWorkDisabled": "{0} problema/i approvato/i hanno il correttore disattivato. Riattivalo in Impostazioni → Ordine delle correzioni.",
         "noWorkScopedOut": "{0} problema/i approvato/i sono fuori dalle librerie attive. Controlla Impostazioni → Librerie; i file spostati potrebbero richiedere una nuova scansione.",
+        "noWorkMetadataStale": "{0} cartella/e di metadati Jellyfin approvata/e sono cambiate dopo la scansione o contengono file non gestiti da Jellyfin. Esegui una nuova scansione per ricontrollarle.",
         "noWorkRefused": "Altri problemi approvati sono stati rifiutati dalle impostazioni di correzione attuali. Controllali nella scheda Problemi.",
         "noWorkNoneApproved": "Nessuna correzione è approvata o impostata come automatica. Controlla la scheda Problemi, approva le correzioni che vuoi e verifica la loro modalità in Impostazioni → Cosa correggere.",
         "noWorkNoneWaiting": "Non ci sono problemi correggibili in attesa. Fai clic su Scansiona ora per cercarne di nuovi."

@@ -297,6 +297,7 @@
         "noWorkOff": "{0} problème(s) approuvé(s) ont leur type réglé sur Désactivé. Vérifiez Paramètres → Quoi corriger.",
         "noWorkDisabled": "{0} problème(s) approuvé(s) ont leur correcteur désactivé. Réactivez-le dans Paramètres → Ordre des corrections.",
         "noWorkScopedOut": "{0} problème(s) approuvé(s) sont hors des bibliothèques activées. Vérifiez Paramètres → Bibliothèques ; les fichiers déplacés peuvent nécessiter une nouvelle analyse.",
+        "noWorkMetadataStale": "{0} dossier(s) de métadonnées Jellyfin approuvé(s) ont changé depuis l'analyse ou contiennent des fichiers que Jellyfin ne gère pas. Relancez une analyse pour les vérifier.",
         "noWorkRefused": "D'autres problèmes approuvés ont été refusés par les paramètres de correction actuels. Examinez-les dans l'onglet Problèmes.",
         "noWorkNoneApproved": "Aucune correction n'est approuvée ni réglée en automatique. Examinez l'onglet Problèmes, approuvez les corrections voulues et vérifiez leur mode dans Paramètres → Quoi corriger.",
         "noWorkNoneWaiting": "Aucun problème corrigible en attente. Cliquez sur Analyser maintenant pour rechercher de nouveaux problèmes."

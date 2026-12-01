@@ -297,6 +297,7 @@
         "noWorkOff": "Bij {0} goedgekeurd(e) probleem/problemen staat het type op Uit. Controleer Instellingen → Wat corrigeren.",
         "noWorkDisabled": "Bij {0} goedgekeurd(e) probleem/problemen staat de correctie uit. Zet hem weer aan in Instellingen → Correctievolgorde.",
         "noWorkScopedOut": "{0} goedgekeurd(e) probleem/problemen liggen buiten de ingeschakelde bibliotheken. Controleer Instellingen → Bibliotheken; verplaatste bestanden hebben mogelijk een nieuwe scan nodig.",
+        "noWorkMetadataStale": "{0} goedgekeurde Jellyfin-metadatamap(pen) zijn sinds de scan gewijzigd of bevatten bestanden die Jellyfin niet beheert. Scan opnieuw om ze te controleren.",
         "noWorkRefused": "Andere goedgekeurde problemen werden geweigerd door de huidige correctie-instellingen. Bekijk ze op het tabblad Problemen.",
         "noWorkNoneApproved": "Er zijn geen correcties goedgekeurd of op automatisch gezet. Bekijk het tabblad Problemen, keur de gewenste correcties goed en controleer hun modus in Instellingen → Wat corrigeren.",
         "noWorkNoneWaiting": "Er wachten geen corrigeerbare problemen. Klik op Nu scannen om naar nieuwe problemen te zoeken."

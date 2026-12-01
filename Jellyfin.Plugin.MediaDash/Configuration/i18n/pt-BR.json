@@ -297,6 +297,7 @@
         "noWorkOff": "{0} problema(s) aprovado(s) estão com o tipo em Desligado. Verifique Configurações → O que corrigir.",
         "noWorkDisabled": "{0} problema(s) aprovado(s) estão com o corretor desligado. Ligue-o de novo em Configurações → Ordem de correção.",
         "noWorkScopedOut": "{0} problema(s) aprovado(s) estão fora das bibliotecas ativadas. Verifique Configurações → Bibliotecas; arquivos movidos podem precisar de uma nova varredura.",
+        "noWorkMetadataStale": "{0} pasta(s) de metadados do Jellyfin aprovada(s) mudaram desde a varredura ou contêm arquivos que o Jellyfin não gerencia. Faça uma nova varredura para verificá-las.",
         "noWorkRefused": "Outros problemas aprovados foram recusados pelas configurações de correção atuais. Revise-os na aba Problemas.",
         "noWorkNoneApproved": "Nenhuma correção está aprovada ou configurada como automática. Revise a aba Problemas, aprove as correções que quiser e confira o modo delas em Configurações → O que corrigir.",
         "noWorkNoneWaiting": "Não há problemas corrigíveis esperando. Clique em Varrer agora para procurar problemas novos."

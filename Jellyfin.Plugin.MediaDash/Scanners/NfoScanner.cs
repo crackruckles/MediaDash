@@ -96,7 +96,7 @@ public sealed class NfoScanner : IScanner
             foreach (var nfo in nfoFiles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (_protection?.IsScannerBlocked(nfo, Type) == true)
+                if (SystemFolderFilter.IsInsideSystemEntry(nfo, root) || _protection?.IsScannerBlocked(nfo, Type) == true)
                 {
                     continue;
                 }

@@ -297,6 +297,7 @@
         "noWorkOff": "Bei {0} genehmigten Problem(en) ist der Typ auf Aus gestellt. Prüfe Einstellungen → Was beheben.",
         "noWorkDisabled": "Bei {0} genehmigten Problem(en) ist die Korrektur ausgeschaltet. Schalte sie unter Einstellungen → Korrekturreihenfolge wieder ein.",
         "noWorkScopedOut": "{0} genehmigte(s) Problem(e) liegen außerhalb aktivierter Bibliotheken. Prüfe Einstellungen → Bibliotheken; verschobene Dateien brauchen eventuell einen neuen Scan.",
+        "noWorkMetadataStale": "{0} genehmigte(r) Jellyfin-Metadatenordner hat/haben sich seit dem Scan geändert oder enthält/enthalten Dateien, die Jellyfin nicht verwaltet. Scanne erneut, um sie zu prüfen.",
         "noWorkRefused": "Weitere genehmigte Probleme wurden von den aktuellen Korrektureinstellungen abgelehnt. Prüfe sie im Tab Probleme.",
         "noWorkNoneApproved": "Keine Korrekturen sind genehmigt oder auf automatisch gestellt. Prüfe den Tab Probleme, genehmige gewünschte Korrekturen und prüfe ihren Modus unter Einstellungen → Was beheben.",
         "noWorkNoneWaiting": "Es warten keine korrigierbaren Probleme. Klicke auf Jetzt scannen, um nach neuen Problemen zu suchen."

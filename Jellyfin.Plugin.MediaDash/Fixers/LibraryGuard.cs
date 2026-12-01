@@ -235,6 +235,18 @@ public sealed class LibraryGuard
     }
 
     /// <summary>
+    /// True when the path is NAS or operating-system housekeeping (Synology <c>@eaDir</c>, <c>#recycle</c>,
+    /// hidden folders…) or sits inside one, judged below the library root that contains it (issue #102).
+    /// </summary>
+    /// <param name="path">Absolute path.</param>
+    /// <returns>True when MediaDash must not act on the path as library content.</returns>
+    internal bool IsInsideSystemEntry(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        return Scanners.SystemFolderFilter.IsInsideSystemEntry(fullPath, _libraryManager.GetVirtualFolders().SelectMany(f => f.Locations));
+    }
+
+    /// <summary>
     /// Checks whether a path is inside one of the server's library folders.
     /// </summary>
     /// <param name="path">The path to check.</param>

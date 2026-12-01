@@ -244,7 +244,7 @@ public sealed class FormatCompatibilityScanner : IScanner
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (_protection?.IsScannerBlocked(file, Type) == true)
+                    if (SystemFolderFilter.IsInsideSystemEntry(file, location) || _protection?.IsScannerBlocked(file, Type) == true)
                     {
                         continue;
                     }
@@ -380,7 +380,8 @@ public sealed class FormatCompatibilityScanner : IScanner
 
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    if (_protection?.IsScannerBlocked(dir, Type) == true || _protection?.IsAnyDescendantProtected(dir, Type, scanners: true) == true)
+                    if (SystemFolderFilter.IsInsideSystemEntry(dir, location)
+                        || _protection?.IsScannerBlocked(dir, Type) == true || _protection?.IsAnyDescendantProtected(dir, Type, scanners: true) == true)
                     {
                         continue;
                     }

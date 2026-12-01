@@ -22,6 +22,8 @@ The Jellyfin plugin catalog also shows the changelog for each version — open *
 - Playability uses supported file kinds: audio is checked as audio, pictures use the image decoder, and documents use their own validators. Unsupported image decoding is not treated as corruption; legacy picture/document approvals cannot enter audio/video repair. (#100)
 - Recycle bin offers Restore selected, Restore all, and Open location. Recovery includes entries beyond the visible 500, preserves collisions, reports failures independently, and batches legacy entries. Files inside the bin can be downloaded for manual recovery. (#101)
 - The dashboard now follows your Jellyfin theme (Light and Apple TV are light; the others are dark) instead of your device's light/dark setting, so drop-down menus are readable when the two disagree. (#70)
+- Synology `@eaDir`, `#recycle` and `#snapshot` folders, QNAP thumbnails, Windows `$RECYCLE.BIN`, macOS `.DS_Store` and `._` files, other hidden folders, and folders excluded with Jellyfin's `.ignore` file are no longer reported as orphaned debris or treated as media. A folder left with nothing but these is now cleaned up like any empty folder. Findings already reported inside them are removed shortly after Jellyfin starts and are never fixed. (#102)
+- A run that skips approved Jellyfin metadata folders now says they changed since the scan or hold files Jellyfin doesn't manage, instead of saying their library is disabled. (#86)
 
 ## 1.0.8.2 (2026-11-27)
 
