@@ -350,10 +350,11 @@
 
             var totalBatches = list.reduce(function (a, o) { return a + (o.BatchCount || 0); }, 0);
             var totalBytes = list.reduce(function (a, o) { return a + (o.SizeBytes || 0); }, 0);
+            var S = (window.MediaDash.STR && window.MediaDash.STR.banner) || {};
             var locationLines = list.map(function (o) {
                 return '<div style="font:600 12.5px \'IBM Plex Mono\', monospace;margin-top:.35em;">' +
                         esc(o.RootPath) + ' <span style="opacity:.7;font-weight:400;">(' +
-                        o.BatchCount + ' batch' + (o.BatchCount === 1 ? '' : 'es') + ', ' + esc(bytes(o.SizeBytes || 0)) + ')</span>' +
+                        esc(fmt(S.consolidateLocation, o.BatchCount, bytes(o.SizeBytes || 0))) + ')</span>' +
                         '</div>';
             }).join('');
             banner.innerHTML =
@@ -362,15 +363,13 @@
                         '<span class="material-icons" style="color:#f59e0b;font-size:1.6em;">move_to_inbox</span>' +
                         '<div style="flex:1;min-width:20em;">' +
                             '<div style="font-weight:700;font-size:14px;margin-bottom:.35em;">' +
-                                totalBatches + ' recycle batch' + (totalBatches === 1 ? '' : 'es') +
-                                ' at ' + list.length + ' other location' + (list.length === 1 ? '' : 's') +
-                                ' (' + esc(bytes(totalBytes)) + ')' +
+                                esc(fmt(S.consolidateTitle, totalBatches, list.length, bytes(totalBytes))) +
                             '</div>' +
-                            '<div class="fieldDescription">These came from an earlier Settings → Recycle bin folder. Consolidate them into the current bin so restore, empty, and retention all work from one place.</div>' +
+                            '<div class="fieldDescription">' + esc(S.consolidateBody) + '</div>' +
                             locationLines +
                         '</div>' +
                         '<button is="emby-button" type="button" id="mdBinConsolidateGo" class="raised" style="background:#f59e0b;color:#111;font-weight:700;">' +
-                            '<span class="material-icons" style="font-size:1.1em;vertical-align:-3px;margin-right:.3em;">merge_type</span><span>Consolidate all</span>' +
+                            '<span class="material-icons" style="font-size:1.1em;vertical-align:-3px;margin-right:.3em;">merge_type</span><span>' + esc(S.consolidateButton) + '</span>' +
                         '</button>' +
                     '</div>' +
                 '</div>';
@@ -379,11 +378,10 @@
             var goBtn = banner.querySelector('#mdBinConsolidateGo');
             if (!goBtn) return;
             goBtn.addEventListener('click', function () {
-                var msg = 'Move ' + totalBatches + ' recycle batch(es) (' + bytes(totalBytes) + ') into the current bin?\n\n' +
-                    'Files stay recyclable and history-restorable, they just live in one place. Cross-volume moves may take a while.';
+                var msg = fmt(S.consolidateConfirm, totalBatches, bytes(totalBytes));
                 if (!window.confirm(msg)) return;
                 goBtn.disabled = true;
-                goBtn.innerHTML = '<span class="material-icons mdSpin" style="font-size:1.1em;vertical-align:-3px;margin-right:.3em;">progress_activity</span><span>Consolidating…</span>';
+                goBtn.innerHTML = '<span class="material-icons mdSpin" style="font-size:1.1em;vertical-align:-3px;margin-right:.3em;">progress_activity</span><span>' + esc(S.consolidating) + '</span>';
                 consolidateAllOtherBins(list, goBtn);
             });
         }

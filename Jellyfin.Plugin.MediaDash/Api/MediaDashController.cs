@@ -54,6 +54,7 @@ public class MediaDashController : ControllerBase
     private readonly IEnumerable<IFixer>? _fixers;
     private readonly MediaMoveService? _moves;
     private readonly MediaMovePlanner? _planner;
+    private readonly Metadata.TvdbReachability? _tvdbReachability;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MediaDashController"/> class.
@@ -77,6 +78,7 @@ public class MediaDashController : ControllerBase
     /// <param name="fixers">Registered handlers used to explain unsupported approvals.</param>
     /// <param name="moves">Complete move recovery and Undo.</param>
     /// <param name="planner">Re-plans one move after the user supplies a missing season.</param>
+    /// <param name="tvdbReachability">TVDb reachability state behind the Overview banner's "Test again" button.</param>
     public MediaDashController(
         MediaDashDb db,
         IssueStore issues,
@@ -96,9 +98,11 @@ public class MediaDashController : ControllerBase
         Fixers.ProtectionService protection,
         IEnumerable<IFixer>? fixers = null,
         MediaMoveService? moves = null,
-        MediaMovePlanner? planner = null)
+        MediaMovePlanner? planner = null,
+        Metadata.TvdbReachability? tvdbReachability = null)
     {
         _planner = planner;
+        _tvdbReachability = tvdbReachability;
         _db = db;
         _issues = issues;
         _history = history;
@@ -807,7 +811,7 @@ public class MediaDashController : ControllerBase
     private static void RecordFixDispatchFailure(RunState runState, Exception error)
     {
         runState.ConsumeBypassIdleCheck(RunRole.Fix);
-        runState.SetPauseReason(RunRole.Fix, "Could not start the fix task. See the Errors tab and Jellyfin log for details.");
+        runState.SetPauseReason(RunRole.Fix, "Could not start the fix task. See the Errors tab and Jellyfin log for details.", [new LocalizedText("startFailed")]);
         Diagnostics.Record("FixTask.Start", "The fix run could not start. Try again; if it keeps failing, restart Jellyfin. Details: " + error.Message);
     }
 
@@ -2441,6 +2445,38 @@ public class MediaDashController : ControllerBase
         }
 
         return Ok(new { OrphanedFoldersDeleted = result.OrphanedFoldersDeleted, BytesFreed = result.BytesFreed, Errors = result.Errors, Dismissed = false, WasDryRun = config.DryRun });
+    }
+
+    /// <summary>
+    /// Tests whether the server can reach TVDb (api4.thetvdb.com) right now. Behind the "Test again"
+    /// button on the Overview banner (issue #81).
+    /// </summary>
+    /// <param name="cancellationToken">Request cancellation.</param>
+    /// <returns>The new TVDb status.</returns>
+    [HttpPost("Tvdb/Check")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<TvdbStatus>> CheckTvdb(CancellationToken cancellationToken)
+    {
+        if (_tvdbReachability is null)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        await _tvdbReachability.CheckAsync(cancellationToken).ConfigureAwait(false);
+        return _tvdbReachability.Snapshot();
+    }
+
+    /// <summary>
+    /// Acknowledges the database-check popup so it stops showing.
+    /// </summary>
+    /// <returns>No content.</returns>
+    [HttpPost("DatabaseHealth/Acknowledge")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public ActionResult AcknowledgeDatabaseHealth()
+    {
+        Data.DatabaseIntegrity.Acknowledge(_db);
+        return NoContent();
     }
 
     /// <summary>

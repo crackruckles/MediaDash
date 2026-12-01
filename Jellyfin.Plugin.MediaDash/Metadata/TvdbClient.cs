@@ -29,10 +29,12 @@ public sealed class TvdbClient : IDisposable
 
     private static readonly Uri BaseUri = new("https://api4.thetvdb.com/v4/");
     private static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(24);
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
     private readonly Func<HttpClient> _clientFactory;
     private readonly ILogger _logger;
     private readonly TimeSpan _minInterval;
+    private readonly TvdbReachability? _reachability;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _loginGate = new(1, 1);
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -45,19 +47,30 @@ public sealed class TvdbClient : IDisposable
     /// <summary>Initializes a new instance of the <see cref="TvdbClient"/> class.</summary>
     /// <param name="httpClientFactory">Jellyfin's HTTP client factory.</param>
     /// <param name="logger">Logger.</param>
-    public TvdbClient(IHttpClientFactory httpClientFactory, ILogger<TvdbClient> logger)
-        : this(() => httpClientFactory.CreateClient(nameof(TvdbClient)), logger, DefaultMinInterval)
+    /// <param name="reachability">Shared TVDb reachability state; TVDb is skipped while it is down.</param>
+    public TvdbClient(IHttpClientFactory httpClientFactory, ILogger<TvdbClient> logger, TvdbReachability reachability)
+        : this(() => httpClientFactory.CreateClient(nameof(TvdbClient)), logger, DefaultMinInterval, reachability)
     {
     }
 
-    internal TvdbClient(Func<HttpClient> clientFactory, ILogger logger, TimeSpan minInterval)
+    internal TvdbClient(Func<HttpClient> clientFactory, ILogger logger, TimeSpan minInterval, TvdbReachability? reachability = null)
     {
         _clientFactory = clientFactory;
         _logger = logger;
         _minInterval = minInterval;
+        _reachability = reachability;
     }
 
     internal int RequestsSent => Volatile.Read(ref _requestsSent);
+
+    /// <summary>
+    /// Tests TVDb (at most once per <see cref="TvdbReachability.RecheckAfter"/>) before a scan starts
+    /// asking it questions, so an unreachable TVDb is skipped up front instead of costing a timeout.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>True when TVDb can be used; always true without reachability tracking.</returns>
+    public async Task<bool> IsAvailableAsync(CancellationToken cancellationToken)
+        => _reachability is null || await _reachability.EnsureCheckedAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
     public void Dispose()
@@ -284,6 +297,13 @@ public sealed class TvdbClient : IDisposable
 
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        // Issue #81: while TVDb is known to be down, fail at once. Callers already treat an
+        // HttpRequestException as "TVDb unavailable, carry on without it".
+        if (_reachability?.IsUnreachable == true)
+        {
+            throw new HttpRequestException("TVDb (" + BaseUri.Host + ") can't be reached right now, so it was skipped.");
+        }
+
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -302,7 +322,26 @@ public sealed class TvdbClient : IDisposable
         }
 
         using var client = _clientFactory();
-        client.Timeout = TimeSpan.FromSeconds(30);
-        return await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        client.Timeout = RequestTimeout;
+        try
+        {
+            var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            _reachability?.ReportSuccess();
+            return response;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is null)
+        {
+            // No HTTP answer at all: DNS, refused connection, TLS or proxy failure.
+            _reachability?.ReportFailure(ex.Message);
+            throw;
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // HttpClient reports its own timeout as a TaskCanceledException. Hand callers an
+            // HttpRequestException instead so a slow TVDb can never look like the scan being cancelled.
+            var message = "TVDb did not answer within " + (int)RequestTimeout.TotalSeconds + " seconds.";
+            _reachability?.ReportFailure(message);
+            throw new HttpRequestException(message, ex);
+        }
     }
 }

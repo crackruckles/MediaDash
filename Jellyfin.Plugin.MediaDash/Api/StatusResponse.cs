@@ -161,6 +161,9 @@ public sealed class StatusResponse
     /// <summary>Gets or sets a human-readable reason the current fix run is paused, or null when the run is not paused.</summary>
     public string? FixPauseReason { get; set; }
 
+    /// <summary>Gets or sets <see cref="FixPauseReason"/> as translatable parts, or null.</summary>
+    public IReadOnlyList<LocalizedText>? FixPauseText { get; set; }
+
     /// <summary>Gets or sets the fraction (0..1) of the current file's own work — e.g. 0.45 while ffmpeg is 45% through a transcode. Null when the current fixer doesn't report per-file progress.</summary>
     public double? CurrentOperationProgress { get; set; }
 
@@ -183,4 +186,16 @@ public sealed class StatusResponse
     /// Always populated; empty fields mean no repairs have succeeded yet.
     /// </summary>
     public RepairSummary Repair { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets whether TVDb can be reached (issue #81). Null when TVDb tracking isn't available.
+    /// The Overview shows a banner while <see cref="TvdbStatus.Reachable"/> is false.
+    /// </summary>
+    public TvdbStatus? Tvdb { get; set; }
+
+    /// <summary>
+    /// Gets or sets the startup database check result the user still has to acknowledge, or null when
+    /// there is nothing to show. The dashboard shows it in a popup.
+    /// </summary>
+    public DatabaseHealth? DatabaseHealth { get; set; }
 }

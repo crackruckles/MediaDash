@@ -352,6 +352,24 @@ public sealed class ReportedIssueRegressionTests : IDisposable
     }
 
     [Fact]
+    public void Issue81_PauseReasonIsSentAsTranslatableParts()
+    {
+        var tasks = Proxy<ITaskManager>((method, _) => method.Name == "get_ScheduledTasks" ? Array.Empty<IScheduledTaskWorker>() : throw new InvalidOperationException(method.Name));
+        var state = new RunState();
+        state.SetPauseReason(RunRole.Fix, "Paused: recycle bin is at 12 GB (cap 10 GB).", [new LocalizedText("binFull", 12L, 10)]);
+        var progress = new StatusQueryService(null!, null!, null!, null!, null!, tasks, state).BuildProgress();
+        var part = Assert.Single(progress.FixPauseText!);
+        Assert.Equal("binFull", part.Key);
+        Assert.Equal(new[] { "12", "10" }, part.Args);
+
+        // Clearing the reason clears its parts; a reason without parts sends none.
+        state.SetPauseReason(RunRole.Fix, null);
+        Assert.Null(new StatusQueryService(null!, null!, null!, null!, null!, tasks, state).BuildProgress().FixPauseText);
+        state.SetPauseReason(RunRole.Fix, "English only");
+        Assert.Null(new StatusQueryService(null!, null!, null!, null!, null!, tasks, state).BuildProgress().FixPauseText);
+    }
+
+    [Fact]
     public void Issue81_ProgressPayloadDoesNotRequireDatabaseDriveOrLibraryReads()
     {
         var tasks = Proxy<ITaskManager>((method, _) => method.Name == "get_ScheduledTasks" ? Array.Empty<IScheduledTaskWorker>() : throw new InvalidOperationException(method.Name));

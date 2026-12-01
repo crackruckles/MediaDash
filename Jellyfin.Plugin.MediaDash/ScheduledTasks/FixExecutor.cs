@@ -279,11 +279,23 @@ public sealed class FixExecutor
 
             return await RunFixWithSharingRetryAsync(fixer, primary, itemProgress, cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Never label cancellation as corruption. Propagate so the scheduler distinguishes
             // "user pressed Stop" from every other exit path. Per plan §04-C.
             throw;
+        }
+        catch (OperationCanceledException ex)
+        {
+            // Issue #81: cancellation that is not ours is an internal timeout (a network call or
+            // tool that gave up). Fail this one fix and let the run carry on, instead of stopping
+            // the whole run as if the user had pressed Stop.
+            _logger.LogWarning(ex, "Fix timed out for {Path}", primary.Path);
+            Api.Diagnostics.Record("FixTask.TimedOut", "Fix failed for '" + primary.Path + "' because a step took too long and gave up. The other fixes carried on, and this one will run again next time. Details: " + ex.Message);
+            return FixResult.Fail(
+                FixReason.Unknown,
+                "Fix failed — a step timed out: " + ex.Message,
+                ex.ToString());
         }
         catch (UnauthorizedAccessException ex)
         {

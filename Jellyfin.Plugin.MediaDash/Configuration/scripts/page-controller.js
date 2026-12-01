@@ -209,6 +209,13 @@
             }
 
 
+            // Banner strings in the user's language (STR.banner).
+            function B(key) {
+                var table = STR.banner || {};
+                var template = typeof table[key] === 'string' ? table[key] : '';
+                return arguments.length > 1 ? fmt.apply(null, [template].concat(Array.prototype.slice.call(arguments, 1))) : template;
+            }
+
             function post(path) {
                 return api.ajax({ type: 'POST', url: ApiClient.getUrl('MediaDash/' + path) });
             }
@@ -437,7 +444,7 @@
                     if (!silent) Dashboard.hideLoadingMsg();
                     var stateEl = view.querySelector('#mdScanState');
                     if (stateEl && _statusFailStreak >= 2) {
-                        stateEl.textContent = 'Status check failed — retrying…';
+                        stateEl.textContent = STR.statusCheckFailed;
                     }
                     if (lifetime.accepts(lifetime.current())) {
                         var backoff = Math.min(3000 * Math.pow(2, _statusFailStreak - 1), 15000);
@@ -813,8 +820,7 @@
                             try { dismissed = localStorage.getItem('mdUpdateDismissed') || ''; } catch (e) {}
                             if (dismissed === latestStr) return;
                             banner.setAttribute('data-version', latestStr);
-                            view.querySelector('#mdUpdateAvailableText').textContent =
-                                'You’re on ' + env.PluginVersion + '. Version ' + latestStr + ' is out — install it from Dashboard → Catalog, or from the release page.';
+                            view.querySelector('#mdUpdateAvailableText').textContent = B('updateText', env.PluginVersion, latestStr);
                             view.querySelector('#mdUpdateAvailableLink').setAttribute('href', rel.html_url || 'https://github.com/crackruckles/MediaDash/releases');
                             banner.style.display = '';
                         });
@@ -944,6 +950,11 @@
                 { prefix: 'FixTask.FileLocked', title: 'Fix run — file locked', icon: 'lock', hint: 'The file was still open after ~7.5s of retries. Long-lived holders: an active playback, Jellyfin trickplay / chapter-thumb / cover-art extraction, a sibling MediaDash scan, or an external tool (Sonarr, Radarr, sync app, antivirus).' },
                 { prefix: 'FixTask.DiskFull', title: 'Fix run — drive full', icon: 'sd_card_alert', hint: 'The target or recycle-bin drive ran out of space mid-fix. Free some space and MediaDash will retry on the next run.' },
                 { prefix: 'FixTask.IOError', title: 'Fix run — I/O error', icon: 'error_outline', hint: 'An I/O error MediaDash can\'t classify — usually a network-path glitch, an ACL edge case, or an antivirus briefly locking the file. The next scheduled fix run will retry.' },
+                { prefix: 'ScanTask.Timeout', title: 'Scan — a check timed out', icon: 'hourglass_empty', hint: 'One check gave up because a step (a network call or a tool) took too long. The other checks ran normally and its previous results are still shown; it runs again on the next scan. If it keeps happening, check the server\'s internet connection and that your media drives respond quickly.' },
+                { prefix: 'FixTask.RunTimedOut', title: 'Fix run stopped — a step timed out', icon: 'hourglass_empty', hint: 'The fix run stopped because a step took too long and gave up. Fixes that already finished are kept; the rest stay queued and run next time.' },
+                { prefix: 'FixTask.TimedOut', title: 'Fix run — a step timed out', icon: 'hourglass_empty', hint: 'One fix gave up because a step (a network call or a tool) took too long. The rest of the run carried on and this fix runs again next time.' },
+                { prefix: 'Tvdb.Unreachable', title: 'TVDb can\'t be reached', icon: 'cloud_off', hint: 'MediaDash could not connect to api4.thetvdb.com, so media grouping and duplicate checks used Jellyfin\'s ids and file names only. Scans and fixes still ran. If Jellyfin runs in Docker or behind a firewall, check the server can reach https://api4.thetvdb.com, then click "Test again" on the Overview banner.' },
+                { prefix: 'MediaDashDb.Integrity', title: 'Database — integrity check', icon: 'storage', hint: 'MediaDash checks its database every time Jellyfin starts and repairs it when it can. The message says what was found, what was repaired, and where a backup of the damaged file was kept.' },
                 { prefix: 'FixTask.NoRunnable', title: 'Fix run — nothing to run', icon: 'info', hint: 'Approved issues were blocked by the current settings or library scope. The message explains what to check. The issues stay queued. Not a failure.' },
                 { prefix: 'FixTask.SomeSkipped', title: 'Fix run — some issues skipped', icon: 'info', hint: 'The listed count of approved issues did not run because their type is set to \'Off\' in Settings → What to fix. The rest of the queue ran normally. Not a failure.' },
                 { prefix: 'FixTask', title: 'Fix run failed', icon: 'build', hint: 'The fix pipeline threw an unexpected error. Retry from the Errors tab; if it happens again, use "Report an issue".' },
@@ -958,6 +969,8 @@
                 { prefix: 'RecycleBin.IOError', title: 'Recycle bin — disk error', icon: 'sd_card_alert', hint: 'A recycled file could not be purged. Usually a lock; sometimes a full or offline drive.' },
                 { prefix: 'MediaSorter.BadTarget', title: 'Media sorter — bad target folder', icon: 'folder_off', hint: 'The Movies / TV / Anime target in Settings > Libraries is missing, or sits outside every Jellyfin library. Media sorter is a no-op until fixed.' },
                 { prefix: 'StaleScanner.UserApi', title: 'Stale scanner — Jellyfin API mismatch', icon: 'error_outline', hint: 'MediaDash could not enumerate users on this Jellyfin build. The Stale scanner is skipped this run; other scanners are unaffected.' },
+                { prefix: 'SystemStats.Timeout', title: 'System monitoring — counters not answering', icon: 'hourglass_empty', hint: 'The Overview gave up waiting for the performance counters, so CPU, memory, GPU or disk show N/A. On Windows this usually means the counters are damaged: run lodctr /R as administrator and restart Jellyfin. Scans and fixes are not affected.' },
+                { prefix: 'RunDiagnostics.ResourceSampleFailed', title: 'Diagnostics — resource readings missing', icon: 'monitoring', hint: 'Diagnostics mode could not read resource usage during a run, so some peak columns on the Diagnostics tab are blank. Blank means no reading, not zero. Timings and results are unaffected.' },
                 { prefix: 'SystemStats.Linux', title: 'System monitoring (Linux)', icon: 'monitoring', hint: 'A one-off failure reading /proc or /sys. The Overview stats card may show N/A for one poll. Not user-facing.' },
                 { prefix: 'SystemStats.WindowsGPU', title: 'System monitoring (Windows GPU)', icon: 'monitoring', hint: 'A GPU perf counter briefly failed. Overview GPU% may show N/A for one poll. Not user-facing.' },
                 { prefix: 'SystemStats', title: 'System monitoring', icon: 'monitoring', hint: 'A one-off system-stats sample failed. The Overview card may skip one poll. Not user-facing.' },
@@ -1034,6 +1047,7 @@
                 get PLUGIN_ID() { return PLUGIN_ID; },
                 get esc() { return esc; },
                 get STR() { return STR; },
+                get fmt() { return fmt; },
                 get bytes() { return bytes; },
                 get csv() { return csv; },
                 get encoderValueToConfig() { return encoderValueToConfig; },
@@ -1369,6 +1383,39 @@
                         showTab('issues');
                     });
 
+                    view.querySelector('#mdTvdbWarnRetry').addEventListener('click', function () {
+                        var btn = view.querySelector('#mdTvdbWarnRetry');
+                        btn.disabled = true;
+                        postJson('Tvdb/Check').then(function (tvdb) {
+                            btn.disabled = false;
+                            if (tvdb && tvdb.Reachable) {
+                                view.querySelector('#mdTvdbWarn').style.display = 'none';
+                                if (window.Dashboard && Dashboard.alert) {
+                                    Dashboard.alert({ title: B('tvdbBackTitle'), message: B('tvdbBackBody') });
+                                }
+                            }
+                            refresh(true);
+                        }, function (err) {
+                            btn.disabled = false;
+                            Dashboard.alert({ title: B('tvdbTestFailed'), message: errorMessage(err) });
+                        });
+                    });
+
+                    function closeDbHealthDialog() {
+                        view.querySelector('#mdDbHealthDialog').style.display = '';
+                    }
+                    view.querySelector('#mdDbHealthOk').addEventListener('click', function () {
+                        closeDbHealthDialog();
+                        post('DatabaseHealth/Acknowledge').catch(function (err) {
+                            Dashboard.alert({ title: B('dbAckFailed'), message: errorMessage(err) });
+                        });
+                    });
+                    view.querySelector('#mdDbHealthErrors').addEventListener('click', function () {
+                        // Leave the report unacknowledged: the popup returns next time until "I understand".
+                        closeDbHealthDialog();
+                        showTab('errors');
+                    });
+
                     view.querySelector('#mdRecycleWarnFix').addEventListener('click', function () {
                         showTab('settings');
                         lifetime.timeout(function () {
@@ -1382,16 +1429,13 @@
                     view.querySelector('#mdStaleQueueClear').addEventListener('click', function () {
                         // Confirm because "clear queued items" is a queue-state change users will
                         // notice — even though Dismissed is recoverable via Revert.
-                        var proceed = window.confirm(
-                            'Dismiss every queued issue whose library is no longer enabled?\n\n' +
-                            'These are the items the last fix run skipped. Dismissed rows still show on the Issues tab under "Dismissed" and can be brought back with Revert.'
-                        );
+                        var proceed = window.confirm(B('staleQueueConfirm'));
                         if (!proceed) return;
                         view.querySelector('#mdStaleQueueWarn').style.display = 'none';
                         postJson('Issues/DismissStaleQueued').then(function (count) {
                             var n = (typeof count === 'number') ? count : 0;
                             if (window.Dashboard && Dashboard.alert) {
-                                Dashboard.alert({ title: 'Stale queue cleared', message: 'Dismissed ' + n + ' queued item' + (n === 1 ? '' : 's') + '. Revert them from the Issues tab if needed.' });
+                                Dashboard.alert({ title: B('staleQueueDoneTitle'), message: B('staleQueueDone', n) });
                             }
                             lifetime.timeout(refresh, 500);
                         }).catch(function (err) { Dashboard.alert({ title: STR.issueActionFailed, message: errorMessage(err) }); });
@@ -1427,7 +1471,7 @@
                                 refresh(true);
                             }, function (err) {
                                 ackBtn.disabled = false;
-                                alert('Could not acknowledge: ' + errorMessage(err));
+                                alert(B('redownloadAckFailed', errorMessage(err)));
                             });
                         }
 
@@ -1470,12 +1514,12 @@
                         runBtn.disabled = true;
                         dismissBtn.disabled = true;
                         resultEl.style.display = '';
-                        resultEl.textContent = 'Running sweep — this can take a moment on large libraries…';
+                        resultEl.textContent = B('postUpgradeRunning');
                         postJson('PostUpgradeCleanup/Run').then(function (r) {
                             var data = r; // Ajax helpers already return parsed JSON.
                             var freed = (data && data.BytesFreed) || 0;
                             var count = (data && data.OrphanedFoldersDeleted) || 0;
-                            resultEl.textContent = (data && data.WasDryRun) ? 'Dry-run preview: ' + count + ' orphaned folders could be removed. No files were deleted.' : 'Cleanup done. Reclaimed ' + bytes(freed) + ' from ' + count + ' orphaned trickplay folder' + (count === 1 ? '' : 's') + '. Logged to History.';
+                            resultEl.textContent = (data && data.WasDryRun) ? B('postUpgradeDryRun', count) : B('postUpgradeDone', bytes(freed), count) + ' ' + B('postUpgradeLogged');
                             // Server state just changed — invalidate the once-per-session cache so
                             // the next refresh re-reads (and the banner drops for good).
                             _postUpgradeChecked = false;
@@ -1485,7 +1529,7 @@
                             }, 3500);
                         }, function (err) {
                             resultEl.style.color = '#ef4444';
-                            resultEl.textContent = 'Cleanup failed: ' + ((err && err.statusText) || 'unknown error') + '. Errors tab has details.';
+                            resultEl.textContent = B('postUpgradeFailed', (err && err.statusText) || B('unknownError'));
                             runBtn.disabled = false;
                             dismissBtn.disabled = false;
                         });

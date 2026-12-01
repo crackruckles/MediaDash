@@ -8,6 +8,8 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Jellyfin.Plugin.MediaDash.Api;
 
@@ -24,6 +26,16 @@ public sealed class SystemStats
     private const string NvidiaSmiCommand = "nvidia-smi";
 
     private static readonly object SampleLock = new();
+    private static readonly object InFlightLock = new();
+
+    // The Overview waits at most this long for a reading. Windows performance counters and WMI can
+    // hang on servers whose counters are damaged; the request must not hang with them.
+    private static readonly TimeSpan SampleTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(2);
+
+    // A first reading can be slow while Windows loads its counters; only a reading stuck this long is
+    // reported on the Errors tab, so a slow start shows N/A for one refresh without a false alarm.
+    private static readonly TimeSpan ReportStuckAfter = TimeSpan.FromSeconds(10);
     private static readonly char[] MeminfoSeparators = [' ', '\t'];
     private static readonly Regex LuidRegex = new(@"luid_(0x[0-9a-fA-F]+)_(0x[0-9a-fA-F]+)", RegexOptions.Compiled);
 
@@ -55,6 +67,10 @@ public sealed class SystemStats
     private static bool _winGpuAvailable = true;
 
     private static string? _cachedPlatform;
+    private static Task<SystemStats>? _inFlight;
+    private static long _inFlightStarted;
+    private static int _timeoutRecordedFor;
+    private static SystemStats? _lastGood;
     private static bool _cachedInContainer;
     private static Dictionary<string, (long Read, long Write)?> _lastDiskCounters = new(StringComparer.Ordinal);
     private static long _lastDiskSample;
@@ -99,33 +115,82 @@ public sealed class SystemStats
     public bool SystemStatsAvailable { get; set; }
 
     /// <summary>
+    /// Gets or sets why this reading is incomplete: <c>failed</c> when reading the counters threw,
+    /// <c>timeout</c> when they did not answer in time; null for a normal reading. The Overview then
+    /// says the counters could not be read instead of a bare N/A.
+    /// </summary>
+    public string? SystemStatsError { get; set; }
+
+    /// <summary>Gets or sets a replacement for <see cref="SampleCore"/> (tests).</summary>
+    internal static Func<SystemStats>? SamplerOverride { get; set; }
+
+    /// <summary>
     /// Samples the current resource usage. Safe to call frequently; internally caches expensive samples.
+    /// Never throws and never waits longer than <see cref="SampleTimeout"/>.
     /// </summary>
     /// <returns>The snapshot.</returns>
-    public static SystemStats Sample()
+    public static SystemStats Sample() => Sample(SampleTimeout);
+
+    /// <summary>Samples with an explicit time limit (tests).</summary>
+    /// <param name="timeout">How long to wait for the counters.</param>
+    /// <returns>The snapshot, or a marked partial one when the counters failed or did not answer in time.</returns>
+    internal static SystemStats Sample(TimeSpan timeout)
     {
-        try
+        Task<SystemStats> task;
+        long started;
+        var wait = timeout;
+        lock (InFlightLock)
         {
-            return SampleCore();
-        }
-        catch (Exception ex)
-        {
-            // Anything the fine-grained catches below miss (a runtime issue in the Windows-only PerformanceCounter
-            // path on Linux, a permission error in /proc, an assembly-load failure) surfaces here so the Errors
-            // tab has something to look at instead of the API 500ing without explanation.
-            Diagnostics.Record("SystemStats", "The Overview could not read this server's system stats (CPU, memory or GPU), so some tiles are blank. It will try again on the next refresh. Details: " + ex.GetType().Name + ": " + ex.Message);
-            return new SystemStats
+            // A reading still running from an earlier call (a hung counter) is joined rather than piling
+            // another stuck thread on top of it, and only for whatever is left of its time limit, so the
+            // Overview's polls don't each sit out the full timeout while the counters are stuck.
+            if (_inFlight is { IsCompleted: false } running)
             {
-                CpuCoreCount = Environment.ProcessorCount,
-                Platform = _cachedPlatform ?? "Unknown"
-            };
+                task = running;
+                var left = timeout - Stopwatch.GetElapsedTime(_inFlightStarted);
+                wait = left > TimeSpan.Zero ? left : TimeSpan.Zero;
+            }
+            else
+            {
+                _inFlightStarted = Stopwatch.GetTimestamp();
+                task = Task.Run(SampleSafely);
+                _inFlight = task;
+            }
+
+            started = _inFlightStarted;
         }
+
+        if (task.Wait(wait))
+        {
+            return task.Result;
+        }
+
+        // Reported once per stuck reading, not on every refresh that finds it still stuck.
+        if (Stopwatch.GetElapsedTime(started) < ReportStuckAfter || Interlocked.Exchange(ref _timeoutRecordedFor, task.Id) == task.Id)
+        {
+            return Partial("timeout");
+        }
+
+        var hint = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+            ? "This usually means Windows performance counters are damaged or busy; running 'lodctr /R' as administrator and restarting Jellyfin rebuilds them."
+            : "This usually means reading the system's usage files (/proc, /sys or a GPU tool) is stuck, for example a hung lxcfs or FUSE mount or a GPU driver that stopped answering; restarting Jellyfin, or its container, usually clears it.";
+        Diagnostics.Record("SystemStats.Timeout", "The Overview gave up waiting for this server's performance counters (CPU, memory, GPU or disk) after " + timeout.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + " seconds and it has now been stuck for over " + ReportStuckAfter.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + " seconds, so those tiles show N/A. " + hint + " MediaDash keeps working normally.");
+        return Partial("timeout");
     }
 
     internal static SystemStats SampleCore(bool includeDisk = true)
     {
-        lock (SampleLock)
+        // Bounded wait: when another reading is stuck holding the lock (a hung /proc read or counter),
+        // callers such as Diagnostics mode give up instead of each parking a thread here until it clears.
+        var lockTaken = false;
+        try
         {
+            Monitor.TryEnter(SampleLock, LockWait, ref lockTaken);
+            if (!lockTaken)
+            {
+                throw new TimeoutException("another resource reading has been stuck for over " + LockWait.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + " seconds");
+            }
+
             DetectPlatform();
 
             using var proc = Process.GetCurrentProcess();
@@ -196,6 +261,55 @@ public sealed class SystemStats
             }
 
             return stats;
+        }
+        finally
+        {
+            if (lockTaken)
+            {
+                Monitor.Exit(SampleLock);
+            }
+        }
+    }
+
+    private static SystemStats SampleSafely()
+    {
+        try
+        {
+            var stats = SamplerOverride is { } sampler ? sampler() : SampleCore();
+            _lastGood = stats;
+            return stats;
+        }
+        catch (Exception ex)
+        {
+            // Anything the fine-grained catches miss (a runtime issue in the Windows-only PerformanceCounter
+            // path, a permission error in /proc, an assembly-load failure) surfaces here so the Errors tab
+            // has something to look at instead of the API 500ing without explanation.
+            Diagnostics.Record("SystemStats", "The Overview could not read this server's system stats (CPU, memory or GPU), so some tiles are blank. It will try again on the next refresh. Details: " + ex.GetType().Name + ": " + ex.Message);
+            return Partial("failed");
+        }
+    }
+
+    // A reading with no counters: the core count and platform still show, and the GPU list from the
+    // last good reading is kept (hardware transcoding picks its encoder from it).
+    private static SystemStats Partial(string error) => new()
+    {
+        CpuCoreCount = Environment.ProcessorCount,
+        Platform = SafePlatform(),
+        Gpus = _lastGood?.Gpus ?? [],
+        SystemStatsAvailable = false,
+        SystemStatsError = error
+    };
+
+    private static string SafePlatform()
+    {
+        try
+        {
+            DetectPlatform();
+            return _cachedPlatform ?? RuntimeInformation.OSDescription;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return RuntimeInformation.OSDescription;
         }
     }
 

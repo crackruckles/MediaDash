@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -21,15 +22,17 @@ public sealed class MediaDashDb
     // reference points at MediaDashDb.RestoredPathAnyType.
     internal const int RestoredPathAnyType = MediaDashSchema.RestoredPathAnyType;
 
-    private readonly MediaDashConnectionFactory _connectionFactory;
-    private readonly IssueStore _issues;
-    private readonly HistoryStore _history;
-    private readonly ProbeCacheStore _probes;
-    private readonly DiagnosticStore _diagnostics;
-    private readonly RestoreOperationStore _restoreOps;
-    private readonly ProtectionStore _protection;
-    private readonly MediaMoveStore _moves;
-    private readonly MediaIdentityStore _identities;
+    // Not readonly: assigned once in the constructor, but a second time when the real database
+    // can't be used and MediaDash falls back to a temporary one (see StartOnFallback).
+    private MediaDashConnectionFactory _connectionFactory;
+    private IssueStore _issues;
+    private HistoryStore _history;
+    private ProbeCacheStore _probes;
+    private DiagnosticStore _diagnostics;
+    private RestoreOperationStore _restoreOps;
+    private ProtectionStore _protection;
+    private MediaMoveStore _moves;
+    private MediaIdentityStore _identities;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MediaDashDb"/> class.
@@ -45,65 +48,37 @@ public sealed class MediaDashDb
     /// </summary>
     /// <param name="dbPath">Full path of the SQLite database file.</param>
     internal MediaDashDb(string dbPath)
+        : this(dbPath, null)
     {
-        _connectionFactory = new MediaDashConnectionFactory(
-            new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString());
-        _issues = new IssueStore(_connectionFactory);
-        _history = new HistoryStore(_connectionFactory);
-        _probes = new ProbeCacheStore(_connectionFactory);
-        _diagnostics = new DiagnosticStore(_connectionFactory);
-        _restoreOps = new RestoreOperationStore(_connectionFactory);
-        _protection = new ProtectionStore(_connectionFactory);
-        _moves = new MediaMoveStore(_connectionFactory);
-        _identities = new MediaIdentityStore(_connectionFactory);
+    }
 
-        SqliteConnection connection;
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MediaDashDb"/> class (tests choose the fallback folder).
+    /// </summary>
+    /// <param name="dbPath">Full path of the SQLite database file.</param>
+    /// <param name="fallbackDirectory">Where a temporary database goes when the real one can't be used; null for the system temp folder.</param>
+    internal MediaDashDb(string dbPath, string? fallbackDirectory)
+    {
+        // Integrity check before the schema is touched: a damaged file is backed up and repaired (or
+        // replaced with an empty database) here, so the rest of startup works on a usable file.
+        var integrity = CheckIntegrity(dbPath);
+        UseDatabase(dbPath);
+
         try
         {
-            connection = Open();
+            Start();
         }
         catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
         {
-            // The DB open covers the whole first-run path (CreateDirectory / CACHEDIR.TAG failures
-            // funnel up here from EnsureDbPath, and SQLite's "unable to open" surfaces here too).
-            // Message names the path so the user knows what to chown/chmod; Diagnostics can't persist
-            // yet (DB isn't up), so the in-memory buffer holds it — if the plugin recovers and Attach
-            // runs later, Diagnostics.Attach reloads from disk and the in-memory row is still there.
-            var msg = "MediaDash could not open its database at '" + dbPath + "'. Check that the user Jellyfin runs as owns that folder and can write to it, then restart Jellyfin. Details: " + ex.Message;
-            Api.Diagnostics.Record("MediaDashDb.InitFailed", msg);
-            throw new InvalidOperationException(msg, ex);
+            // A database MediaDash can't open or write (read-only file, wrong owner, full disk) used to
+            // throw out of here, and because Jellyfin builds this service while it starts, the whole
+            // Jellyfin server failed to start. Keep Jellyfin running instead: work on a temporary empty
+            // database, pause fixes (their undo records would not be kept), and tell the user.
+            integrity = StartOnFallback(dbPath, fallbackDirectory, ex);
         }
 
-        using (var db = connection)
-        {
-            MediaDashSchema.CreateTables(db);
-            MediaDashSchema.Migrate(db);
-        }
-
-        // 05-B: any Pending restore_operations row is orphan work from a process that died mid-
-        // restore. Convert to NeedsReview so a subsequent restore of the same bin entry can
-        // proceed only after a human looks at the leftover state. Idempotent; a fresh install has
-        // no rows to reconcile so this is a cheap no-op. 05-C.6: delegated to
-        // RestoreOperationStore, which opens its own connection through the shared factory.
-        _restoreOps.ReconcilePendingRestoresAtStartup();
-        _moves.ReconcileAtStartup();
-        InvalidateLegacyMoverApprovals();
-
-        // Wire the persistent diagnostics buffer to this DB. Previously the buffer was in-memory
-        // only; recorded errors vanished on every plugin reload / update. Attach reloads persisted
-        // rows into the buffer and installs the store reference so future Record calls write through.
-        Api.Diagnostics.Attach(_diagnostics);
-
-        // Startup self-heal: obsolete diagnostics that the current build no longer emits get
-        // purged from disk here so upgrades don't leave the Errors tab full of stale flags for
-        // conditions the code has already fixed. See Diagnostics.PurgeObsolete for the list.
-        Api.Diagnostics.PurgeObsolete();
-
-        // Same treatment for Plugin.LastFixRun + Plugin.RedownloadWarnings — both were static
-        // fields that dropped on reload, so a mid-day restart lost the fix-completion popup and
-        // the redownload-warning banner until the next scan. PluginState.Attach rehydrates them
-        // from the plugin_state table; the property setters on Plugin write back through.
-        Api.PluginState.Attach(this);
+        // Errors-tab entry plus, for results that affect the user, the popup on the dashboard.
+        DatabaseIntegrity.Publish(this, integrity);
     }
 
     /// <summary>
@@ -113,6 +88,12 @@ public sealed class MediaDashDb
     /// — critical for troubleshooting "why can't the DB init?" errors on Docker/rootless setups.
     /// </summary>
     public static string? DataDirectory { get; private set; }
+
+    /// <summary>
+    /// Gets the temporary database MediaDash runs on because its real database can't be opened or
+    /// written, or null when it runs normally. While set, fix runs are paused.
+    /// </summary>
+    internal string? FallbackPath { get; private set; }
 
     // Exposed for future 05-C sub-substeps: when a method moves from MediaDashDb to a dedicated
     // store, the store's ctor takes this factory and opens its own connections. Internal so it
@@ -201,11 +182,117 @@ public sealed class MediaDashDb
         }
     }
 
+    [MemberNotNull(nameof(_connectionFactory), nameof(_issues), nameof(_history), nameof(_probes), nameof(_diagnostics), nameof(_restoreOps), nameof(_protection), nameof(_moves), nameof(_identities))]
+    private void UseDatabase(string path)
+    {
+        _connectionFactory = new MediaDashConnectionFactory(
+            new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+        _issues = new IssueStore(_connectionFactory);
+        _history = new HistoryStore(_connectionFactory);
+        _probes = new ProbeCacheStore(_connectionFactory);
+        _diagnostics = new DiagnosticStore(_connectionFactory);
+        _restoreOps = new RestoreOperationStore(_connectionFactory);
+        _protection = new ProtectionStore(_connectionFactory);
+        _moves = new MediaMoveStore(_connectionFactory);
+        _identities = new MediaIdentityStore(_connectionFactory);
+    }
+
+    // Opens the database, brings the schema up to date and runs the startup reconciliations. Throws
+    // when the database can't be opened or written.
+    private void Start()
+    {
+        using (var db = Open())
+        {
+            MediaDashSchema.CreateTables(db);
+            MediaDashSchema.Migrate(db);
+        }
+
+        // 05-B: any Pending restore_operations row is orphan work from a process that died mid-
+        // restore. Convert to NeedsReview so a subsequent restore of the same bin entry can
+        // proceed only after a human looks at the leftover state. Idempotent; a fresh install has
+        // no rows to reconcile so this is a cheap no-op. 05-C.6: delegated to
+        // RestoreOperationStore, which opens its own connection through the shared factory.
+        _restoreOps.ReconcilePendingRestoresAtStartup();
+        _moves.ReconcileAtStartup();
+        InvalidateLegacyMoverApprovals();
+
+        // Wire the persistent diagnostics buffer to this DB. Previously the buffer was in-memory
+        // only; recorded errors vanished on every plugin reload / update. Attach reloads persisted
+        // rows into the buffer and installs the store reference so future Record calls write through.
+        Api.Diagnostics.Attach(_diagnostics);
+
+        // Startup self-heal: obsolete diagnostics that the current build no longer emits get
+        // purged from disk here so upgrades don't leave the Errors tab full of stale flags for
+        // conditions the code has already fixed. See Diagnostics.PurgeObsolete for the list.
+        Api.Diagnostics.PurgeObsolete();
+
+        // Same treatment for Plugin.LastFixRun + Plugin.RedownloadWarnings — both were static
+        // fields that dropped on reload, so a mid-day restart lost the fix-completion popup and
+        // the redownload-warning banner until the next scan. PluginState.Attach rehydrates them
+        // from the plugin_state table; the property setters on Plugin write back through.
+        Api.PluginState.Attach(this);
+    }
+
+    private Api.DatabaseHealth StartOnFallback(string dbPath, string? fallbackDirectory, Exception error)
+    {
+        var folder = fallbackDirectory ?? Path.Combine(Path.GetTempPath(), "mediadash-fallback");
+        Directory.CreateDirectory(folder);
+        var fallback = Path.Combine(folder, "mediadash-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".db");
+        foreach (var suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
+        {
+            if (File.Exists(fallback + suffix))
+            {
+                File.Delete(fallback + suffix);
+            }
+        }
+
+        SqliteConnection.ClearPool(new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString()));
+        UseDatabase(fallback);
+        Start();
+        FallbackPath = fallback;
+        var message = "MediaDash can't use its database at '" + dbPath + "' (" + error.Message + "). Jellyfin and MediaDash keep running on a temporary, empty database, so nothing MediaDash records now is kept after a restart, and fix runs are paused so no fix loses its undo record. Make sure the user Jellyfin runs as can read and write that file and its folder (it may be read-only, owned by another user, or the disk may be full), then restart Jellyfin. Your original database was not changed.";
+        Api.Diagnostics.Record("MediaDashDb.InitFailed", message);
+        return new Api.DatabaseHealth
+        {
+            State = Api.DatabaseHealthState.Unusable,
+            CheckedAtUtc = DateTime.UtcNow,
+            Message = message
+        };
+    }
+
+    private static Api.DatabaseHealth CheckIntegrity(string dbPath)
+    {
+        try
+        {
+            return DatabaseIntegrity.CheckAndRepair(dbPath);
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // The check must never stop MediaDash from starting; the normal open below reports real failures.
+            return new Api.DatabaseHealth
+            {
+                State = Api.DatabaseHealthState.Healthy,
+                CheckedAtUtc = DateTime.UtcNow,
+                Message = "Integrity check could not run: " + ex.Message
+            };
+        }
+    }
+
     private static string EnsureDbPath(IApplicationPaths applicationPaths)
     {
         var dataDir = Path.Combine(applicationPaths.DataPath, "mediadash");
         DataDirectory = dataDir;
-        Directory.CreateDirectory(dataDir);
+        try
+        {
+            Directory.CreateDirectory(dataDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Opening the database then fails too, and the constructor falls back to a temporary
+            // database instead of stopping Jellyfin from starting.
+            Api.Diagnostics.Record("MediaDashDb.InitFailed", "MediaDash could not create its data folder '" + dataDir + "'. Details: " + ex.Message);
+            return Path.Combine(dataDir, "mediadash.db");
+        }
 
         // Mark the dir as cache-like so backup tools (rsync --exclude-caches, restic, borg, Time Machine
         // via .nobackup patterns) skip our SQLite + probe cache + recycle bin by default. Spec:

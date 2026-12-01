@@ -123,6 +123,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             Path.Combine(MediaDashDb.DataDirectory ?? string.Empty)));
         serviceCollection.AddSingleton<LibraryGuard>();
         serviceCollection.AddSingleton<MediaIdentityStore>(sp => sp.GetRequiredService<MediaDashDb>().Identities);
+        serviceCollection.AddSingleton<Metadata.TvdbReachability>();
         serviceCollection.AddSingleton<Metadata.TvdbClient>();
         serviceCollection.AddSingleton<Metadata.MediaIdentityService>();
         serviceCollection.AddSingleton<MediaMovePlanner>();
@@ -173,5 +174,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<PostUpgradeCleanup>();
         serviceCollection.AddHostedService<ScheduleMigrator>();
         serviceCollection.AddHostedService<ConfigChangeRescanner>();
+        serviceCollection.AddHostedService<Metadata.TvdbReachabilityStartupCheck>();
     }
 }

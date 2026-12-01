@@ -16,6 +16,7 @@ internal sealed class RunDiagnostics : IDisposable
     private readonly ILogger _logger;
     private readonly TimeProvider _time;
     private readonly RunDiagnosticsRecording? _capture;
+    private readonly Func<SystemStats> _sampler;
     private readonly string _kind;
     private readonly string _component;
     private readonly Guid _id = Guid.NewGuid();
@@ -29,7 +30,9 @@ internal sealed class RunDiagnostics : IDisposable
     private int _filesExamined;
     private bool _disposed;
     private int _sampling;
+    private long _sampleStarted;
     private int _samples;
+    private int _sampleFailures;
     private Sample? _first;
     private Sample? _latest;
     private double? _cpuPeak;
@@ -43,8 +46,9 @@ internal sealed class RunDiagnostics : IDisposable
     private double? _diskPeak;
     private double? _networkPeak;
 
-    internal RunDiagnostics(ILogger logger, string kind, string component, TimeProvider time, RunDiagnosticsRecording? capture = null)
+    internal RunDiagnostics(ILogger logger, string kind, string component, TimeProvider time, RunDiagnosticsRecording? capture = null, Func<SystemStats>? sampler = null)
     {
+        _sampler = sampler ?? (() => SystemStats.SampleCore(includeDisk: false));
         _logger = logger;
         _kind = kind;
         _component = component;
@@ -107,7 +111,16 @@ internal sealed class RunDiagnostics : IDisposable
     }
 
     internal void Finish(string outcome, int? candidateItems, int? findings, int? fixTargets, int? resolvedIssues)
-        => Log("finish", outcome, candidateItems, findings, fixTargets, resolvedIssues);
+    {
+        // A short run can end while its only reading is still stuck; without this it would finish with
+        // blank peaks and no failure counted.
+        if (Volatile.Read(ref _sampling) == 1 && _time.GetElapsedTime(Interlocked.Read(ref _sampleStarted)) >= TimeSpan.FromSeconds(3))
+        {
+            ReportSampleFailure(new TimeoutException("a resource reading was still unfinished when the run ended"));
+        }
+
+        Log("finish", outcome, candidateItems, findings, fixTargets, resolvedIssues);
+    }
 
     public void Dispose()
     {
@@ -120,6 +133,59 @@ internal sealed class RunDiagnostics : IDisposable
         if (ReferenceEquals(Current.Value, this))
         {
             Current.Value = _previous;
+        }
+    }
+
+    internal void Tick()
+    {
+        if (Plugin.Instance?.Configuration.DiagnosticsEnabled != true)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _sampling, 1) != 0)
+        {
+            // The previous reading is still stuck (a hung counter or file read). Skipping silently would
+            // leave blank peaks with no explanation, so count it like any other failed reading.
+            ReportSampleFailure(new TimeoutException("the previous resource reading has not finished after 10 seconds"));
+            return;
+        }
+
+        Interlocked.Exchange(ref _sampleStarted, _time.GetTimestamp());
+        try
+        {
+            // Emit the operation state before querying optional platform counters.
+            if (_time.GetElapsedTime(_started) >= TimeSpan.FromSeconds(30))
+            {
+                Log("heartbeat");
+            }
+
+            var sample = new Sample(_time.GetTimestamp(), DiskIo.ReadCounters(), ReadNetwork());
+            var system = _sampler();
+            RecordSample(sample, system);
+        }
+        catch (Exception ex)
+        {
+            ReportSampleFailure(ex);
+        }
+        finally
+        {
+            Volatile.Write(ref _sampling, 0);
+        }
+    }
+
+    private void ReportSampleFailure(Exception ex)
+    {
+        // Blank peaks on the Diagnostics tab must be explainable: count the failed readings, say so
+        // once per run on the Errors tab, and mark the run's records.
+        if (Interlocked.Increment(ref _sampleFailures) == 1)
+        {
+            _logger.LogWarning("MediaDash run diagnostics could not read resource usage for {Component}: {ErrorType}: {Message}", _component, ex.GetType().Name, ex.Message);
+            Api.Diagnostics.Record("RunDiagnostics.ResourceSampleFailed", "Diagnostics mode could not read this server's resource usage (CPU, memory, disk or network) during the " + _kind + " run, so some peak columns on the Diagnostics tab are blank. Blank means no reading, not zero. Timings and results are unaffected. Details: " + ex.GetType().Name + ": " + ex.Message);
+        }
+        else
+        {
+            _logger.LogDebug("MediaDash run diagnostics sample unavailable: {ErrorType}", ex.GetType().Name);
         }
     }
 
@@ -141,40 +207,6 @@ internal sealed class RunDiagnostics : IDisposable
         catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException or OverflowException)
         {
             return null;
-        }
-    }
-
-    private void Tick()
-    {
-        if (Plugin.Instance?.Configuration.DiagnosticsEnabled != true)
-        {
-            return;
-        }
-
-        if (Interlocked.Exchange(ref _sampling, 1) != 0)
-        {
-            return;
-        }
-
-        try
-        {
-            // Emit the operation state before querying optional platform counters.
-            if (_time.GetElapsedTime(_started) >= TimeSpan.FromSeconds(30))
-            {
-                Log("heartbeat");
-            }
-
-            var sample = new Sample(_time.GetTimestamp(), DiskIo.ReadCounters(), ReadNetwork());
-            var system = SystemStats.SampleCore(includeDisk: false);
-            RecordSample(sample, system);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogDebug("MediaDash run diagnostics sample unavailable: {ErrorType}", ex.GetType().Name);
-        }
-        finally
-        {
-            Volatile.Write(ref _sampling, 0);
         }
     }
 
@@ -244,6 +276,7 @@ internal sealed class RunDiagnostics : IDisposable
                 FixTargets = fixTargets,
                 ResolvedIssues = resolvedIssues,
                 ResourceSamples = _samples,
+                ResourceSampleFailures = Volatile.Read(ref _sampleFailures),
                 ResourceSampleSeconds = seconds,
                 JellyfinCpuPeakPercent = _cpuPeak,
                 HostOrContainerCpuPeakPercent = _systemCpuPeak,

@@ -91,6 +91,13 @@
             // Ask the server whether the post-Jellyfin-12 cleanup should be offered right now,
             // and toggle the Welcome-step banner accordingly. Runs on every arrival at step 0
             // so completing the sweep during the wizard collapses the notice on next re-entry.
+            // Banner strings in the user's language (STR.banner).
+            function wizB(key) {
+                var table = (deps.STR && deps.STR.banner) || {};
+                var template = typeof table[key] === 'string' ? table[key] : '';
+                return arguments.length > 1 ? deps.fmt.apply(null, [template].concat(Array.prototype.slice.call(arguments, 1))) : template;
+            }
+
             function wizCheckV12Offer() {
                 var note = deps.view.querySelector('#mdWizV12Note');
                 if (!note) return;
@@ -565,9 +572,9 @@
                     if (!warnEl) return;
                     var freeGb = Math.round((info.FreeBytes || 0) / (1024 * 1024 * 1024));
                     warnEl.innerHTML =
-                        '<div style="margin-bottom:.5em;"><strong>This location isn’t safe:</strong> ' +
-                        deps.esc(info.PathProbed || '(default location)') + ' has only ' + freeGb + ' GB free.</div>' +
-                        '<div>Jellyfin needs 2 GB of free space to run so MediaDash requires at least 5 GB before it will use a folder for the recycle bin. Enter a different path above (a folder on your media drive works best) and try again.</div>';
+                        '<div style="margin-bottom:.5em;"><strong>' + deps.esc(wizB('binWarnUnsafe')) + '</strong> ' +
+                        deps.esc(wizB('binWarnFree', info.PathProbed || wizB('binWarnDefaultLocation'), freeGb)) + '</div>' +
+                        '<div>' + deps.esc(wizB('binWarnWizardBody')) + '</div>';
                     warnEl.style.display = '';
                     var pathInput = deps.view.querySelector('#mdWizBinPath');
                     if (pathInput) {
@@ -611,17 +618,17 @@
                     var resultEl = deps.view.querySelector('#mdWizV12Result');
                     btn.disabled = true;
                     resultEl.style.display = '';
-                    resultEl.textContent = 'Running sweep…';
+                    resultEl.textContent = wizB('postUpgradeRunning');
                     deps.postJson('PostUpgradeCleanup/Run').then(function (r) {
                         var freed = (r && r.BytesFreed) || 0;
                         var count = (r && r.OrphanedFoldersDeleted) || 0;
-                        resultEl.textContent = (r && r.WasDryRun) ? 'Dry-run preview: ' + count + ' orphaned folders could be removed. No files were deleted.' : 'Cleanup done. Reclaimed ' + deps.bytes(freed) + ' from ' + count + ' orphaned trickplay folder' + (count === 1 ? '' : 's') + '.';
+                        resultEl.textContent = (r && r.WasDryRun) ? wizB('postUpgradeDryRun', count) : wizB('postUpgradeDone', deps.bytes(freed), count);
                         deps.lifetime.timeout(function () {
                             deps.view.querySelector('#mdWizV12Note').style.display = 'none';
                         }, 3500);
                     }, function (err) {
                         resultEl.style.color = '#ef4444';
-                        resultEl.textContent = 'Cleanup failed: ' + ((err && err.statusText) || 'unknown error');
+                        resultEl.textContent = wizB('postUpgradeFailed', (err && err.statusText) || wizB('unknownError'));
                         btn.disabled = false;
                     });
                 });
