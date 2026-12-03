@@ -61,6 +61,10 @@ public sealed class RestoreService
         _restore = restore ?? recycleBin.Restore;
     }
 
+    internal static StringComparer BinPathComparer => OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+
     // ─── History/{id}/Restore ───────────────────────────────────────────
 
     internal RestoreOutcome RestoreFromHistory(long historyId, bool force)
@@ -392,7 +396,13 @@ public sealed class RestoreService
         string binPath,
         IReadOnlyList<(string FileName, string BinPath, long SizeBytes, DateTime RecycledAtUtc, string? OriginalPath)> entries)
     {
-        var entry = entries.FirstOrDefault(e => string.Equals(e.BinPath, binPath, StringComparison.OrdinalIgnoreCase));
+        // Prefer the listed spelling even on Windows: a directory can opt into case sensitivity.
+        var entry = entries.FirstOrDefault(e => string.Equals(e.BinPath, binPath, StringComparison.Ordinal));
+        if (entry.BinPath is null && OperatingSystem.IsWindows())
+        {
+            entry = entries.FirstOrDefault(e => BinPathComparer.Equals(e.BinPath, binPath));
+        }
+
         if (entry.BinPath is null)
         {
             return NotFound("Unknown bin path — not currently in the recycle bin.");

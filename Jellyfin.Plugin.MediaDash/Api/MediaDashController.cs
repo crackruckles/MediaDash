@@ -2051,7 +2051,7 @@ public class MediaDashController : ControllerBase
         if (request.BinPaths is { Length: > 1 } batch)
         {
             var body = new BatchRestoreResult();
-            var seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seen = new System.Collections.Generic.HashSet<string>(RestoreService.BinPathComparer);
             var entries = _recycleBin.ListContents(limit: int.MaxValue);
             foreach (var candidatePath in batch)
             {
