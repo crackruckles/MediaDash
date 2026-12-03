@@ -27,6 +27,25 @@ public sealed class RestoreBinPathCaseTests
     }
 
     [Fact]
+    public void NonCanonicalCaseIsMatchedOnlyOnWindows()
+    {
+        var restore = new RestoreService(null!, null!, null!, null!, null!, null!, null!,
+            restore: (_, _) => throw new InvalidOperationException("No storage operation expected."));
+        (string FileName, string BinPath, long SizeBytes, DateTime RecycledAtUtc, string? OriginalPath)[] entries =
+        [
+            ("Song.mp3", "/bin/Song.mp3", 1, DateTime.UnixEpoch, null),
+        ];
+
+        var outcome = restore.RestoreManifestEntryFromListing("/bin/SONG.mp3", entries);
+        Assert.False(outcome.Success);
+        Assert.Equal(!OperatingSystem.IsWindows(), outcome.IsNotFound);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Contains("no origin manifest", outcome.TechnicalDetail);
+        }
+    }
+
+    [Fact]
     public void BatchOnlyCoalescesCaseAliasesOnWindows()
     {
         var paths = new HashSet<string>(RestoreService.BinPathComparer) { "/bin/Song.mp3" };

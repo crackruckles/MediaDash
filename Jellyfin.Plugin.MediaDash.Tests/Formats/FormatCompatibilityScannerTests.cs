@@ -269,7 +269,8 @@ public class FormatCompatibilityScannerTests
     [Fact]
     public void AudiobookFolderMergeDetectedWhenToggleOn()
     {
-        var tmp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var library = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var tmp = Path.Combine(library, "book");
         Directory.CreateDirectory(tmp);
         try
         {
@@ -280,7 +281,7 @@ public class FormatCompatibilityScannerTests
             var folder = new VirtualFolderInfo
             {
                 CollectionType = CollectionTypeOptions.books,
-                Locations = new[] { Path.GetDirectoryName(tmp)! }
+                Locations = new[] { library }
             };
 
             var (scanner, _) = Scanner(
@@ -300,14 +301,15 @@ public class FormatCompatibilityScannerTests
         }
         finally
         {
-            Directory.Delete(tmp, recursive: true);
+            Directory.Delete(library, recursive: true);
         }
     }
 
     [Fact]
     public void AudiobookFolderMergeSkippedWhenToggleOff()
     {
-        var tmp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var library = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var tmp = Path.Combine(library, "book");
         Directory.CreateDirectory(tmp);
         try
         {
@@ -318,7 +320,7 @@ public class FormatCompatibilityScannerTests
             var folder = new VirtualFolderInfo
             {
                 CollectionType = CollectionTypeOptions.books,
-                Locations = new[] { Path.GetDirectoryName(tmp)! }
+                Locations = new[] { library }
             };
 
             var (scanner, _) = Scanner(
@@ -330,14 +332,15 @@ public class FormatCompatibilityScannerTests
         }
         finally
         {
-            Directory.Delete(tmp, recursive: true);
+            Directory.Delete(library, recursive: true);
         }
     }
 
     [Fact]
     public void AudiobookFolderMergeSkippedWhenM4bAlreadyPresent()
     {
-        var tmp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var library = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var tmp = Path.Combine(library, "book");
         Directory.CreateDirectory(tmp);
         try
         {
@@ -349,7 +352,7 @@ public class FormatCompatibilityScannerTests
             var folder = new VirtualFolderInfo
             {
                 CollectionType = CollectionTypeOptions.books,
-                Locations = new[] { Path.GetDirectoryName(tmp)! }
+                Locations = new[] { library }
             };
 
             var (scanner, _) = Scanner(
@@ -361,14 +364,15 @@ public class FormatCompatibilityScannerTests
         }
         finally
         {
-            Directory.Delete(tmp, recursive: true);
+            Directory.Delete(library, recursive: true);
         }
     }
 
     [Fact]
     public void AudiobookFolderMergeSkippedWhenNumberingBroken()
     {
-        var tmp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var library = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var tmp = Path.Combine(library, "book");
         Directory.CreateDirectory(tmp);
         try
         {
@@ -380,7 +384,7 @@ public class FormatCompatibilityScannerTests
             var folder = new VirtualFolderInfo
             {
                 CollectionType = CollectionTypeOptions.books,
-                Locations = new[] { Path.GetDirectoryName(tmp)! }
+                Locations = new[] { library }
             };
 
             var (scanner, _) = Scanner(
@@ -392,7 +396,7 @@ public class FormatCompatibilityScannerTests
         }
         finally
         {
-            Directory.Delete(tmp, recursive: true);
+            Directory.Delete(library, recursive: true);
         }
     }
 }
