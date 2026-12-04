@@ -16,6 +16,8 @@ namespace Jellyfin.Plugin.MediaDash.Fixers;
 /// </summary>
 public sealed class OutputVerifier
 {
+    internal const string AudioDurationMismatch = "The repaired audio duration could not be verified against the original.";
+
     private readonly FfprobeService _ffprobe;
     private readonly ILogger<OutputVerifier>? _logger;
 
@@ -77,7 +79,7 @@ public sealed class OutputVerifier
             return originalProbe.TryGetDuration(out var originalAudioDuration)
                 && probe.TryGetDuration(out var newAudioDuration)
                 && Math.Abs(originalAudioDuration - newAudioDuration) <= Math.Max(2.0, originalAudioDuration * 0.02)
-                    ? null : "The repaired audio duration could not be verified against the original.";
+                    ? null : AudioDurationMismatch;
         }
 
         // Duration comparison ladder. Each layer's job is to accept the file when the higher layer

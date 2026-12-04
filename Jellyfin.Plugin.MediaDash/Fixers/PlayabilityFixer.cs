@@ -485,8 +485,8 @@ public sealed class PlayabilityFixer : IFixer
 
         FixResult? swap;
         string? outPath;
-        if (config.RepairAttemptRemux && (outPath = await TryRung1Async(issue, originalProbe, cancellationToken).ConfigureAwait(false)) is not null
-            && (swap = await TrySwapRepairedAsync(issue, outPath, "quick remux", extensionChanged: false, originalProbe, expectedSourceLength, expectedSourceMtimeTicks, cancellationToken).ConfigureAwait(false)) is not null)
+        if (config.RepairAttemptRemux && await TryRung1Async(issue, originalProbe, cancellationToken).ConfigureAwait(false) is { } remux
+            && (swap = await TrySwapRepairedAsync(issue, remux.Path, "quick remux", extensionChanged: false, originalProbe, expectedSourceLength, expectedSourceMtimeTicks, cancellationToken, remux.PartialLoss).ConfigureAwait(false)) is not null)
         {
             return swap;
         }
@@ -566,7 +566,7 @@ public sealed class PlayabilityFixer : IFixer
     // missing moov atom, EOF truncation. Cheapest rung — always attempted first when enabled.
     // ponytail: single remux pass; add multi-attempt with -analyzeduration hints only if
     // real fixtures show recoverable files that this misses.
-    private async Task<string?> TryRung1Async(Issue issue, FfprobeData originalProbe, CancellationToken cancellationToken)
+    private async Task<(string Path, (double DeclaredOriginal, double RepairedDuration, double Lost)? PartialLoss)?> TryRung1Async(Issue issue, FfprobeData originalProbe, CancellationToken cancellationToken)
     {
         var ext = Path.GetExtension(issue.Path).TrimStart('.');
         if (string.IsNullOrEmpty(ext))
@@ -625,15 +625,20 @@ public sealed class PlayabilityFixer : IFixer
             }
 
             var verifyError = await VerifyRepairedAsync(originalProbe, issue.Path, tempPath, cancellationToken).ConfigureAwait(false);
-            if (verifyError is not null)
+            (double DeclaredOriginal, double RepairedDuration, double Lost)? partialLoss = null;
+            if (verifyError == OutputVerifier.AudioDurationMismatch && ext.Equals("mp3", StringComparison.OrdinalIgnoreCase))
+            {
+                partialLoss = await VerifyTruncatedMp3Async(originalProbe, issue.Path, tempPath, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (verifyError is not null && partialLoss is null)
             {
                 _logger.LogDebug("Rung 1 verify failed for {Path}: {Error}", issue.Path, verifyError);
-                TryDelete(tempPath);
                 return null;
             }
 
             keepOutput = true;
-            return tempPath;
+            return (tempPath, partialLoss);
         }
         finally
         {
@@ -643,6 +648,34 @@ public sealed class PlayabilityFixer : IFixer
             }
         }
     }
+
+    // Only the same-container stream-copy repair can use this exception, and only when the file
+    // has one MP3 stream (no artwork or other streams to verify). Do not weaken the common verifier.
+    private async Task<(double DeclaredOriginal, double RepairedDuration, double Lost)?> VerifyTruncatedMp3Async(
+        FfprobeData source, string sourcePath, string outputPath, CancellationToken cancellationToken)
+    {
+        if (!IsSingleStreamMp3(source) || !TryGetDuration(source, out var declared) || !double.IsFinite(declared))
+        {
+            return null;
+        }
+
+        var output = await _ffprobe.ProbeAsync(outputPath, cancellationToken).ConfigureAwait(false);
+        if (output is null || !IsSingleStreamMp3(output)
+            || !TryGetDuration(output, out var playable) || !double.IsFinite(playable)
+            || EvaluateDurationLoss(declared, playable) is not { } loss)
+        {
+            return null;
+        }
+
+        var inputHashes = await _ffprobe.ReadStrictMp3HashesAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        return inputHashes is not null
+            && inputHashes == await _ffprobe.ReadStrictMp3HashesAsync(outputPath, cancellationToken).ConfigureAwait(false)
+            ? loss : null;
+    }
+
+    private static bool IsSingleStreamMp3(FfprobeData probe)
+        => probe.Error is null && probe.Format?.FormatName == "mp3"
+            && probe.Streams is [{ CodecType: "audio", CodecName: "mp3" }];
 
     // Rung 2: per-stream decode check via ffprobe, drop the streams that error.
     // Safety hard-stop: refuse if the drop would leave 0 audio or 0 video streams.
@@ -1058,7 +1091,8 @@ public sealed class PlayabilityFixer : IFixer
         FfprobeData originalProbe,
         long expectedSourceLength,
         long expectedSourceMtimeTicks,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        (double DeclaredOriginal, double RepairedDuration, double Lost)? verifiedPartialLoss = null)
     {
         var finalPath = extensionChanged
             ? Path.ChangeExtension(issue.Path, ".mkv")
@@ -1115,7 +1149,17 @@ public sealed class PlayabilityFixer : IFixer
         {
             var replacementResult = await _replacement.ReplaceAsync(
                 request,
-                verifyOutput: _ => Task.FromResult<string?>(null),
+                verifyOutput: _ =>
+                {
+                    if (verifiedPartialLoss is not null)
+                    {
+                        // An MP3 header-only remux can keep both size and mtime identical.
+                        // Discard the old identity's cached probe/decode before publishing it.
+                        _ffprobe.InvalidatePath(issue.Path);
+                    }
+
+                    return Task.FromResult<string?>(null);
+                },
                 checkCurrentPolicy: () =>
                 {
                     // External audit P1 #4: previously this only checked DryRun, so protection
@@ -1182,7 +1226,7 @@ public sealed class PlayabilityFixer : IFixer
                 _libraryMonitor.ReportFileSystemChanged(finalPath);
             }
 
-            var loss = await MeasureDurationLossAsync(originalProbe, finalPath, CancellationToken.None).ConfigureAwait(false);
+            var loss = verifiedPartialLoss ?? await MeasureDurationLossAsync(originalProbe, finalPath, CancellationToken.None).ConfigureAwait(false);
             var message = loss is null
                 ? $"repaired {Path.GetFileName(issue.Path)} ({rungLabel})"
                 : string.Format(

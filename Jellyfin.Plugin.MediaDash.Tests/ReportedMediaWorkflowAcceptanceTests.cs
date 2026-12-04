@@ -459,7 +459,7 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
         Assert.Equal(original, Hash(path));
         var identity = new FileInfo(path);
         var swap = (Task<FixResult?>)typeof(PlayabilityFixer).GetMethod("TrySwapRepairedAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(NewPlayabilityFixer(), [issue, output, "audio re-encoded", false, probe, identity.Length, identity.LastWriteTimeUtc.Ticks, CancellationToken.None])!;
+            .Invoke(NewPlayabilityFixer(), [issue, output, "audio re-encoded", false, probe, identity.Length, identity.LastWriteTimeUtc.Ticks, CancellationToken.None, null])!;
         var result = await swap;
         Assert.NotNull(result);
         Assert.True(result.Success, result.Message);
@@ -554,6 +554,68 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
         Assert.Null(await _probe.DecodeCheckAsync(path, 3, default, isAudioOnly: true));
     }
 
+    [Fact]
+    public async Task TruncatedMp3RepairsOnlyTheSurvivingAudioAndRestoresOriginal()
+    {
+        var path = Path.Combine(_root, "truncated-song.mp3");
+        await Run("-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=48",
+            "-c:a", "libmp3lame", "-q:a", "4", "-write_xing", "1", "-metadata", "title=Truncated song", path);
+        var probePath = Path.Combine(Path.GetDirectoryName(_ffmpeg)!, "ffprobe" + Path.GetExtension(_ffmpeg));
+        using var packets = JsonDocument.Parse(await RunProgram(probePath, "-v", "error", "-select_streams", "a:0",
+            "-show_packets", "-show_entries", "packet=pos", "-of", "json", path));
+        var frames = packets.RootElement.GetProperty("packets");
+        var cut = int.Parse(frames[1500].GetProperty("pos").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        File.WriteAllBytes(path, File.ReadAllBytes(path)[..cut]);
+        var original = Hash(path);
+        var audio = await StreamHash(path, "a:0");
+        var pcm = await Run("-v", "error", "-xerror", "-i", path, "-map", "0:a:0", "-c:a", "pcm_s32le", "-f", "hash", "-hash", "sha256", "-");
+
+        _config.ThoroughPlayabilityCheck = true;
+        _config.PlayabilityDisposal = DisposalMethod.Permanent;
+        _config.RepairAttemptRemux = true;
+        _config.RepairAttemptDropStreams = false;
+        _config.RepairAttemptContainerCoerce = false;
+        _config.RepairAttemptAudioReencode = false;
+        _config.RepairAttemptReencode = false;
+        var scanner = new PlayabilityScanner(_probe, new BookProbeService(_db.Probes), new ComicProbeService(_db.Probes), NullLogger<PlayabilityScanner>.Instance);
+        var item = new MediaBrowser.Controller.Entities.Audio.Audio { Id = Guid.NewGuid(), Path = path };
+        var found = await scanner.ScanAsync([item], new Progress<double>(), default);
+        Assert.Single(found);
+        _db.Issues.ReplaceDetectedIssues(IssueType.Playability, found);
+        var issue = Assert.Single(_db.Issues.GetIssues());
+        Assert.Equal(StatusTransitionResult.Applied, _db.Issues.TryTransitionIssueStatus(issue.Id, [IssueStatus.Detected], IssueStatus.Queued));
+        var result = await Execute(_db.Issues.GetIssue(issue.Id)!, NewPlayabilityFixer());
+        Assert.True(result.Success, result.Message);
+        Assert.Contains("partially repaired", result.Message);
+        Assert.Contains("12.0s", result.Message);
+        Assert.Equal(0, result.BytesFreed);
+        Assert.Equal(audio, await StreamHash(path, "a:0"));
+        Assert.Equal(pcm, await Run("-v", "error", "-xerror", "-i", path, "-map", "0:a:0", "-c:a", "pcm_s32le", "-f", "hash", "-hash", "sha256", "-"));
+        Assert.Contains("Truncated song", await Run("-v", "error", "-i", path, "-f", "ffmetadata", "-"));
+        Assert.Empty(await scanner.ScanAsync([item], new Progress<double>(), default));
+        Assert.NotNull(result.RecyclePath);
+        Assert.Equal(original, Hash(result.RecyclePath));
+        var history = Assert.Single(_db.History.GetHistory());
+        var restore = new RestoreService(_db, _db.History, _db.RestoreOps, _bin, _guard, _monitor, NullLogger<RestoreService>.Instance, _protection);
+        Assert.True(restore.RestoreFromHistory(history.Id, true).Success);
+        Assert.Equal(original, Hash(path));
+        Assert.Single(await scanner.ScanAsync([item], new Progress<double>(), default));
+    }
+
+    [Fact]
+    public async Task PartialMp3VerificationRefusesAnOutputThatDiscardsAudio()
+    {
+        var source = Path.Combine(_root, "complete.mp3");
+        var shorter = Path.Combine(_root, "dropped-audio.mp3");
+        await Run("-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=12",
+            "-c:a", "libmp3lame", "-write_xing", "1", source);
+        await Run("-v", "error", "-i", source, "-t", "6", "-c", "copy", shorter);
+        var probe = (await _probe.ProbeAsync(source, default))!;
+        var proof = (Task<(double, double, double)?>)typeof(PlayabilityFixer)
+            .GetMethod("VerifyTruncatedMp3Async", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(NewPlayabilityFixer(), [probe, source, shorter, CancellationToken.None])!;
+        Assert.Null(await proof);
+    }
     private PlayabilityFixer NewPlayabilityFixer() => new(_probe, _ffmpegExecutor, new OutputVerifier(_probe), _guard, _bin,
         new VerifiedReplacementService(_bin), new PluginConfigurationProvider(() => _config), _monitor, _library,
         NullLogger<PlayabilityFixer>.Instance, _protection);

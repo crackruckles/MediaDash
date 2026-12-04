@@ -934,7 +934,10 @@ public sealed class MediaDashDb
         }
 
         using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        ProbeCacheStore.InvalidatePath(connection, transaction, path);
         using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
         cmd.CommandText = """
             INSERT INTO restored_paths (path, type, restored_at_utc)
             VALUES (@path, @type, @at)
@@ -944,6 +947,7 @@ public sealed class MediaDashDb
         cmd.Parameters.AddWithValue("@type", rawType);
         cmd.Parameters.AddWithValue("@at", DateTime.UtcNow.Ticks);
         cmd.ExecuteNonQuery();
+        transaction.Commit();
     }
 
     /// <summary>

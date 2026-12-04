@@ -29,6 +29,29 @@ public sealed class ProbeCacheStore
         _connectionFactory = connectionFactory ?? throw new ArgumentNullException(nameof(connectionFactory));
     }
 
+    internal void InvalidatePath(string path)
+    {
+        using var connection = _connectionFactory.Open();
+        using var transaction = connection.BeginTransaction();
+        InvalidatePath(connection, transaction, path);
+        transaction.Commit();
+    }
+
+    internal static void InvalidatePath(SqliteConnection connection, SqliteTransaction transaction, string path)
+    {
+        var collation = OperatingSystem.IsWindows() ? "NOCASE" : "BINARY";
+        foreach (var table in new[] { "probe_cache", "decode_cache", "audio_decode_cache", "format_probe_cache", "interleave_cache", "file_hashes" })
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+#pragma warning disable CA2100 // Table and collation are literal choices; the path is bound.
+            command.CommandText = "DELETE FROM " + table + " WHERE path=@path COLLATE " + collation;
+#pragma warning restore CA2100
+            command.Parameters.AddWithValue("@path", path);
+            command.ExecuteNonQuery();
+        }
+    }
+
     internal static void InvalidateMovedPaths(SqliteConnection connection, SqliteTransaction transaction, MediaMovePlan plan)
     {
         var collation = OperatingSystem.IsWindows() ? "NOCASE" : "BINARY";

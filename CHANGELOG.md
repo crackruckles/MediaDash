@@ -27,6 +27,8 @@ The Jellyfin plugin catalog also shows the changelog for each version — open *
 
 ## 1.0.8.3 (unreleased candidate)
 
+- Report a truncated single-stream MP3 as partially repaired when a clean remux preserves all surviving audio without re-encoding. Show the missing duration and retain the original in the recycle bin for restore.
+
 - Ignore NAS-generated media cache entries without treating protected recycle and snapshot subtrees as empty; block unsafe parent-folder cleanups and moves, including stale approvals.
 - Keep recovery records after an unconfirmed network rename and shield items needing review from automatic expiry, deletion, retry and restore.
 - Recheck visible library mounts before writing; keep scan findings when a mount drops or changes rather than treating missing media as a completed cleanup.

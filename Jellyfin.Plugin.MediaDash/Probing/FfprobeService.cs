@@ -168,6 +168,83 @@ public sealed class FfprobeService
         return result;
     }
 
+    internal void InvalidatePath(string path) => _probes.InvalidatePath(path);
+
+    // Whole-file comparison for the narrowly scoped truncated MP3 repair. The stream-copy hash
+    // checks the encoded audio, while strict PCM decode catches damage and changed gapless trims.
+    internal async Task<(string Encoded, string Decoded)?> ReadStrictMp3HashesAsync(string path, CancellationToken cancellationToken)
+    {
+        var encoderPath = _mediaEncoder.EncoderPath;
+        if (string.IsNullOrEmpty(encoderPath))
+        {
+            return null;
+        }
+
+        var media = await MediaProcess.AcquireAsync(cancellationToken).ConfigureAwait(false);
+        await using var lifetime = media.ConfigureAwait(false);
+        var process = media.Process;
+        process.StartInfo.FileName = encoderPath;
+        process.StartInfo.UseShellExecute = false;
+        process.StartInfo.CreateNoWindow = true;
+        process.StartInfo.RedirectStandardOutput = true;
+        process.StartInfo.RedirectStandardError = true;
+        string[] args = ["-nostdin", "-v", "error", "-xerror", "-abort_on", "empty_output+empty_output_stream",
+            "-threads", ResolveScanThreads(), "-i", path, "-map", "0:a:0", "-map", "0:a:0",
+            "-c:a:0", "copy", "-c:a:1", "pcm_s32le", "-f", "streamhash", "-hash", "sha256", "-"];
+        foreach (var arg in args)
+        {
+            process.StartInfo.ArgumentList.Add(arg);
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ProbeTimeout);
+        try
+        {
+            media.Start();
+            TryLowerPriority(process);
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            var lines = (await stdout.ConfigureAwait(false)).TrimEnd('\r', '\n').Split('\n');
+            var errors = await stderr.ConfigureAwait(false);
+            if (process.ExitCode == 0 && string.IsNullOrWhiteSpace(errors) && lines.Length == 2
+                && ReadStreamHash(lines[0], "0,a,SHA256=") is { } encoded
+                && ReadStreamHash(lines[1], "1,a,SHA256=") is { } decoded)
+            {
+                return (encoded, decoded);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug("Timed out verifying complete MP3 audio for {Path}.", path);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            _logger.LogDebug(ex, "Could not verify complete MP3 audio for {Path}.", path);
+        }
+
+        return null;
+    }
+
+    private static string? ReadStreamHash(string line, string prefix)
+    {
+        line = line.TrimEnd('\r');
+        if (line.Length != prefix.Length + 64 || !line.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        foreach (var digit in line.AsSpan(prefix.Length))
+        {
+            if (!char.IsAsciiHexDigit(digit))
+            {
+                return null;
+            }
+        }
+
+        return line[prefix.Length..].ToLowerInvariant();
+    }
+
     internal async Task<string?> CheckSampledPlaybackAsync(string path, FfprobeData probe, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

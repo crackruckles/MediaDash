@@ -232,7 +232,7 @@ public sealed class DuplicateAliasTests : IDisposable
         var method = typeof(PlayabilityFixer).GetMethod("TryRung1Async", BindingFlags.Instance | BindingFlags.NonPublic)!;
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        var task = (Task<string?>)method.Invoke(fixer, [new Issue { Path = path }, new FfprobeData(), cts.Token])!;
+        var task = (Task)method.Invoke(fixer, [new Issue { Path = path }, new FfprobeData(), cts.Token])!;
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await task);
         Assert.False(File.Exists(temp));
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(path));
