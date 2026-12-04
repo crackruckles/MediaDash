@@ -1446,7 +1446,7 @@ public sealed class RecycleBin
         var mountedRoots = _mountedRoots.List().ToHashSet(StringComparer.Ordinal);
         var foreignPaths = history.GetRecyclePaths().Where(path => !IsManagedMetadataBinPath(path)
             && !mountedRoots.Contains(DeriveBinRoot(path)));
-        return DiscoverOtherBinRoots(foreignPaths, Root);
+        return DiscoverOtherBinRoots(foreignPaths, Root, _defaultRoot);
     }
 
     /// <summary>
@@ -1456,10 +1456,12 @@ public sealed class RecycleBin
     /// </summary>
     /// <param name="recyclePaths">Distinct RecyclePath values from HistoryEntry rows.</param>
     /// <param name="currentRoot">The currently-configured bin root, to exclude from the result.</param>
+    /// <param name="defaultRoot">The plugin-owned default bin root, used to find the local recovery journal.</param>
     /// <returns>Discovered other roots with per-root batch and size counts.</returns>
     internal static IReadOnlyList<(string RootPath, int BatchCount, long SizeBytes)> DiscoverOtherBinRoots(
         IEnumerable<string> recyclePaths,
-        string currentRoot)
+        string currentRoot,
+        string? defaultRoot = null)
     {
         var seen = new Dictionary<string, (int BatchCount, long SizeBytes)>(StringComparer.OrdinalIgnoreCase);
         foreach (var recyclePath in recyclePaths)
@@ -1470,7 +1472,8 @@ public sealed class RecycleBin
                 continue;
             }
 
-            if (!Directory.Exists(derivedRoot))
+            var batch = TryGetBatchOf(recyclePath);
+            if (batch is null || !Directory.Exists(derivedRoot) || BatchNeedsReview(batch, defaultRoot))
             {
                 continue;
             }
@@ -1480,7 +1483,7 @@ public sealed class RecycleBin
                 continue;
             }
 
-            seen[derivedRoot] = MeasureBinRoot(derivedRoot);
+            seen[derivedRoot] = MeasureBinRoot(derivedRoot, defaultRoot);
         }
 
         return seen
@@ -1496,7 +1499,7 @@ public sealed class RecycleBin
         try
         {
             var batch = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(recyclePath)));
-            if (batch is null || !IsMediaDashBatchName(batch) || RecycleRenameJournal.HasPending(batch))
+            if (batch is null || !IsMediaDashBatchName(batch))
             {
                 return string.Empty;
             }
@@ -1510,7 +1513,7 @@ public sealed class RecycleBin
         }
     }
 
-    private static (int BatchCount, long SizeBytes) MeasureBinRoot(string root)
+    private static (int BatchCount, long SizeBytes) MeasureBinRoot(string root, string? defaultRoot)
     {
         var batchCount = 0;
         long total = 0;
@@ -1518,6 +1521,11 @@ public sealed class RecycleBin
         {
             foreach (var batch in Directory.GetDirectories(root).Where(IsMediaDashBatchName))
             {
+                if (BatchNeedsReview(batch, defaultRoot))
+                {
+                    continue;
+                }
+
                 batchCount++;
                 try
                 {

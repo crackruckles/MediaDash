@@ -183,6 +183,50 @@ public sealed class RecycleBinDiscoverOtherBinRootsTests : IDisposable
         Assert.Equal(42, result[0].SizeBytes);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExcludesQuarantinedHistoryAndDoesNotCountQuarantinedSiblings(bool remoteMarkerVisible)
+    {
+        var defaultRoot = Path.Combine(_scratch, "mediadash", "recycle");
+        var currentRoot = Directory.CreateDirectory(Path.Combine(_scratch, "current")).FullName;
+        var oldRoot = Path.Combine(_scratch, "old");
+        var pendingBatch = SeedBatch(oldRoot);
+        var goodBatch = SeedBatch(oldRoot, "20260827-110000-000-b2c3d4e5");
+        SeedFile(pendingBatch, "pending.mkv", 100);
+        SeedFile(goodBatch, "good.mkv", 200);
+        var pendingPath = Path.Combine(pendingBatch, "pending.mkv");
+        if (remoteMarkerVisible)
+        {
+            File.WriteAllText(Path.Combine(pendingBatch, RecycleRenameJournal.PendingFileName), "{}");
+        }
+        else
+        {
+            var journal = Directory.CreateDirectory(Path.Combine(_scratch, "mediadash", RecycleRenameJournal.JournalDirectoryName)).FullName;
+            File.WriteAllText(RecycleRenameJournal.BatchClaimPath(journal, pendingBatch), "{}");
+        }
+
+        Assert.Equal(oldRoot, RecycleBin.DeriveBinRoot(pendingPath));
+        Assert.Empty(RecycleBin.DiscoverOtherBinRoots([pendingPath], currentRoot, defaultRoot));
+        var discovered = Assert.Single(RecycleBin.DiscoverOtherBinRoots(
+            [pendingPath, Path.Combine(goodBatch, "good.mkv")], currentRoot, defaultRoot));
+        Assert.Equal(1, discovered.BatchCount);
+        Assert.Equal(200, discovered.SizeBytes);
+    }
+
+    [Fact]
+    public void MissingHistoricalBatchDoesNotAuthorizeOtherBatchesInThatRoot()
+    {
+        var currentRoot = Directory.CreateDirectory(Path.Combine(_scratch, "current")).FullName;
+        var oldRoot = Path.Combine(_scratch, "old");
+        var existing = SeedBatch(oldRoot);
+        SeedFile(existing, "existing.mkv", 100);
+        var missing = Path.Combine(oldRoot, "20260827-110000-000-b2c3d4e5", "old.mkv");
+
+        Assert.Equal(oldRoot, RecycleBin.DeriveBinRoot(missing));
+        Assert.Empty(RecycleBin.DiscoverOtherBinRoots([missing], currentRoot));
+    }
+
     private string SeedBatch(string root, string batchName = "20260827-100000-000-a1b2c3d4")
     {
         var full = Path.Combine(root, batchName);

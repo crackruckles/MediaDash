@@ -607,6 +607,13 @@ public class FileBrowserController : ControllerBase
             return forbidFrom;
         }
 
+        // Copy may read a read-only source, but must not read from a path currently
+        // undergoing a move or an unresolved recycle transaction.
+        if (_guard.IsMoveReserved(source) || _recycleBin?.HasUnresolvedRename(source) == true)
+        {
+            return Conflict("The source is reserved by an unfinished operation. Review its recorded paths before copying.");
+        }
+
         if (!RevalidateInsideLibrary(target, out forbidTo))
         {
             return forbidTo;

@@ -207,6 +207,9 @@ public sealed class ArtworkSafetyTests : IDisposable
     [Fact]
     public async Task SelectedLibraryRescanReplacesManagedArtworkFindings()
     {
+        // The indexed owner must exist on the library being scanned. An empty directory
+        // with a stale Jellyfin index is indistinguishable from a disconnected share fallback.
+        File.WriteAllBytes(_owner.Path, [1]);
         _config.EnabledLibraries = ["owned"];
         _db.SetState("ContentAwareDefaultsChecked", "done");
         var state = new RunState();

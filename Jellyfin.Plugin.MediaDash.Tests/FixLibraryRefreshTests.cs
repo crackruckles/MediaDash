@@ -303,18 +303,27 @@ public sealed class FixLibraryRefreshTests : IDisposable
         Assert.Equal(Path.Combine(_root, "movies", "one.mkv"), _items[Assert.Single(_refreshes).Id].Path);
     }
 
-    [Fact]
-    public async Task EndOfRunSidecarCleanupAlsoRefreshesTheAffectedLibrary()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EndOfRunSidecarCleanupAlsoRefreshesTheAffectedLibrary(bool previousScan)
     {
-        var orphan = Path.Combine(_root, "shows", "movie.mediadash.tmp.mkv");
+        var shows = Path.Combine(_root, "shows");
+        var orphan = Path.Combine(shows, "movie.mediadash.tmp.mkv");
         File.WriteAllText(orphan, "abandoned encode");
+        if (previousScan)
+        {
+            var observation = await LibraryMountContinuity.ProbeAsync(shows, CancellationToken.None);
+            Assert.True(LibraryMountContinuity.ObserveScanRoot(shows, observation, out var refusal), refusal);
+        }
+
         AddIssue(IssueType.AudioLanguage, "movies", "one");
         await Run();
-        Assert.False(File.Exists(orphan));
+        Assert.Equal(!previousScan, File.Exists(orphan));
         Assert.Single(_refreshes);
         Assert.DoesNotContain(_refreshes, refresh => refresh.Id == _shows);
         Assert.DoesNotContain(_refreshes, refresh => refresh.Id == _movies);
-        Assert.Equal(new[] { Path.Combine(_root, "shows") }, _notified);
+        Assert.Equal(previousScan ? new[] { shows } : [], _notified);
     }
 
     [Fact]
