@@ -688,8 +688,7 @@
             }
 
             function positionCtxMenu(x, y) {
-                ctxMenu.style.left = Math.max(0, Math.min(x, window.innerWidth - ctxMenu.offsetWidth)) + 'px';
-                ctxMenu.style.top = Math.max(0, Math.min(y, window.innerHeight - ctxMenu.offsetHeight)) + 'px';
+                window.MediaDash.positionContextMenu(ctxMenu, x, y);
             }
 
             function isWritableContext() {
@@ -707,7 +706,7 @@
                 ctxMenu.style.display = 'block';
                 // Clamp to viewport so the menu never clips off-screen.
                 positionCtxMenu(clientX, clientY);
-                ctxMenu.querySelector(isDir ? '[data-ctx="protect"]' : '[data-ctx="issues"]').focus();
+                ctxMenu.querySelector(isDir ? '[data-ctx="protect"]' : '[data-ctx="issues"]').focus({ preventScroll: true });
             }
 
             function closeCtxMenu() {
@@ -837,8 +836,9 @@
                 // "Add to issues" opens the submenu.
                 ctxMenu.querySelector('[data-ctx="issues"]').addEventListener('click', function (e) {
                     e.stopPropagation();
+                    var origin = ctxMenu.getBoundingClientRect();
                     ctxSubmenu.style.display = 'block';
-                    positionCtxMenu(parseFloat(ctxMenu.style.left), parseFloat(ctxMenu.style.top));
+                    positionCtxMenu(origin.left, origin.top);
                 });
                 ctxMenu.addEventListener('keydown', function (e) {
                     var item = e.target.closest('.mdCtxItem');

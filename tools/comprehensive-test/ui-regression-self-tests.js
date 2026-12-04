@@ -560,7 +560,7 @@ function filesMenuEnvironment() {
     let timerId = 0;
     const node = selector => {
         if (!nodes.has(selector)) nodes.set(selector, Object.assign(element(), {
-            style: { display: 'none' }, offsetWidth: 230, offsetHeight: 80, textContent: '', value: '',
+            style: { display: 'none' }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 230, height: 80 }), textContent: '', value: '',
             focus() {}, contains: () => false, querySelector: node, querySelectorAll: () => [],
             click() { this.fire('click', { stopPropagation() {} }); }
         }));
@@ -569,6 +569,7 @@ function filesMenuEnvironment() {
     const ctx = { window: { MediaDash: {}, innerWidth: 200, innerHeight: 150, alert: m => alerts.push(m) },
         document: element(), ApiClient: { getUrl: p => p },
         setTimeout(fn) { timers.set(++timerId, fn); return timerId; }, clearTimeout(id) { timers.delete(id); } };
+    vm.runInNewContext(source('dom-helpers.js'), ctx);
     vm.runInNewContext(source('tabs/files-tab.js').replace('get currentFilePath()',
         'bindCtxMenu: bindCtxMenu, openCtxMenu: openCtxMenu, submitManualIssue: submitManualIssue, extractErrorMessage: extractErrorMessage, setListing: function(d) { currentFileListing = d; }, get currentFilePath()'), ctx);
     const api = () => new Promise(() => {});
@@ -584,7 +585,7 @@ function filesMenuEnvironment() {
 test('Files menu captures the clicked path for manual add and protection', async () => {
     const e = filesMenuEnvironment();
     e.files.openCtxMenu(190, 140, 'one.mkv', false);
-    assert.equal(e.node('#mdFileCtxMenu').style.left, '0px');
+    assert.equal(e.node('#mdFileCtxMenu').style.left, '8px');
     e.files.currentFilePath = 'C:\\B'; e.files.submitManualIssue('Quality');
     assert.equal(e.requests[0].Path, 'C:\\A\\one.mkv');
     e.files.currentFilePath = 'C:\\A'; e.files.openCtxMenu(0, 0, 'folder', true);

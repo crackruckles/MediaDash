@@ -130,7 +130,7 @@
     margin-inline-end: 6px; border-radius: 50%; background: currentColor;
 }
 #MediaDashConfigPage[data-md-color-scheme="light"] .mdDiskRead { color: #0369a1; }
-#MediaDashConfigPage[data-md-color-scheme="light"] .mdDiskWrite { color: #c2410c; }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdDiskWrite { color: #9a3412; }
 #MediaDashConfigPage .mdSysCell[data-kind^="disk-io-"] { position: relative; }
 #MediaDashConfigPage .mdSysInfo { margin-inline-start: auto; }
 #MediaDashConfigPage .mdSysInfo button {

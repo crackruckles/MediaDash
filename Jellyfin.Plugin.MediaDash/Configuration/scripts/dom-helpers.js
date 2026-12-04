@@ -12,6 +12,22 @@
     var ns = (typeof window !== 'undefined') ? window : globalThis;
     ns.MediaDash = ns.MediaDash || {};
 
+    // A transformed Jellyfin dashboard wrapper can offset fixed descendants.
+    // Measure the menu's actual origin before clamping its box in viewport coordinates.
+    ns.MediaDash.positionContextMenu = function (menu, x, y) {
+        menu.style.left = '0px';
+        menu.style.top = '0px';
+        var rect = menu.getBoundingClientRect();
+        var viewport = ns.visualViewport;
+        var left = viewport ? viewport.offsetLeft : 0;
+        var top = viewport ? viewport.offsetTop : 0;
+        var width = viewport ? viewport.width : ns.innerWidth;
+        var height = viewport ? viewport.height : ns.innerHeight;
+        var edge = 8;
+        menu.style.left = (Math.max(left + edge, Math.min(x, left + width - rect.width - edge)) - rect.left) + 'px';
+        menu.style.top = (Math.max(top + edge, Math.min(y, top + height - rect.height - edge)) - rect.top) + 'px';
+    };
+
     ns.MediaDash.fixerOrderPhase = function (type) {
         if (type === 'Misplaced' || type === 'Ungrouped' || type === 'ManualMove') return 2;
         if (type === 'Quality' || type === 'HeavyTranscode' || type === 'FailedTranscode' || type === 'FormatCompatibility') return 1;

@@ -696,13 +696,7 @@
 
             // Show first so we can measure, then clamp inside the viewport.
             menu.style.display = 'block';
-            menu.style.left = '0px';
-            menu.style.top = '0px';
-            var rect = menu.getBoundingClientRect();
-            var px = Math.min(x, window.innerWidth - rect.width - 8);
-            var py = Math.min(y, window.innerHeight - rect.height - 8);
-            menu.style.left = Math.max(4, px) + 'px';
-            menu.style.top = Math.max(4, py) + 'px';
+            window.MediaDash.positionContextMenu(menu, x, y);
 
             menu.querySelectorAll('.mdCtxItem').forEach(function (it) {
                 it.addEventListener('click', function (ev) {
