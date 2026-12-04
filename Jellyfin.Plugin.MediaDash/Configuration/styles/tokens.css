@@ -104,6 +104,7 @@
     --md-text-violet: #8b5cf6;
     --md-text-violet-soft: #a78bfa;
     --md-text-danger: #ef4444;
+    --md-action-danger: #fecaca;
     --md-text-danger-soft: #fca5a5;
     --md-text-danger-pale: #fecaca;
     --md-text-pink: #ec4899;
@@ -186,6 +187,7 @@
     --md-text-violet: #5b21b6;
     --md-text-violet-soft: #5b21b6;
     --md-text-danger: #9f1239;
+    --md-action-danger: #881337;
     --md-text-danger-soft: #9f1239;
     --md-text-danger-pale: #9f1239;
     --md-text-pink: #9d174d;

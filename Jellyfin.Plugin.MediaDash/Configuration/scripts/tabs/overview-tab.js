@@ -207,7 +207,7 @@
                     var years = h / 8760;
                     var value = years >= 1 ? years.toFixed(1) + ' yr' : h.toLocaleString() + ' h';
                     var sub = years >= 1 ? h.toLocaleString() + ' hours total' : 'since first power-on';
-                    tiles.push(driveTileHtml('schedule', 'Powered on', value, sub, 'rgba(230,237,243,.85)'));
+                    tiles.push(driveTileHtml('schedule', 'Powered on', value, sub, 'var(--md-body)'));
                 }
                 var errs = (dr.SmartReadErrorsUncorrected || 0) + (dr.SmartWriteErrorsUncorrected || 0);
                 if (dr.SmartReadErrorsUncorrected != null || dr.SmartWriteErrorsUncorrected != null) {
@@ -223,7 +223,7 @@
                         && /checking/i.test(dr.SmartMessage || '');
                     var sub = pending ? 'querying the drive - one moment' : 'no attributes reported for this drive';
                     var value = pending ? '...' : '-';
-                    tiles.push(driveTileHtml('info', 'SMART detail', value, sub, 'rgba(230,237,243,.55)'));
+                    tiles.push(driveTileHtml('info', 'SMART detail', value, sub, 'var(--md-meta)'));
                 }
                 return '<div class="mdDriveTiles">' + tiles.join('') + '</div>';
             }
@@ -1163,7 +1163,7 @@
                             // muted suffix — the panel is about space, not issue-tab density.
                             var s = c.Count === 1 ? '' : 's';
                             return '<div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--md-body);">' +
-                                '<span style="min-width:60px;text-align:right;font:700 12px \'IBM Plex Mono\', monospace;color:' + t.color + ';">' + deps.esc(deps.bytes(val)) + '</span>' +
+                                '<span style="min-width:60px;text-align:right;font:700 12px \'IBM Plex Mono\', monospace;color:var(--md-ink);">' + deps.esc(deps.bytes(val)) + '</span>' +
                                 '<span>' + deps.esc(t.title) + ' <span style="opacity:.55;font-size:.85em;">(' + c.Count + ' file' + s + ')</span></span>' +
                             '</div>';
                         }).join('');
@@ -1187,7 +1187,7 @@
                             var val = c.PotentialSavings || 0;
                             var dim = val < 1024 * 1024 ? 'opacity:.55;' : '';
                             return '<div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--md-body);' + dim + '">' +
-                                '<span style="min-width:60px;text-align:right;font:700 12px \'IBM Plex Mono\', monospace;color:' + t.color + ';">' + deps.esc(deps.bytes(val)) + '</span>' +
+                                '<span style="min-width:60px;text-align:right;font:700 12px \'IBM Plex Mono\', monospace;color:var(--md-ink);">' + deps.esc(deps.bytes(val)) + '</span>' +
                                 '<span>' + deps.esc(t.title) + '</span>' +
                             '</div>';
                         }).join('');

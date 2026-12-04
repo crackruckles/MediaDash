@@ -403,7 +403,7 @@
                         // Confidence ladder controls (2026-08-22 rework §7). Kept collapsed under one
                         // grid so they don't overwhelm the "just tell me if I have duplicates" user.
                         '<div style="grid-column:1/-1;margin-top:.6em;padding:.7em .9em;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);">' +
-                            '<div style="font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--md-dim);margin-bottom:.5em;">Confidence gate</div>' +
+                            '<div style="font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--md-meta);margin-bottom:.5em;">Confidence gate</div>' +
                             '<div class="mdFieldGrid mdFieldGrid-2">' +
                                 '<div class="mdField">' +
                                     '<label for="mdDupAutoFixConfidence" title="When a fix type runs in Automatic mode, only pairs at or above this per-pair confidence are auto-queued. Manual approval from the Issues tab always overrides.">Auto-fix confidence threshold</label>' +

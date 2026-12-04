@@ -281,7 +281,7 @@
     margin: 4px 0 6px;
     font: 700 34px 'IBM Plex Mono', monospace;
     letter-spacing: -.025em;
-    color: var(--md-accent, var(--md-primary));
+    color: var(--md-ink);
     line-height: 1.05;
 }
 #MediaDashConfigPage .mdShortcutHint {
