@@ -64,3 +64,18 @@ test('unknown or absent theme retains the OS fallback and follows preference cha
         e.stop();
     }
 });
+
+test('context menus fit the visible viewport with a Jellyfin wrapper offset', () => {
+    const window = { innerWidth: 320, innerHeight: 600 };
+    vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,
+        '../../Jellyfin.Plugin.MediaDash/Configuration/scripts/dom-helpers.js'), 'utf8'), { window });
+    const menu = {
+        style: {},
+        getBoundingClientRect() { return { left: 50, top: 24, width: 182, height: 158 }; }
+    };
+    window.MediaDash.positionContextMenu(menu, 310, 590);
+    assert.deepEqual(menu.style, { left: '80px', top: '410px' });
+    window.visualViewport = { offsetLeft: 10, offsetTop: 70, width: 220, height: 300 };
+    window.MediaDash.positionContextMenu(menu, 220, 350);
+    assert.deepEqual(menu.style, { left: '-10px', top: '180px' });
+});

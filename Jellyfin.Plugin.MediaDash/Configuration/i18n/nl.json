@@ -1,4 +1,5 @@
 {
+    "diagnosticsScrollHint": "Scrol zijwaarts om alle kolommen te zien.",
     "tagline":  "Houdt je bibliotheek slank en afspeelbaar — vindt dubbele kopieën, kapotte bestanden, te grote encodes en ongewenste taalsporen en corrigeert ze veilig.",
     "scanIdle":  "Laatste scan: {0}",
     "scanNever":  "Er is nog geen scan uitgevoerd. Klik op \"Nu scannen\" om je bibliotheken te controleren.",
@@ -100,7 +101,7 @@
                                   "doPermanent":  "Opnieuw coderen naar het kwaliteitsplafond — origineel permanent verwijderd"
                               },
                   "SubtitleLanguage":  {
-                                           "title":  "Ongewenste ondertitels",
+                                           "title":  "Ongewenste ondertitelsporen",
                                            "hint":  "Ondertitels in talen die je niet bewaart.",
                                            "action":  "Ondertitels verwijderen",
                                            "actionHint":  "Zet het verwijderen van de ongewenste ondertitelsporen in de wachtrij voor de volgende run.",

@@ -110,9 +110,10 @@
 #MediaDashConfigPage .mdWizNext { min-width: 10em; }
 #MediaDashConfigPage .mdWizMsg { font-size: 13px; color: var(--md-meta); }
 #MediaDashConfigPage .mdWizMsg.mdWizErr { color: var(--md-error); }
+#MediaDashConfigPage .mdWizGrid > * { min-width: 0; }
 #MediaDashConfigPage .mdWizGrid {
     display: grid; gap: 22px 30px;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
 }
 
 
@@ -174,6 +175,9 @@
     padding: 10px 22px !important;
     font-weight: 700 !important;
     min-height: 44px;
+}
+@media (max-width: 480px) {
+    #MediaDashConfigPage #mdFirstRun { padding: 22px 16px; }
 }
 #MediaDashConfigPage .mdWizNext:hover { background: var(--md-primary-hover) !important; }
 #MediaDashConfigPage .mdWizNext.mdWizFinish {

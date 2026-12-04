@@ -191,6 +191,16 @@
 
 /* Plugin-themed context menu popover. Used by the System Performance card enable/disable
    menu; reusable for any future right-click / long-press affordance. */
+#MediaDashConfigPage #mdEmptyScope [data-choice="cancel"],
+#MediaDashConfigPage #mdEmptyScope [data-choice="current"] {
+    background: var(--md-inner) !important;
+    color: var(--md-ink) !important;
+}
+#MediaDashConfigPage #mdEmptyScope [data-choice="cancel"]:hover,
+#MediaDashConfigPage #mdEmptyScope [data-choice="current"]:not(:disabled):hover {
+    background: var(--md-panel-hover) !important;
+}
+
 .mdCtxMenu {
     display: none;
     position: fixed;
@@ -201,17 +211,21 @@
     border-radius: 10px;
     box-shadow: var(--md-shadow-popover);
     padding: 6px 0;
-    min-width: 15em;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: min(15em, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
     font-family: Figtree, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 13.5px;
-    overflow: hidden;
+    overflow: auto;
 }
 #MediaDashConfigPage .mdCtxItem {
     display: flex; align-items: center; gap: 10px;
     padding: 9px 14px;
     cursor: pointer;
     color: var(--md-ink);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     transition: background .12s ease;
 }
 #MediaDashConfigPage .mdCtxItem:hover {

@@ -82,6 +82,7 @@
     display: none;
     position: absolute; top: calc(100% + 8px); left: 0;
     width: 560px; max-width: calc(100vw - 32px);
+    box-sizing: border-box; max-height: min(65vh, 32em, var(--md-jump-room, 65vh)); overflow: auto;
     background: var(--md-panel);
     border: 1px solid var(--md-border-card);
     border-radius: 16px;
@@ -90,6 +91,7 @@
     z-index: 30;
 }
 #MediaDashConfigPage .mdJumpPopover.mdJumpOpen { display: block; }
+#MediaDashConfigPage .mdJumpPopover.mdJumpAbove { top: auto; bottom: calc(100% + 8px); }
 #MediaDashConfigPage .mdJumpFilter {
     width: 100%; height: 40px;
     background: var(--md-inner);
@@ -148,13 +150,15 @@
 #MediaDashConfigPage .mdJumpRow .material-icons {
     font-size: 17px; color: var(--md-accent, var(--md-primary));
 }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdJumpRow .material-icons { color: var(--md-accent-light, var(--md-primary)); }
 #MediaDashConfigPage .mdJumpRowLabel { flex: 1; min-width: 0; }
 #MediaDashConfigPage .mdJumpRowMode {
     font: 500 11px 'IBM Plex Mono', monospace;
-    color: var(--md-meta);
+    color: var(--md-subtitle);
     text-transform: lowercase;
 }
 @media (max-width: 640px) {
-    #MediaDashConfigPage .mdJumpPopover { width: calc(100vw - 32px); }
+    #MediaDashConfigPage .mdJumpControl { min-width: 0; }
+    #MediaDashConfigPage .mdJumpPopover { width: 100%; max-width: 100%; }
     #MediaDashConfigPage .mdJumpGroups { grid-template-columns: 1fr; }
 }

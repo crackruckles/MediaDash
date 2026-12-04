@@ -1,4 +1,5 @@
 {
+    "diagnosticsScrollHint": "Faites défiler horizontalement pour voir toutes les colonnes.",
     "tagline":  "Garde votre bibliothèque légère et lisible — trouve les copies en double, les fichiers cassés, les encodages surdimensionnés et les pistes de langue indésirables, puis les corrige en toute sécurité.",
     "scanIdle":  "Dernière analyse : {0}",
     "scanNever":  "Aucune analyse n\u0027a encore été effectuée. Cliquez sur \"Analyser maintenant\" pour vérifier vos bibliothèques.",
@@ -100,7 +101,7 @@
                                   "doPermanent":  "Ré-encoder au plafond de qualité — original supprimé définitivement"
                               },
                   "SubtitleLanguage":  {
-                                           "title":  "Sous-titres indésirables",
+                                           "title":  "Pistes de sous-titres indésirables",
                                            "hint":  "Sous-titres dans des langues que vous ne conservez pas.",
                                            "action":  "Supprimer les sous-titres",
                                            "actionHint":  "Met en file d\u0027attente la suppression des pistes de sous-titres indésirables pour la prochaine exécution.",

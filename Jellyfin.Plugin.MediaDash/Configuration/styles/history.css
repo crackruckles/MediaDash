@@ -26,7 +26,7 @@
 }
 /* Icon inside the History filter chips keeps its accent colour even when the chip is
    active (background flips to solid, icon still reads as its status colour). */
-#MediaDashConfigPage .mdHistFilter.mdHistFilterActive .material-icons { color: #fff !important; }
+#MediaDashConfigPage .mdHistFilter.mdHistFilterActive .material-icons { color: currentColor !important; }
 #MediaDashConfigPage #mdHistoryClear,
 #MediaDashConfigPage #mdErrorsClear,
 #MediaDashConfigPage #mdBinEmpty {

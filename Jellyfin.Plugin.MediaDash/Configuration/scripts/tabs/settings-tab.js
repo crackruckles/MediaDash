@@ -376,7 +376,7 @@
                     // 1.0.6 rework in flight — surface why Automatic isn't offered before the user
                     // scrolls through the confidence-gate knobs. Rendered inside the card BODY
                     // (not the header flex row) so it doesn't squash the title.
-                    return '<div class="fieldDescription" style="margin:0 0 .8em;padding:.6em .8em;border-radius:6px;background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.35);font-size:.9em;"><span class="material-icons" style="font-size:1em;vertical-align:-3px;color:#f59e0b;">construction</span> <b>Automatic mode is temporarily disabled for duplicates.</b> The detection pipeline is being reworked (see 1.0.6 changelog); it isn\'t reliable enough for hands-off auto-delete yet. <b>Ask me first</b> is the recommended setting until this notice is removed.</div>' +
+                    return '<div class="fieldDescription" style="margin:0 0 .8em;padding:.6em .8em;border-radius:6px;background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.35);font-size:.9em;"><span class="material-icons" style="font-size:1em;vertical-align:-3px;color:var(--md-text-warn);">construction</span> <b>Automatic mode is temporarily disabled for duplicates.</b> The detection pipeline is being reworked (see 1.0.6 changelog); it isn\'t reliable enough for hands-off auto-delete yet. <b>Ask me first</b> is the recommended setting until this notice is removed.</div>' +
                         '<div class="mdFieldGrid mdFieldGrid-2">' +
                         '<div class="mdField">' +
                             '<label for="mdKeeperPolicy" title="How the duplicate scanner picks which copy stays. Best-quality is the safe default; codec-first favours modern re-encodes; size-first ruthlessly picks the smallest file even if it\'s lower quality.">When duplicates are found, keep</label>' +
@@ -403,7 +403,7 @@
                         // Confidence ladder controls (2026-08-22 rework §7). Kept collapsed under one
                         // grid so they don't overwhelm the "just tell me if I have duplicates" user.
                         '<div style="grid-column:1/-1;margin-top:.6em;padding:.7em .9em;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);">' +
-                            '<div style="font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--md-dim);margin-bottom:.5em;">Confidence gate</div>' +
+                            '<div style="font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--md-meta);margin-bottom:.5em;">Confidence gate</div>' +
                             '<div class="mdFieldGrid mdFieldGrid-2">' +
                                 '<div class="mdField">' +
                                     '<label for="mdDupAutoFixConfidence" title="When a fix type runs in Automatic mode, only pairs at or above this per-pair confidence are auto-queued. Manual approval from the Issues tab always overrides.">Auto-fix confidence threshold</label>' +
@@ -1311,8 +1311,17 @@
                 if (!control || !popover || !filter) return;
 
                 function open() {
+                    var rect = control.getBoundingClientRect();
+                    var viewport = window.visualViewport;
+                    var top = viewport ? viewport.offsetTop : 0;
+                    var height = viewport ? viewport.height : window.innerHeight;
+                    var above = rect.top - top - 16;
+                    var below = top + height - rect.bottom - 16;
+                    var opensAbove = below < height * .55 && above > below;
+                    popover.classList.toggle('mdJumpAbove', opensAbove);
+                    popover.style.setProperty('--md-jump-room', Math.max(0, opensAbove ? above : below) + 'px');
                     popover.classList.add('mdJumpOpen');
-                    deps.lifetime.timeout(function () { filter.focus(); filter.select(); }, 0);
+                    deps.lifetime.timeout(function () { filter.focus({ preventScroll: true }); filter.select(); }, 0);
                 }
                 function close() {
                     popover.classList.remove('mdJumpOpen');
@@ -2321,7 +2330,7 @@
                         });
                     });
                 }, function () {
-                    host.innerHTML = '<span style="opacity:.7;color:#fca5a5;">Failed to load issue types.</span>';
+                    host.innerHTML = '<span style="opacity:.7;color:var(--md-text-danger-soft);">Failed to load issue types.</span>';
                 });
             }
 
@@ -2424,7 +2433,7 @@
                         });
                     });
                 }, function () {
-                    host.innerHTML = '<span style="opacity:.7;color:#fca5a5;">Failed to load protected paths.</span>';
+                    host.innerHTML = '<span style="opacity:.7;color:var(--md-text-danger-soft);">Failed to load protected paths.</span>';
                 });
             }
         return {

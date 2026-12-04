@@ -850,11 +850,11 @@
                 var providers = env.SubtitleProviders || [];
                 if (providers.length > 0) {
                     el.style.display = '';
-                    el.style.color = '#22c55e';
+                    el.style.color = 'var(--md-text-success-bright)';
                     el.innerHTML = '<span class="material-icons" style="font-size:1em;vertical-align:-2px;">check_circle</span> Subtitle provider ready: ' + esc(providers.join(', ')) + '.';
                 } else {
                     el.style.display = '';
-                    el.style.color = '#f59e0b';
+                    el.style.color = 'var(--md-text-warn)';
                     el.innerHTML = '<span class="material-icons" style="font-size:1em;vertical-align:-2px;">warning</span> No subtitle provider is installed. Install one from <b>Dashboard → Plugins → Catalog</b> (e.g. Open Subtitles) and configure its API key on that plugin’s page. Missing-subs fixes will fail with "no providers" until you do.';
                 }
             }

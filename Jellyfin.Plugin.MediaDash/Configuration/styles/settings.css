@@ -20,8 +20,7 @@
     position: sticky; top: 0; z-index: 8;
     padding: 22px 0 14px;
     margin: 0 0 20px;
-    background: color-mix(in srgb, var(--md-page) 92%, transparent);
-    backdrop-filter: blur(10px);
+    background: var(--md-page);
     border-bottom: 1px solid var(--md-border-card);
 }
 #MediaDashConfigPage .mdSetPageHeadInner {
@@ -104,7 +103,7 @@
 }
 #MediaDashConfigPage .mdHistFilter.mdHistFilterActive {
     background: var(--md-hist-accent, #00a4dc) !important;
-    color: #fff !important;
+    color: #111823 !important;
     border-color: transparent !important;
 }
 #MediaDashConfigPage .mdHistCount { font-weight: 700; margin-left: .3em; }
@@ -442,7 +441,7 @@
 #MediaDashConfigPage .mdTask.mdTaskOff .mdTaskSub { color: var(--md-meta); }
 
 /* Mode segmented control — 999px track in --md-track colour, 4px padding, four
-   segments at 8px 15px. Selected segment gets the task's solid accent + ink. */
+   segments at 8px 15px. Selected segment uses the paired primary fill and ink. */
 #MediaDashConfigPage .mdTaskModes {
     display: inline-flex; padding: 4px;
     border-radius: 999px;
@@ -461,8 +460,8 @@
 #MediaDashConfigPage .mdTaskModes button:hover { color: var(--md-ink); }
 #MediaDashConfigPage .mdTaskModes button.mdTaskModeActive {
     font-weight: 700;
-    background: var(--md-accent, var(--md-primary));
-    color: var(--md-accent-ink, var(--md-primary-ink));
+    background: var(--md-primary);
+    color: var(--md-primary-ink);
 }
 #MediaDashConfigPage .mdTaskModes button.mdTaskModeActive[data-mode="Off"] {
     background: rgba(255,255,255,.12); color: var(--md-ink);

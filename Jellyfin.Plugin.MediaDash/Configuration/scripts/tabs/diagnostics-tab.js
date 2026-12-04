@@ -32,7 +32,9 @@
             else columns.push(strings.diagnosticsItemsFound || 'Items found');
             columns.push(strings.diagnosticsMaxCpu || 'Max CPU', strings.diagnosticsMaxIo || 'Max I/O', strings.diagnosticsMaxNetwork || 'Max network',
                 strings.diagnosticsMaxRam || 'Max RAM', strings.diagnosticsMaxGpu || 'Max GPU');
-            var html = '<div class="mdCard mdDiagnosticsTableWrap"><table class="mdDiagnosticsTable"><caption>' +
+            var tableLabel = fixing ? (strings.diagnosticsFixers || 'Fixers') : (strings.diagnosticsScanners || 'Scanners');
+            var html = '<p class="mdDiagnosticsScrollHint">' + esc(strings.diagnosticsScrollHint || 'Scroll sideways to see all columns.') + '</p>' +
+                '<div class="mdCard mdDiagnosticsTableWrap" tabindex="0" role="region" aria-label="' + esc(tableLabel) + '"><table class="mdDiagnosticsTable"><caption>' +
                 esc(fixing ? (strings.diagnosticsFixers || 'Fixers') : (strings.diagnosticsScanners || 'Scanners')) + '<span>' +
                 (run ? esc(new Date(run.StartedAtUtc).toLocaleString()) + ' · ' + esc(run.Outcome || '') :
                     esc(fixing ? (strings.diagnosticsNoFix || 'Run fixes with diagnostics enabled to record their details.') :

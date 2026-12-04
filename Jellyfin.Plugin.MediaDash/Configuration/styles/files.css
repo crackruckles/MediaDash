@@ -165,6 +165,20 @@
     z-index: 9999; align-items: center; justify-content: center;
     animation: mdFadeIn .18s ease;
 }
+#MediaDashConfigPage .mdDialogActions .raised:not(.button-submit) {
+    background: var(--md-inner) !important;
+    color: var(--md-ink) !important;
+}
+#MediaDashConfigPage .mdDialogActions .raised:not(.button-submit):not(:disabled):hover {
+    background: var(--md-panel-hover) !important;
+}
+#MediaDashConfigPage .mdDialogActions .button-submit {
+    background: var(--md-primary) !important;
+    color: var(--md-primary-ink) !important;
+}
+#MediaDashConfigPage .mdDialogActions .button-submit:not(:disabled):hover {
+    background: var(--md-primary-hover) !important;
+}
 #MediaDashConfigPage #mdPicker .mdCard { width: min(680px, 92vw); max-height: 80vh; display: flex; flex-direction: column; }
 #MediaDashConfigPage #mdPickerList { overflow: auto; border: 1px solid var(--md-border-inner); border-radius: 12px; flex: 1; }
 #MediaDashConfigPage .mdPickerRow {
@@ -211,7 +225,10 @@
     border-radius: 6px;
     padding: 1.25em;
     max-width: 32em;
-    width: 90%;
+    width: min(90%, 32em);
+    box-sizing: border-box;
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
     display: flex;
     flex-direction: column;
     gap: .75em;
@@ -223,6 +240,7 @@
 }
 .mdDialogActions {
     display: flex;
+    flex-wrap: wrap;
     gap: .5em;
     justify-content: flex-end;
 }
