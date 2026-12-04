@@ -204,7 +204,7 @@
                         var kind = f.CollectionType === 'tvshows' ? 'TV' : (f.CollectionType === 'movies' ? 'Movies' : 'Mixed');
                         return '<div class="checkboxContainer"><label class="emby-checkbox-label">' +
                             '<input type="checkbox" is="emby-checkbox" class="mdWizLib" data-id="' + deps.esc(f.ItemId) + '"' + checked + ' />' +
-                            '<span>' + deps.esc(f.Name) + ' <span class="mdBadge" style="background:rgba(0,164,220,.35);font-size:.7em;vertical-align:middle;">' + kind + '</span></span>' +
+                            '<span>' + deps.esc(f.Name) + ' <span class="mdBadge" style="background:rgba(0,164,220,.25);color:var(--md-ink);font-size:.7em;vertical-align:middle;">' + kind + '</span></span>' +
                             '</label></div>';
                     }).join('');
                 });

@@ -82,6 +82,7 @@
     display: none;
     position: absolute; top: calc(100% + 8px); left: 0;
     width: 560px; max-width: calc(100vw - 32px);
+    box-sizing: border-box; max-height: min(65vh, 32em); overflow: auto;
     background: var(--md-panel);
     border: 1px solid var(--md-border-card);
     border-radius: 16px;
@@ -152,10 +153,11 @@
 #MediaDashConfigPage .mdJumpRowLabel { flex: 1; min-width: 0; }
 #MediaDashConfigPage .mdJumpRowMode {
     font: 500 11px 'IBM Plex Mono', monospace;
-    color: var(--md-meta);
+    color: var(--md-subtitle);
     text-transform: lowercase;
 }
 @media (max-width: 640px) {
-    #MediaDashConfigPage .mdJumpPopover { width: calc(100vw - 32px); }
+    #MediaDashConfigPage .mdJumpControl { min-width: 0; }
+    #MediaDashConfigPage .mdJumpPopover { width: 100%; max-width: 100%; }
     #MediaDashConfigPage .mdJumpGroups { grid-template-columns: 1fr; }
 }

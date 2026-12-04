@@ -191,6 +191,16 @@
 
 /* Plugin-themed context menu popover. Used by the System Performance card enable/disable
    menu; reusable for any future right-click / long-press affordance. */
+#MediaDashConfigPage #mdEmptyScope [data-choice="cancel"],
+#MediaDashConfigPage #mdEmptyScope [data-choice="current"] {
+    background: var(--md-inner) !important;
+    color: var(--md-ink) !important;
+}
+#MediaDashConfigPage #mdEmptyScope [data-choice="cancel"]:hover,
+#MediaDashConfigPage #mdEmptyScope [data-choice="current"]:not(:disabled):hover {
+    background: var(--md-panel-hover) !important;
+}
+
 .mdCtxMenu {
     display: none;
     position: fixed;

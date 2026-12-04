@@ -380,7 +380,7 @@
                 }
                 var pathBlock;
                 if (keeperPath) {
-                    pathBlock = '<div class="fieldDescription" style="margin-top:.3em;"><b style="color:var(--md-text-danger);">Delete this copy:</b></div>' +
+                    pathBlock = '<div class="fieldDescription" style="margin-top:.3em;"><b style="color:var(--md-action-danger);">Delete this copy:</b></div>' +
                         '<div class="fieldDescription mdIssuePath" data-path="' + esc(i.Path) + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;" title="Click to open this folder in the Files tab">' + esc(i.Path) + '</div>' +
                         '<div class="fieldDescription" style="margin-top:.3em;"><b style="color:var(--md-text-success-bright);">Better copy (kept):</b></div>' +
                         '<div class="fieldDescription mdIssuePath" data-path="' + esc(keeperPath) + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;" title="Click to open the keeper folder in the Files tab">' + esc(keeperPath) + '</div>';
