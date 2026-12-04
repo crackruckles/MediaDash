@@ -376,8 +376,13 @@ public sealed class LibraryGuard
     /// <param name="enabledLibraries">Enabled library IDs from plugin configuration. Null or
     /// empty falls through to every library (historical behavior); a non-empty list scopes the
     /// sweep to just those libraries so a sidecar in an excluded library isn't touched.</param>
+    /// <param name="mayWalkRoot">Optional root continuity check before enumeration.</param>
+    /// <param name="mayDelete">Optional exact-path storage continuity check before deletion.</param>
     /// <returns>Path and byte-count of each deleted orphan, empty on a clean library.</returns>
-    public IReadOnlyList<(string Path, long Bytes)> SweepOrphanSidecars(string[]? enabledLibraries = null)
+    public IReadOnlyList<(string Path, long Bytes)> SweepOrphanSidecars(
+        string[]? enabledLibraries = null,
+        Func<string, bool>? mayWalkRoot = null,
+        Func<string, bool>? mayDelete = null)
     {
         var deleted = new List<(string, long)>();
         var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -393,7 +398,7 @@ public sealed class LibraryGuard
             .SelectMany(f => f.Locations);
         foreach (var root in scopedRoots)
         {
-            if (!Directory.Exists(root))
+            if (mayWalkRoot?.Invoke(root) == false || !Directory.Exists(root))
             {
                 continue;
             }
@@ -441,7 +446,7 @@ public sealed class LibraryGuard
                     // user's only remaining copy of the content. Belt-and-braces check: sweep
                     // patterns above already exclude that infix, but if a legacy `.mediadash.new`
                     // sidecar drifts across a build with a preserve marker, we still stop.
-                    if (SwapRecoveryHelper.IsRecoveryCopy(path))
+                    if (SwapRecoveryHelper.IsRecoveryCopy(path) || mayDelete?.Invoke(path) == false)
                     {
                         continue;
                     }

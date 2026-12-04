@@ -44,6 +44,7 @@ public sealed class PlayabilityRepairWorkflowTests : IDisposable
         typeof(Plugin).BaseType!.GetField("_configuration", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(plugin, _config);
         typeof(Plugin).GetProperty("Instance")!.SetValue(null, plugin);
         _config.RecycleBinPath = Path.Combine(_root, "bin");
+        Directory.CreateDirectory(_config.RecycleBinPath);
         var manager = DispatchProxy.Create<ILibraryManager, OriginalLanguageFlowTests.CallProxy>();
         ((OriginalLanguageFlowTests.CallProxy)(object)manager).Call = (method, _) => method.Name == "GetVirtualFolders"
             ? new List<VirtualFolderInfo> { new() { Locations = [_root] } } : null;

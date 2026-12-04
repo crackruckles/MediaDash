@@ -32,13 +32,6 @@ public sealed class SuspiciousFileScanner : IScanner
         ".jar", ".dll", ".lnk", ".app", ".sh", ".run"
     };
 
-    private static readonly EnumerationOptions WalkOptions = new()
-    {
-        RecurseSubdirectories = true,
-        IgnoreInaccessible = false,
-        AttributesToSkip = FileAttributes.ReparsePoint
-    };
-
     private readonly ILibraryManager _libraryManager;
     private readonly ILogger<SuspiciousFileScanner> _logger;
     private readonly ProtectionService? _protection;
@@ -178,12 +171,12 @@ public sealed class SuspiciousFileScanner : IScanner
             var root = roots[i];
             try
             {
-                foreach (var path in Directory.EnumerateFiles(root, "*", WalkOptions))
+                foreach (var entry in SystemFolderFilter.EnumerateEntries(root, false, includeUnknownHidden: true, cancellationToken: cancellationToken).OfType<FileInfo>())
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    // Only regenerated NAS / OS housekeeping is skipped; other hidden files are still
-                    // inspected so a disguised executable can't hide behind a dot (issue #102).
-                    if (SystemFolderFilter.IsInsideDisposableEntry(path, root) || _protection?.IsScannerBlocked(path, Type) == true)
+                    // Continue inspecting unknown hidden files; only known OS/NAS data is pruned.
+                    var path = entry.FullName;
+                    if (_protection?.IsScannerBlocked(path, Type) == true)
                     {
                         continue;
                     }

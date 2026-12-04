@@ -1122,6 +1122,37 @@ public sealed class MediaMovePlanningTests : IDisposable
     }
 
     [Fact]
+    public async Task AProtectedNasChildVetoesACompleteFolderMoveBeforeInventory()
+    {
+        Film("Film", Path.Combine(Tv, "Film", "Film.mkv"));
+        Write(Path.Combine(Tv, "Film", "#recycle", "older.mkv"), "previously recycled film");
+        var plan = Details(Assert.Single(await Sort())).GetProperty("movePlan");
+        Assert.Contains(plan.GetProperty("blockingReasons").EnumerateArray(),
+            reason => reason.GetString()!.Contains("protected system", StringComparison.Ordinal));
+        var entries = plan.GetProperty("entries").EnumerateArray().ToArray();
+        Assert.DoesNotContain(entries.SelectMany(entry => entry.GetProperty("inventory").EnumerateArray()),
+            payload => payload.GetProperty("relativePath").GetString()!.Contains("#recycle", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ExplicitWholeFolderIsBlockedButItsLooseMediaCanMove()
+    {
+        var parent = Path.Combine(Tv, "Incoming");
+        var movie = Film("Film", Path.Combine(parent, "Film.mkv"));
+        var subtitle = Write(Path.Combine(parent, "Film.en.srt"), "genuine subtitle");
+        var recovery = Write(Path.Combine(parent, "#recycle", "Film.en.srt"), "saved subtitle");
+        var folderPlan = await _planner.BuildExplicitAsync([(parent, Path.Combine(Movies, "Incoming"))], _items, _config, CancellationToken.None);
+        Assert.Contains(folderPlan.BlockingReasons, reason => reason.Contains("protected system", StringComparison.Ordinal));
+        Assert.Single(Assert.Single(folderPlan.Entries).Inventory);
+
+        var loosePlan = await _planner.BuildExplicitAsync([(movie.Path, Path.Combine(Movies, "Film.mkv"))], _items, _config, CancellationToken.None);
+        Assert.Empty(loosePlan.BlockingReasons);
+        Assert.Contains(loosePlan.Entries, entry => entry.Source == subtitle);
+        Assert.DoesNotContain(loosePlan.Entries, entry => entry.Source == recovery);
+        Assert.Equal("saved subtitle", File.ReadAllText(recovery));
+    }
+
+    [Fact]
     public async Task AnOwnedIgnoreMarkerMovesInsideItsCompleteContainer()
     {
         Film("Film", Path.Combine(Tv, "Film", "Film.mkv"));

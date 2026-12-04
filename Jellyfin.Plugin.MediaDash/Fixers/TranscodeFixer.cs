@@ -38,7 +38,7 @@ public sealed class TranscodeFixer : IFixer
 
     // Codecs known to be broadly HW-decodable across modern (2016+) GPUs on every current
     // encoder family. Whitelist match doesn't guarantee THIS specific GPU has the decoder;
-    // ffmpeg's init will fail and the existing full-SW retry (see FixAsync line ~163-183)
+    // ffmpeg's init will fail. An explicitly enabled full-software fallback
     // catches the miss with a full-software second pass.
     // ponytail: mpeg4 (DivX/XviD) stays off — decode wins are tiny on small SD files and
     // ffmpeg's mpeg4 HW decoder is spotty across families. Add if a user reports it.
@@ -245,33 +245,35 @@ public sealed class TranscodeFixer : IFixer
         {
             string? vaapiDevice = null;
             var hwEncoder = config.UseHardwareEncoder ? GetHardwareEncoder(config.PreferredCodec, out vaapiDevice) : null;
-            string? error;
-            if (hwEncoder is not null)
-            {
-                var hwArgs = BuildArgs(issue.Path, tempPath, probe, video, config, needsDownscale, targetContainer, hwEncoder, vaapiDevice, hasApprovedAudioCompanion, hasApprovedSubtitleCompanion, item);
-                error = await _ffmpeg.RunAsync(hwArgs, TranscodeTimeout, cancellationToken, progress, durationSeconds).ConfigureAwait(false);
-                if (error is not null)
+            var attempt = await RunEncodingPolicyAsync(
+                config.UseHardwareEncoder,
+                hwEncoder is null ? null : async () =>
                 {
-                    _logger.LogWarning("Hardware encoder {Encoder} failed on {Path}; retrying with software. Details: {Error}", hwEncoder, issue.Path, Truncate(error));
-                    actionText += " Hardware encoding failed; used software encoding.";
+                    var hwArgs = BuildArgs(issue.Path, tempPath, probe, video, config, needsDownscale, targetContainer, hwEncoder, vaapiDevice, hasApprovedAudioCompanion, hasApprovedSubtitleCompanion, item);
+                    return await _ffmpeg.RunAsync(hwArgs, TranscodeTimeout, cancellationToken, progress, durationSeconds).ConfigureAwait(false);
+                },
+                async () =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (File.Exists(tempPath))
                     {
                         File.Delete(tempPath);
                     }
 
                     var swArgs = BuildArgs(issue.Path, tempPath, probe, video, config, needsDownscale, targetContainer, null, null, hasApprovedAudioCompanion, hasApprovedSubtitleCompanion, item);
-                    error = await _ffmpeg.RunAsync(swArgs, TranscodeTimeout, cancellationToken, progress, durationSeconds).ConfigureAwait(false);
-                }
-            }
-            else
+                    return await _ffmpeg.RunAsync(swArgs, TranscodeTimeout, cancellationToken, progress, durationSeconds).ConfigureAwait(false);
+                },
+                () => config.AllowSoftwareEncodingFallback && _configProvider.GetSnapshot().AllowSoftwareEncodingFallback).ConfigureAwait(false);
+
+            if (attempt.Error is not null)
             {
-                var args = BuildArgs(issue.Path, tempPath, probe, video, config, needsDownscale, targetContainer, null, null, hasApprovedAudioCompanion, hasApprovedSubtitleCompanion, item);
-                error = await _ffmpeg.RunAsync(args, TranscodeTimeout, cancellationToken, progress, durationSeconds).ConfigureAwait(false);
+                return FixResult.Fail(FixReason.ProcessFailed, "Re-encoding failed; the original is untouched. Details: " + Truncate(attempt.Error));
             }
 
-            if (error is not null)
+            if (attempt.UsedFallback)
             {
-                return FixResult.Fail(FixReason.ProcessFailed, "Re-encoding failed; the original is untouched. Details: " + Truncate(error));
+                _logger.LogInformation("Hardware encoding was unavailable for {Path}; an explicitly enabled software fallback completed.", issue.Path);
+                actionText += " Hardware encoding was unavailable; used software encoding as allowed in Settings.";
             }
 
             var verifyError = await _verifier.VerifyAsync(probe, issue.Path, tempPath, cancellationToken).ConfigureAwait(false);
@@ -456,6 +458,31 @@ public sealed class TranscodeFixer : IFixer
                 }
             }
         }
+    }
+
+    internal static async Task<(string? Error, bool UsedFallback)> RunEncodingPolicyAsync(
+        bool hardwareRequested,
+        Func<Task<string?>>? hardware,
+        Func<Task<string?>> software,
+        Func<bool> allowFallback)
+    {
+        if (!hardwareRequested)
+        {
+            return (await software().ConfigureAwait(false), false);
+        }
+
+        string? hardwareFailure = hardware is null ? "No supported hardware encoder is available for the selected codec." : await hardware().ConfigureAwait(false);
+        if (hardwareFailure is null)
+        {
+            return (null, false);
+        }
+
+        if (!allowFallback())
+        {
+            return ("Hardware encoding is unavailable and software fallback is off. Check the Jellyfin hardware-acceleration configuration, or explicitly allow software fallback in MediaDash Settings. " + hardwareFailure, false);
+        }
+
+        return (await software().ConfigureAwait(false), true);
     }
 
     private string? GetHardwareEncoder(string preferredCodec, out string? vaapiDevice)

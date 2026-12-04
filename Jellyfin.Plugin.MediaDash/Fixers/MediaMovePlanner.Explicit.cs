@@ -39,6 +39,11 @@ public sealed partial class MediaMovePlanner
                 throw new IOException("Every selected source and destination must be inside enabled library folders. Outside paths were not read.");
             }
 
+            if (Scanners.SystemFolderFilter.IsInsideSystemEntry(pair.Source, roots) || Scanners.SystemFolderFilter.IsInsideSystemEntry(pair.Destination, roots))
+            {
+                throw new IOException("The selected source or destination is a system or hidden path. Its contents were not inspected.");
+            }
+
             if (roots.Any(root => Paths.Equals(Path.TrimEndingDirectorySeparator(root), pair.Source)))
             {
                 throw new IOException("Select content inside a library folder; the library root itself cannot be moved.");
@@ -132,8 +137,11 @@ public sealed partial class MediaMovePlanner
         var entries = new List<MediaMovePlan.Entry>();
         foreach (var action in actions.Distinct().OrderBy(action => action.Source, StringComparer.Ordinal))
         {
-            Preflight(IssueType.ManualDelete, action.Source, action.Destination, roots, blockers);
-            var inventory = MediaMoveSnapshot.Capture(action.Source, cancellationToken).Export();
+            Preflight(IssueType.ManualDelete, action.Source, action.Destination, roots, blockers, cancellationToken);
+            // A blocked selection needs just enough identity for its preview, never a payload walk.
+            var inventory = (blockers.Count > 0
+                ? MediaMoveSnapshot.CaptureRootIdentity(action.Source, cancellationToken)
+                : MediaMoveSnapshot.Capture(action.Source, cancellationToken)).Export();
             entries.Add(new(action.Source, action.Destination, inventory[0].IsDirectory, inventory));
         }
 

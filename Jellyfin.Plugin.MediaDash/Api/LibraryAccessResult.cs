@@ -18,6 +18,9 @@ public sealed class LibraryAccessResult
     /// <summary>Gets or sets a value indicating whether a probe file could be created and deleted (write access).</summary>
     public bool CanWrite { get; set; }
 
+    /// <summary>Gets or sets the observed state; unverified does not mean denied.</summary>
+    public string WriteState { get; set; } = "Unverified";
+
     /// <summary>Gets or sets a plain-language explanation when either check failed; null on success.</summary>
     public string? Error { get; set; }
 }

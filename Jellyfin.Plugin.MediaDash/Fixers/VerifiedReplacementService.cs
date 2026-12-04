@@ -5,6 +5,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.MediaDash.Configuration;
+using Jellyfin.Plugin.MediaDash.ScheduledTasks;
 using Microsoft.Extensions.Logging;
 
 // FieldOps: use IReplacementFileOperations exclusively; do NOT reach directly into System.IO.File
@@ -36,6 +38,7 @@ public sealed class VerifiedReplacementService
     private readonly Func<string, bool> _canRecycle;
     private readonly IReplacementFileOperations _fileOps;
     private readonly ILogger<VerifiedReplacementService>? _logger;
+    private readonly Func<string, CancellationToken, Task<string?>>? _verifyStorage;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="VerifiedReplacementService"/> class for
@@ -46,8 +49,20 @@ public sealed class VerifiedReplacementService
     /// </summary>
     /// <param name="recycleBin">The recycle bin.</param>
     /// <param name="logger">Optional logger. Null in unit tests, DI-injected in production.</param>
-    public VerifiedReplacementService(RecycleBin recycleBin, ILogger<VerifiedReplacementService>? logger = null)
-        : this(recycleBin.MoveToBin, new SystemIOReplacementFileOperations(), logger, recycleBin.CanRecycle)
+    /// <param name="guard">Library scope for late storage verification.</param>
+    /// <param name="config">Current MediaDash configuration for late storage verification.</param>
+    public VerifiedReplacementService(
+        RecycleBin recycleBin,
+        ILogger<VerifiedReplacementService>? logger = null,
+        LibraryGuard? guard = null,
+        IPluginConfigurationProvider? config = null)
+        : this(
+            recycleBin.MoveToBin,
+            new SystemIOReplacementFileOperations(),
+            logger,
+            recycleBin.CanRecycle,
+            guard is null || config is null ? null : (path, ct) =>
+                LibraryMountContinuity.VerifyPathAsync(path, guard.GetEnabledLibraryLocations(config.GetSnapshot().EnabledLibraries), ct))
     {
     }
 
@@ -62,16 +77,19 @@ public sealed class VerifiedReplacementService
     /// <param name="fileOps">The filesystem seam.</param>
     /// <param name="logger">Optional logger.</param>
     /// <param name="canRecycle">Optional recycle preflight for injected callbacks.</param>
+    /// <param name="verifyStorage">Optional late write continuity check.</param>
     internal VerifiedReplacementService(
         Func<string, string> recycleToBin,
         IReplacementFileOperations fileOps,
         ILogger<VerifiedReplacementService>? logger,
-        Func<string, bool>? canRecycle = null)
+        Func<string, bool>? canRecycle = null,
+        Func<string, CancellationToken, Task<string?>>? verifyStorage = null)
     {
         _recycleToBin = recycleToBin;
         _canRecycle = canRecycle ?? (_ => true);
         _fileOps = fileOps;
         _logger = logger;
+        _verifyStorage = verifyStorage;
     }
 
     internal bool CanRecycle(string sourcePath) => _canRecycle(sourcePath);
@@ -184,11 +202,17 @@ public sealed class VerifiedReplacementService
             return new ReplacementResult(false, FixReason.Cancelled, null, null, "cancelled before promote");
         }
 
+        var storageRefusal = await CheckStorageAsync(cancellationToken, request.SourcePath, request.OutputPath, request.DestinationPath).ConfigureAwait(false);
+        if (storageRefusal is not null)
+        {
+            return new ReplacementResult(false, FixReason.AccessDenied, null, null, storageRefusal);
+        }
+
         // 6. Promote: rename output → *.mediadash-recover-* next to destination. This is the
         //    "stage on destination volume" step — the recovery-marker sits outside every
         //    LibraryGuard.SweepOrphanSidecars pattern so a subsequent crash can't strand it.
-        //    File.Move handles cross-volume via copy+delete transparently. Post-move length
-        //    check catches truncated cross-volume copies.
+        //    Production uses same-filesystem no-overwrite rename only. The custom
+        //    file-operation seam also lets tests model lost acknowledgement.
         string recoveryPath;
         try
         {
@@ -227,6 +251,12 @@ public sealed class VerifiedReplacementService
             return new ReplacementResult(false, FixReason.Cancelled, null, recoveryPath, "cancelled between promote and dispose");
         }
 
+        storageRefusal = await CheckStorageAsync(cancellationToken, request.SourcePath, recoveryPath).ConfigureAwait(false);
+        if (storageRefusal is not null)
+        {
+            return new ReplacementResult(false, FixReason.RecoveryRequired, null, recoveryPath, storageRefusal);
+        }
+
         // 9. Capture timestamps BEFORE dispose (dispose destroys them).
         DateTime srcCreatedUtc;
         DateTime srcModifiedUtc;
@@ -247,22 +277,25 @@ public sealed class VerifiedReplacementService
         string? recyclePath = null;
         try
         {
-            if (_fileOps.FileExists(request.SourcePath))
+            if (!_fileOps.FileExists(request.SourcePath)
+                || _fileOps.GetLength(request.SourcePath) != request.ExpectedSourceLength
+                || _fileOps.GetLastWriteTicksUtc(request.SourcePath) != request.ExpectedSourceMtimeUtcTicks)
             {
-                if (request.RecycleOriginal)
-                {
-                    recyclePath = _recycleToBin(request.SourcePath);
-                }
-                else
-                {
-                    _fileOps.Delete(request.SourcePath);
-                }
+                return new ReplacementResult(false, FixReason.SourceChanged, null, recoveryPath, "source changed or disappeared after staging; no disposal or publication was attempted");
             }
 
-            // If the source vanished between step 3 (identity recheck) and here, treat it as
-            // "already disposed" and continue to final rename. Source-identity recheck already
-            // held; no risk of clobbering an unrelated file at destination because destination
-            // preflight held too.
+            if (request.RecycleOriginal)
+                {
+                recyclePath = _recycleToBin(request.SourcePath);
+            }
+            else
+            {
+                _fileOps.Delete(request.SourcePath);
+            }
+        }
+        catch (RecycleRenameNeedsReviewException ex)
+        {
+            return new ReplacementResult(false, FixReason.RecoveryRequired, null, recoveryPath, ex.Message);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -273,7 +306,8 @@ public sealed class VerifiedReplacementService
             // safe to rename — but reporting RecoveryRequired here forces the user to see
             // the failed dispose and decide manually. Caller emits its fixer-specific
             // diagnostic keyed with the pre-existing "*.SwapAborted"-style name.
-            if (_fileOps.FileExists(request.SourcePath))
+            if (await CheckStorageAsync(CancellationToken.None, request.SourcePath, recoveryPath, request.OutputPath).ConfigureAwait(false) is null
+                && _fileOps.FileExists(request.SourcePath))
             {
                 try
                 {
@@ -288,6 +322,12 @@ public sealed class VerifiedReplacementService
 
             _logger?.LogWarning(ex, "VerifiedReplacement: dispose failed for '{Source}', recovery survivor at '{Recovery}'", request.SourcePath, recoveryPath);
             return new ReplacementResult(false, FixReason.RecoveryRequired, null, recoveryPath, ex.Message);
+        }
+
+        storageRefusal = await CheckStorageAsync(CancellationToken.None, recoveryPath, request.DestinationPath).ConfigureAwait(false);
+        if (storageRefusal is not null)
+        {
+            return new ReplacementResult(false, FixReason.RecoveryRequired, recyclePath, recoveryPath, storageRefusal);
         }
 
         // 11. Final rename recovery → destination. Cancellation is IGNORED past here. If this
@@ -310,6 +350,22 @@ public sealed class VerifiedReplacementService
         }
 
         return new ReplacementResult(true, FixReason.None, recyclePath, null, null);
+    }
+
+    private async Task<string?> CheckStorageAsync(CancellationToken cancellationToken, params string[] paths)
+    {
+        if (_verifyStorage is not null)
+        {
+            foreach (var path in paths)
+            {
+                if (await _verifyStorage(path, cancellationToken).ConfigureAwait(false) is { } refusal)
+                {
+                    return refusal;
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -59,6 +59,11 @@ internal static class FreeSpaceGuard
                 ? Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint }).Sum(f => new FileInfo(f).Length)
                 : fi.Length;
             var available = availableBytes ?? GetAvailableFreeSpace(directory);
+            if (available < 0)
+            {
+                return "couldn't determine free space for the scratch/output path";
+            }
+
             if (available / multiplier >= size)
             {
                 return null;
@@ -91,18 +96,24 @@ internal static class FreeSpaceGuard
     /// <param name="availableBytes">Space available to the current account.</param>
     /// <param name="totalBytes">Total capacity visible to the current account.</param>
     /// <returns>False when the directory cannot be measured.</returns>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Read-only existence and capacity probe. Files endpoints prevalidate containment; only the elevated recycle setup endpoint can inspect proposed storage outside a library.")]
     internal static bool TryGetDiskSpace(string directory, out long availableBytes, out long totalBytes)
     {
         availableBytes = 0;
         totalBytes = 0;
         try
         {
-            if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
+            if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory) || !Directory.Exists(directory))
             {
                 return false;
             }
 
             var space = GetDiskSpace(directory);
+            if (space.Available < 0 || space.Total <= 0 || space.Available > space.Total)
+            {
+                return false;
+            }
+
             availableBytes = space.Available;
             totalBytes = space.Total;
             return true;
@@ -113,7 +124,20 @@ internal static class FreeSpaceGuard
         }
     }
 
-    private static long GetAvailableFreeSpace(string directory) => GetDiskSpace(directory).Available;
+    internal static string? DescribeOutputShortfall(string existingDirectory, long? requiredBytes)
+    {
+        if (!TryGetDiskSpace(existingDirectory, out var available, out _))
+        {
+            return "Could not measure free space on the output destination. Check that its share is mounted.";
+        }
+
+        return requiredBytes is > 0 && available < requiredBytes
+            ? $"The output destination has {Human(available)} available and needs at least {Human(requiredBytes.Value)}."
+            : null;
+    }
+
+    private static long GetAvailableFreeSpace(string directory)
+        => TryGetDiskSpace(directory, out var available, out _) ? available : -1;
 
     private static (long Available, long Total) GetDiskSpace(string directory)
     {

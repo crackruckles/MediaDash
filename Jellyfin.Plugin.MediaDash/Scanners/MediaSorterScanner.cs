@@ -281,8 +281,8 @@ public sealed partial class MediaSorterScanner : IScanner
 
         try
         {
-            if (Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Count(file => MediaFormats.Video.Contains(Path.GetExtension(file))
-                && !SystemFolderFilter.IsInsideDisposableEntry(file, folder)) != 1)
+            if (SystemFolderFilter.EnumerateEntries(folder, false, cancellationToken: CancellationToken.None).OfType<FileInfo>()
+                .Count(file => MediaFormats.Video.Contains(Path.GetExtension(file.Name))) != 1)
             {
                 return null;
             }

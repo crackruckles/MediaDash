@@ -410,6 +410,11 @@ public sealed class OrphanCleanupScanner : IScanner
 
             MediaMoveSnapshot.ValidateAncestors(folder);
             MediaMoveSnapshot.ValidateAncestors(master);
+            if (SystemFolderFilter.ContainsProtectedEntries(folder, cancellationToken))
+            {
+                return false;
+            }
+
             var inventory = MediaMoveSnapshot.CaptureIdentity(folder, cancellationToken).Export();
             foreach (var file in Directory.EnumerateFileSystemEntries(folder))
             {
@@ -461,14 +466,19 @@ public sealed class OrphanCleanupScanner : IScanner
     {
         try
         {
-            return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any(file =>
+            return SystemFolderFilter.EnumerateEntries(dir, true, cancellationToken: CancellationToken.None).Any(entry =>
             {
-                if (SystemFolderFilter.IsInsideDisposableEntry(file, dir))
+                if (SystemFolderFilter.IsProtectedEntry(entry) || (entry is DirectoryInfo && SystemFolderFilter.HasDotIgnore(entry.FullName)))
+                {
+                    return true;
+                }
+
+                if (entry is DirectoryInfo)
                 {
                     return false;
                 }
 
-                var extension = Path.GetExtension(file);
+                var extension = Path.GetExtension(entry.Name);
                 return MediaFormats.Video.Contains(extension) || MediaFormats.Audio.Contains(extension)
                     || (MediaFormats.Books.Contains(extension) && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase))
                     || MediaFormats.Comics.Contains(extension);
@@ -508,6 +518,12 @@ public sealed class OrphanCleanupScanner : IScanner
         List<string> subdirs;
         try
         {
+            var attributes = File.GetAttributes(dir);
+            if ((attributes & FileAttributes.ReparsePoint) != 0 || (!isRoot && (attributes & FileAttributes.Hidden) != 0))
+            {
+                return;
+            }
+
             subdirs = Directory.EnumerateDirectories(dir).ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -515,7 +531,8 @@ public sealed class OrphanCleanupScanner : IScanner
             return;
         }
 
-        var hasMedia = protection?.IsAnyDescendantProtected(dir, IssueType.OrphanedDebris, scanners: true) == true || SubtreeHasMediaOrCompanions(dir, videoLibrary);
+        var hasMedia = isRoot || protection?.IsAnyDescendantProtected(dir, IssueType.OrphanedDebris, scanners: true) == true
+            || SubtreeHasMediaOrCompanions(dir, videoLibrary);
 
         // Never flag the library root itself, even when it's media-free — that's a config artefact,
         // not user debris. But do recurse so a Junk/ subdirectory under an empty root still gets found.
@@ -576,16 +593,21 @@ public sealed class OrphanCleanupScanner : IScanner
     {
         try
         {
-            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            foreach (var entry in SystemFolderFilter.EnumerateEntries(dir, true, cancellationToken: CancellationToken.None))
             {
-                var extension = Path.GetExtension(f);
-                // Regenerated NAS / OS housekeeping (Synology @eaDir thumbnails, AppleDouble ._ files)
-                // is not content and must not keep an otherwise empty folder alive (issue #102).
-                if (SystemFolderFilter.IsInsideDisposableEntry(f, dir))
+                // A skipped data-bearing subtree still vetoes removing its parent.
+                if (SystemFolderFilter.IsProtectedEntry(entry) || (entry is DirectoryInfo && SystemFolderFilter.HasDotIgnore(entry.FullName)))
+                {
+                    return true;
+                }
+
+                if (entry is DirectoryInfo)
                 {
                     continue;
                 }
 
+                var f = entry.FullName;
+                var extension = Path.GetExtension(f);
                 if (videoLibrary && IsVideoLibraryMetadata(f))
                 {
                     continue;
@@ -621,27 +643,9 @@ public sealed class OrphanCleanupScanner : IScanner
     {
         foreach (var root in libraryLocations)
         {
-            IEnumerable<string> files;
-            try
+            foreach (var entry in SystemFolderFilter.EnumerateEntries(root, false, ignoreInaccessible: true, cancellationToken: cancellationToken).OfType<FileInfo>())
             {
-                // IgnoreInaccessible so an unreadable subfolder mid-walk doesn't abort the whole
-                // orphan-subtitle pass for this library root.
-                var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true };
-                files = Directory.EnumerateFiles(root, "*", enumOpts);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            var ignoreCache = new Dictionary<string, bool>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            foreach (var file in files)
-            {
-                if (SystemFolderFilter.IsInsideSystemEntry(file, root) || SystemFolderFilter.IsUnderDotIgnore(file, root, ignoreCache))
-                {
-                    continue;
-                }
-
+                var file = entry.FullName;
                 if (reserved?.Invoke(file) == true || protection?.IsScannerBlocked(file, IssueType.OrphanedDebris) == true || protection?.IsAnyDescendantProtected(file, IssueType.OrphanedDebris, scanners: true) == true)
                 {
                     continue;
@@ -816,20 +820,10 @@ public sealed class OrphanCleanupScanner : IScanner
     {
         foreach (var root in libraryLocations)
         {
-            IEnumerable<string> tps;
-            try
+            foreach (var entry in SystemFolderFilter.EnumerateEntries(root, false, ignoreInaccessible: true, cancellationToken: cancellationToken).OfType<DirectoryInfo>())
             {
-                tps = Directory.EnumerateDirectories(root, "*" + TrickplaySuffix, SearchOption.AllDirectories);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            var ignoreCache = new Dictionary<string, bool>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            foreach (var tp in tps)
-            {
-                if (SystemFolderFilter.IsInsideSystemEntry(tp, root) || SystemFolderFilter.IsUnderDotIgnore(tp, root, ignoreCache))
+                var tp = entry.FullName;
+                if (!IsCompanionFolder(tp) || SystemFolderFilter.ContainsProtectedEntries(tp, cancellationToken))
                 {
                     continue;
                 }
@@ -1000,11 +994,11 @@ public sealed class OrphanCleanupScanner : IScanner
         try
         {
             long total = 0;
-            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            foreach (var f in SystemFolderFilter.EnumerateEntries(dir, false, cancellationToken: CancellationToken.None).OfType<FileInfo>())
             {
                 try
                 {
-                    total += new FileInfo(f).Length;
+                    total += f.Length;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {

@@ -55,6 +55,7 @@ public sealed class FixLibraryRefreshTests : IDisposable
         foreach (var property in typeof(PluginConfiguration).GetProperties().Where(p => p.PropertyType == typeof(FixMode)))
             property.SetValue(_config, FixMode.ManualApprove);
         _config.RecycleBinPath = Path.Combine(_root, "recycle");
+        Directory.CreateDirectory(_config.RecycleBinPath);
         var plugin = (Plugin)RuntimeHelpers.GetUninitializedObject(typeof(Plugin));
         typeof(Plugin).BaseType!.GetField("_configuration", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(plugin, _config);
         typeof(Plugin).GetProperty("Instance")!.SetValue(null, plugin);

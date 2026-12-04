@@ -368,6 +368,7 @@ public sealed class MediaMoveService
                     throw new MoveRefusal(FixReason.MoveNeedsReview, MediaMoveSafety.UnsafeSourceDeletionMessage);
                 }
 
+                RequireMovableSystemEntries(entry.Source, entry.IsDirectory, cancellationToken);
                 MediaMoveSnapshot.VerifyInventory(entry.Source, entry.Inventory, true, cancellationToken);
                 MediaMoveSnapshot.ValidateAncestors(entry.Destination);
                 RequireVacant(entry.Destination);
@@ -411,6 +412,7 @@ public sealed class MediaMoveService
                 ValidateDirectories();
                 MediaMoveSnapshot.VerifyInventory(publishSource, publishInventory, true, cancellationToken);
                 MediaMoveSnapshot.ValidateAncestors(entry.Destination);
+                RequireMovableSystemEntries(publishSource, entry.IsDirectory, cancellationToken);
                 MediaMoveSafety.RenameNoCopy(publishSource, entry.Destination, entry.IsDirectory);
                 Checkpoint?.Invoke("Published", index);
                 MediaMoveSnapshot.VerifyInventory(entry.Destination, publishInventory, true, cancellationToken);
@@ -483,6 +485,7 @@ public sealed class MediaMoveService
                                 MediaMoveSnapshot.VerifyInventory(step.Recovery, step.RecoveryInventory, true, CancellationToken.None);
                                 SetStep(index, step with { Phase = "RollingBack" });
                                 MediaMoveSnapshot.ValidateAncestors(entry.Source);
+                                RequireMovableSystemEntries(step.Recovery, entry.IsDirectory, CancellationToken.None);
                                 MediaMoveSafety.RenameNoCopy(step.Recovery, entry.Source, entry.IsDirectory);
                                 MediaMoveSnapshot.VerifyInventory(entry.Source, entry.Inventory, true, CancellationToken.None);
                                 SetStep(index, manifest.Steps[index] with { Phase = "RolledBack" });
@@ -507,6 +510,7 @@ public sealed class MediaMoveService
                         MediaMoveSnapshot.VerifyInventory(entry.Destination, entry.Inventory, true, CancellationToken.None);
                         MediaMoveSnapshot.ValidateAncestors(entry.Source);
                         SetStep(index, manifest.Steps[index] with { Phase = "RollingBack" });
+                        RequireMovableSystemEntries(entry.Destination, entry.IsDirectory, CancellationToken.None);
                         MediaMoveSafety.RenameNoCopy(entry.Destination, entry.Source, entry.IsDirectory);
                         MediaMoveSnapshot.VerifyInventory(entry.Source, entry.Inventory, true, CancellationToken.None);
                         SetStep(index, manifest.Steps[index] with { Phase = "RolledBack" });
@@ -715,6 +719,11 @@ public sealed class MediaMoveService
                     throw new MoveRefusal(FixReason.OutsideLibrary, "Not moved: part of this move is now outside your enabled libraries. Re-enable that library in Settings → Libraries if you want it moved.");
                 }
 
+                if (Scanners.SystemFolderFilter.IsInsideSystemEntry(path, roots))
+                {
+                    throw new MoveRefusal(FixReason.Protected, "Not moved: this move includes a protected system or hidden path.");
+                }
+
                 var protectionType = explicitMove ? IssueType.ManualDelete : issue.Type;
                 if (_protection.IsFixerBlocked(path, protectionType) || _protection.IsAnyDescendantProtected(path, protectionType))
                 {
@@ -836,13 +845,19 @@ public sealed class MediaMoveService
                         MediaMoveSnapshot.ValidateAncestors(entry.Source);
                         MediaMoveSnapshot.ValidateAncestors(entry.Destination);
                         RequireVacant(entry.Destination);
+                        RequireMovableSystemEntries(entry.Source, entry.IsDirectory, CancellationToken.None);
                         MediaMoveSafety.RenameNoCopy(entry.Source, entry.Destination, entry.IsDirectory);
                         finished++;
                     }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or MoveRefusal)
                 {
-                    why = "finishing it stopped after " + finished + " part(s): " + error.Message;
+                    // Keep the durable reservation when any rename may already have landed.
+                    // Releasing it would allow an automatic rescan to rewrite a survivor.
+                    var pendingReview = "Finishing this move stopped after " + finished
+                        + " confirmed part(s). Keep the recorded paths intact and review them before retrying. " + error.Message;
+                    Api.Diagnostics.Record("MediaMove.FinishNeedsReview", pendingReview);
+                    return pendingReview;
                 }
             }
         }
@@ -879,6 +894,14 @@ public sealed class MediaMoveService
 
             var actual = MediaMoveSnapshot.CaptureRootIdentity(path).Export().FirstOrDefault(payload => payload.RelativePath.Length == 0);
             return actual is not null && actual.Volume == expected.Volume && actual.FileId == expected.FileId;
+        }
+    }
+
+    private static void RequireMovableSystemEntries(string path, bool isDirectory, CancellationToken cancellationToken)
+    {
+        if (isDirectory && Scanners.SystemFolderFilter.ContainsProtectedEntries(path, true, cancellationToken))
+        {
+            throw new MoveRefusal(FixReason.Protected, "Not moved: the complete folder contains protected system, linked or hidden entries, or could not be fully inspected.");
         }
     }
 

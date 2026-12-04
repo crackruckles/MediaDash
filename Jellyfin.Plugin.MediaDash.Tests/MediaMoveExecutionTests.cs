@@ -262,6 +262,7 @@ public sealed class MediaMoveExecutionTests : IDisposable
 
         var dataRoot = CreateCopyDeleteRefusalRoot();
         _config.RecycleBinPath = Path.Combine(_root, "media-recycle");
+        Directory.CreateDirectory(_config.RecycleBinPath);
         var paths = DispatchProxy.Create<MediaBrowser.Common.Configuration.IApplicationPaths, OriginalLanguageFlowTests.CallProxy>();
         ((OriginalLanguageFlowTests.CallProxy)(object)paths).Call = (method, _) => method.Name == "get_DataPath" ? dataRoot : null;
         var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History);
@@ -2234,6 +2235,7 @@ public sealed class MediaMoveExecutionTests : IDisposable
     {
         var issue = await Approve();
         _config.RecycleBinPath = Path.Combine(_root, "bin");
+        Directory.CreateDirectory(_config.RecycleBinPath);
         var paths = DispatchProxy.Create<MediaBrowser.Common.Configuration.IApplicationPaths, OriginalLanguageFlowTests.CallProxy>();
         ((OriginalLanguageFlowTests.CallProxy)(object)paths).Call = (method, _) => method.Name == "get_DataPath" ? _root : null;
         var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History);

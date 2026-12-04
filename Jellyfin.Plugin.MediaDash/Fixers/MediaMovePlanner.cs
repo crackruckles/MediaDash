@@ -384,7 +384,8 @@ public sealed partial class MediaMovePlanner
                 destination = Path.Combine(SeasonDirectory(seriesRoot, season), episodeFile);
                 if (!Paths.Equals(parent, Path.TrimEndingDirectorySeparator(sourceRoot)) && series is not null && !string.IsNullOrWhiteSpace(series.Path)
                     && InScope(series.Path, roots) && !LibraryGuard.IsUnder(seriesRoot, series.Path)
-                    && !Paths.Equals(Path.TrimEndingDirectorySeparator(series.Path), Path.TrimEndingDirectorySeparator(sourceRoot)) && LibraryGuard.IsUnder(path, series.Path))
+                    && !Paths.Equals(Path.TrimEndingDirectorySeparator(series.Path), Path.TrimEndingDirectorySeparator(sourceRoot)) && LibraryGuard.IsUnder(path, series.Path)
+                    && !Scanners.SystemFolderFilter.ContainsProtectedEntries(series.Path, cancellationToken))
                 {
                     var cleanupRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(series.Path));
                     if (!sourceInventories.TryGetValue(cleanupRoot, out var inventory))
@@ -569,10 +570,12 @@ public sealed partial class MediaMovePlanner
         var entries = new List<MediaMovePlan.Entry>();
         foreach (var action in actions.DistinctBy(action => action.Source, Paths).OrderBy(action => action.Source, StringComparer.Ordinal))
         {
-            Preflight(type, action.Source, action.Destination, roots, blockers);
+            Preflight(type, action.Source, action.Destination, roots, blockers, cancellationToken);
             try
             {
                 if (!InScope(action.Source, roots) || !InScope(action.Destination, roots)
+                    || Scanners.SystemFolderFilter.IsInsideSystemEntry(action.Source, roots)
+                    || Scanners.SystemFolderFilter.IsInsideSystemEntry(action.Destination, roots)
                     || roots.Any(root => Paths.Equals(Path.TrimEndingDirectorySeparator(root), Path.TrimEndingDirectorySeparator(action.Source))))
                 {
                     entries.Add(new(action.Source, action.Destination, false, []));
@@ -709,6 +712,12 @@ public sealed partial class MediaMovePlanner
                     continue;
                 }
 
+                if (IsSystemSibling(Path.GetFileName(file)))
+                {
+                    blockers.Add("The container includes a protected system or hidden path: '" + Path.GetRelativePath(folder, file) + "'. Its contents were not inspected.");
+                    continue;
+                }
+
                 if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
                 {
                     blockers.Add("The container includes a linked path: '" + Path.GetRelativePath(folder, file) + "'. Its target was not inspected.");
@@ -769,10 +778,10 @@ public sealed partial class MediaMovePlanner
             }
 
             MediaMoveSnapshot.ValidateAncestors(parent);
-            var primaries = Directory.EnumerateFiles(parent).Where(path => !Scanners.SystemFolderFilter.IsDisposableName(Path.GetFileName(path))
+            var primaries = Directory.EnumerateFiles(parent).Where(path => !IsSystemSibling(Path.GetFileName(path))
                 && (MediaFormats.Video.Contains(Path.GetExtension(path)) || MediaFormats.Audio.Contains(Path.GetExtension(path)))).ToArray();
             foreach (var child in Directory.EnumerateFileSystemEntries(parent)
-                .Where(path => !Scanners.SystemFolderFilter.IsDisposableName(Path.GetFileName(path)))
+                .Where(path => !IsSystemSibling(Path.GetFileName(path)))
                 .OrderBy(path => MediaFormats.Audio.Contains(Path.GetExtension(path)) ? 0 : 1)
                 .ThenBy(path => Path.GetFileNameWithoutExtension(path).Length).ThenBy(path => path, StringComparer.Ordinal))
             {
@@ -847,7 +856,7 @@ public sealed partial class MediaMovePlanner
         }
 
         var stems = entries.Where(entry => Paths.Equals(Path.GetDirectoryName(entry.Source), parent)).Select(entry => Path.GetFileNameWithoutExtension(entry.Source)).ToArray();
-        var children = Directory.EnumerateFileSystemEntries(parent).Where(path => !Scanners.SystemFolderFilter.IsDisposableName(Path.GetFileName(path))).ToArray();
+        var children = Directory.EnumerateFileSystemEntries(parent).Where(path => !IsSystemSibling(Path.GetFileName(path))).ToArray();
         var primaries = children.Where(child => !Directory.Exists(child)
             && (MediaFormats.Video.Contains(Path.GetExtension(child)) || MediaFormats.Audio.Contains(Path.GetExtension(child)))).ToArray();
         return children.Where(Relevant).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()!;
@@ -921,8 +930,25 @@ public sealed partial class MediaMovePlanner
         CheckContainer(source, item, peers, blockers);
     }
 
-    private void Preflight(IssueType type, string source, string target, IReadOnlyList<string> roots, List<string> blockers)
+    private static bool IsSystemSibling(string name)
+        => Scanners.SystemFolderFilter.IsSystemName(name)
+            && !string.Equals(name, Scanners.SystemFolderFilter.DotIgnoreFileName, StringComparison.Ordinal);
+
+    private void Preflight(IssueType type, string source, string target, IReadOnlyList<string> roots, List<string> blockers, CancellationToken cancellationToken)
     {
+        if (Scanners.SystemFolderFilter.IsInsideSystemEntry(source, roots) || Scanners.SystemFolderFilter.IsInsideSystemEntry(target, roots))
+        {
+            blockers.Add("The move includes a system or hidden path. Leave this entry outside the move.");
+            return;
+        }
+
+        if (InScope(source, roots) && Directory.Exists(source)
+            && Scanners.SystemFolderFilter.ContainsProtectedEntries(source, true, cancellationToken))
+        {
+            blockers.Add("The complete folder contains protected system, linked or hidden entries, or could not be fully inspected. Move only the real media and its companions.");
+            return;
+        }
+
         if (InScope(source, roots) && InScope(target, roots) && MediaMoveSafety.RequiresCopyDelete(source, target))
         {
             blockers.Add(MediaMoveSafety.UnsafeSourceDeletionMessage);

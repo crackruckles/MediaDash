@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Jellyfin.Plugin.MediaDash.Probing;
 
 namespace Jellyfin.Plugin.MediaDash.Api;
 
@@ -19,6 +20,9 @@ public sealed class EnvInfo
 
     /// <summary>Gets or sets the .NET runtime description.</summary>
     public string Framework { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets verified tool versions and permitted behavior inside this server.</summary>
+    public MediaToolCapabilities? MediaTools { get; set; }
 
     /// <summary>Gets or sets the names of subtitle providers currently registered in Jellyfin. Empty when none are installed.</summary>
     public IReadOnlyList<string> SubtitleProviders { get; set; } = [];

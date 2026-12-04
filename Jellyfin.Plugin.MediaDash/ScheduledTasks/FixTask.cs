@@ -341,13 +341,13 @@ public sealed class FixTask : IScheduledTask
         // not disable-able — Jellyfin itself needs headroom, and recycling more files while the
         // volume is critically full risks corrupting the plugin data folder that lives alongside
         // the bin. 3 GB matches the Jellyfin runtime's ~2 GB working set plus a 1 GB safety.
-        if (!config.DryRun && IsBinVolumeCriticallyFull(out var floorMsg, out var floorText))
+        if (!config.DryRun && GetApplicationVolumeRefusal(out var floorMsg))
         {
             _logger.LogInformation("Skipping fix run: {Msg}", floorMsg);
-            Api.Diagnostics.Record("FixTask.BinVolumeCriticallyFull", floorMsg);
+            Api.Diagnostics.Record("FixTask.ApplicationVolume", floorMsg);
             if (isManualRun)
             {
-                _runState.SetPauseReason(RunRole.Fix, floorMsg, floorText);
+                _runState.SetPauseReason(RunRole.Fix, floorMsg);
             }
 
             progress.Report(100);
@@ -447,6 +447,28 @@ public sealed class FixTask : IScheduledTask
                 autoQueueRestoredBlocked: false,
                 hasApprovedCompanionOnPath: false).Allowed)
             .ToList();
+        // Remove unavailable library roots before the planner reads file sizes on them.
+        // The queue's approvals remain intact; only execution is deferred for those roots.
+        var storageBlocked = new Dictionary<string, string>(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var storageDeferred = 0;
+        if (!config.DryRun && queue.Count > 0)
+        {
+            var relevantRoots = queue.Select(issue => LibraryMountContinuity.FindMatchingRoot(issue.Path, enabledLocations))
+                .OfType<string>().Distinct(storageBlocked.Comparer);
+            foreach (var root in relevantRoots)
+            {
+                if (await LibraryMountContinuity.VerifyPathAsync(root, enabledLocations, cancellationToken).ConfigureAwait(false) is { } refusal)
+                {
+                    storageBlocked[root] = refusal;
+                    Api.Diagnostics.Record("FixTask.LibraryStorageDeferred", refusal);
+                }
+            }
+
+            storageDeferred = queue.RemoveAll(issue =>
+                LibraryMountContinuity.FindMatchingRoot(issue.Path, enabledLocations) is { } root && storageBlocked.ContainsKey(root));
+        }
+
         // scopedOut: type is authorized but library is out of scope — the reason surfaces
         // separately in the log so users can distinguish "type off" from "library disabled".
         var scopedOut = allQueued.Count(i =>
@@ -523,7 +545,12 @@ public sealed class FixTask : IScheduledTask
                     reasonText.Add(new("noWorkMetadataStale", staleMetadata));
                 }
 
-                if (allQueued.Count > offCount + disabledCount + scopedOut)
+                if (storageDeferred > 0)
+                {
+                    reasons.Add(storageDeferred + " approved issue(s) were deferred because the library storage could not be verified or written.");
+                }
+
+                if (allQueued.Count > offCount + disabledCount + scopedOut + storageDeferred)
                 {
                     reasons.Add("Other approved issues were refused by the current fix policy. Review them on the Issues tab.");
                     reasonText.Add(new("noWorkRefused"));
@@ -663,13 +690,13 @@ public sealed class FixTask : IScheduledTask
                 // Re-check the free-space floor between items — a single big remux can shift the bin
                 // volume by many GB. If we cross the floor mid-run, drop the remaining queue rather
                 // than fill the disk to empty.
-                if (!config.DryRun && IsBinVolumeCriticallyFull(out var midRunFloorMsg, out var midRunFloorText))
+                if (!config.DryRun && GetApplicationVolumeRefusal(out var midRunFloorMsg))
                 {
                     _logger.LogInformation("Pausing fix run mid-queue: {Msg}", midRunFloorMsg);
-                    Api.Diagnostics.Record("FixTask.BinVolumeCriticallyFull", midRunFloorMsg);
+                    Api.Diagnostics.Record("FixTask.ApplicationVolume", midRunFloorMsg);
                     if (isManualRun)
                     {
-                        _runState.SetPauseReason(RunRole.Fix, midRunFloorMsg, midRunFloorText);
+                        _runState.SetPauseReason(RunRole.Fix, midRunFloorMsg);
                     }
 
                     break;
@@ -776,6 +803,24 @@ public sealed class FixTask : IScheduledTask
                 var currentEnabledLocations = _libraryGuard.GetEnabledLibraryLocations(_configProvider.GetSnapshot().EnabledLibraries);
                 var withinEnabledLibrary = _libraryGuard.IsIssueInEnabledLocations(primary, currentEnabledLocations);
 
+                if (withinEnabledLibrary && !_configProvider.GetSnapshot().DryRun
+                    && LibraryMountContinuity.FindMatchingRoot(primary.Path, currentEnabledLocations) is not null)
+                {
+                    var refusal = await LibraryMountContinuity.VerifyPathAsync(primary.Path, currentEnabledLocations, cancellationToken).ConfigureAwait(false);
+                    if (refusal is null && (primary.Type is IssueType.Ungrouped or IssueType.Misplaced or IssueType.ManualMove)
+                        && ReadMoveTarget(primary.DetailsJson) is { } destination)
+                    {
+                        refusal = await LibraryMountContinuity.VerifyPathAsync(destination, currentEnabledLocations, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    if (refusal is not null)
+                    {
+                        Api.Diagnostics.Record("FixTask.LibraryStorageDeferred", refusal);
+                        silentSkips[refusal] = silentSkips.TryGetValue(refusal, out var deferred) ? deferred + 1 : 1;
+                        continue;
+                    }
+                }
+
                 // 04-C: hand the plan to the executor. Executor owns per-item consent recheck,
                 // combined-pair partner status refresh, fixer dispatch (with sharing-violation
                 // retry), and exception → typed FixResult translation. Returns null when the
@@ -871,7 +916,12 @@ public sealed class FixTask : IScheduledTask
                 // FU-1 (2026-09-19): scope the sweep to the same EnabledLibraries the queue
                 // selection above respects. Without this, an owned sidecar in a library the
                 // user excluded from MediaDash still got deleted by end-of-run maintenance.
-                var orphans = _libraryGuard.SweepOrphanSidecars(config.EnabledLibraries);
+                // A healthy local root can contain a separate network mount. Check each actual
+                // sidecar before deletion rather than assuming a safe root covers descendants.
+                var orphans = _libraryGuard.SweepOrphanSidecars(
+                    config.EnabledLibraries,
+                    root => LibraryMountContinuity.IsLocalSidecarOnPinnedRoot(root, enabledLocations, cancellationToken),
+                    path => LibraryMountContinuity.IsLocalSidecarOnPinnedRoot(path, enabledLocations, cancellationToken));
                 if (orphans.Count > 0)
                 {
                     foreach (var orphan in orphans)
@@ -1091,37 +1141,32 @@ public sealed class FixTask : IScheduledTask
     // presentation-only documentation test (FixTaskStaleFailureTests) that checks the same
     // canonical wording still appears in the fixer source files where a user will read it.
 
-    // Reads free space on the bin volume; returns true when it's below the floor. Reason string is
-    // set only when true, phrased for direct display in the dashboard's pause banner.
-    private bool IsBinVolumeCriticallyFull(out string reason, out Api.LocalizedText[] text)
+    // This safety floor is for the application database and recovery records. Never
+    // substitute a containing mount's space for a missing/unreachable application path.
+    private static bool GetApplicationVolumeRefusal(out string reason)
     {
         reason = string.Empty;
-        text = [];
-        try
+        if (MediaDashDb.DataDirectory is not { } dataDirectory)
         {
-            var binRoot = _recycleBin.GetEffectiveRoot();
-            var drive = RecycleBin.FindDriveForPath(binRoot);
-            if (drive is null)
-            {
-                return false;
-            }
-
-            var free = drive.AvailableFreeSpace;
-            if (free >= BinVolumeMinFreeBytes)
-            {
-                return false;
-            }
-
-            var freeGb = (int)(free / (1024L * 1024 * 1024));
-            reason = "Paused: bin volume '" + drive.RootDirectory.FullName + "' has " + freeGb + " GB free. Jellyfin needs 2 GB of free space to run so MediaDash requires 3 GB to ensure nothing goes wrong. Free some space (empty the recycle bin, move files off this volume) and the next run will resume.";
-            text = [new Api.LocalizedText("binVolumeLow", drive.RootDirectory.FullName, freeGb)];
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogWarning(ex, "Could not read free space on bin volume; letting the fix run proceed.");
+            // Explicit-path DB instances used by non-hosted test harnesses do not expose
+            // Jellyfin's application volume.
             return false;
         }
+
+        if (!Directory.Exists(dataDirectory) || !FreeSpaceGuard.TryGetDiskSpace(dataDirectory, out var free, out _))
+        {
+            reason = "Paused: could not measure space at the MediaDash application data location. Verify that Jellyfin can still access that storage.";
+            return true;
+        }
+
+        if (free >= BinVolumeMinFreeBytes)
+        {
+            return false;
+        }
+
+        var freeGb = free / (1024L * 1024L * 1024L);
+        reason = "Paused: the MediaDash application data volume has " + freeGb + " GB free. Keep at least 3 GB available for Jellyfin and its recovery records.";
+        return true;
     }
 
     // Deleted in 01-B: IsSubtitleProviderQuotaExhausted(string). MissingSubtitleFixer now parses

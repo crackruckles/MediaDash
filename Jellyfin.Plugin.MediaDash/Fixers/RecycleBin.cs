@@ -32,8 +32,11 @@ public sealed class RecycleBin
     // admin-only, but restored config XML from an untrusted source is a real threat model.
     private static readonly string[] LinuxReservedRoots = ["/etc", "/bin", "/sbin", "/usr", "/boot", "/lib", "/lib64", "/proc", "/sys", "/dev", "/root"];
 
+    private static readonly object RenameJournalGate = new();
+
     private readonly string _defaultRoot;
     private readonly string _metadataRoot;
+    private readonly string _renameJournalRoot;
     private readonly MountedRecycleRoots _mountedRoots;
     private readonly ILibraryManager? _libraryManager;
     private readonly ILogger<RecycleBin> _logger;
@@ -54,6 +57,7 @@ public sealed class RecycleBin
     {
         _defaultRoot = Path.Combine(applicationPaths.DataPath, "mediadash", "recycle");
         _metadataRoot = Path.Combine(applicationPaths.DataPath, "mediadash", "metadata-recycle");
+        _renameJournalRoot = Path.Combine(applicationPaths.DataPath, "mediadash", RecycleRenameJournal.JournalDirectoryName);
         _mountedRoots = new MountedRecycleRoots(Path.Combine(applicationPaths.DataPath, "mediadash", "mounted-recycle-roots"));
         _libraryManager = libraryManager;
         _logger = logger;
@@ -97,6 +101,27 @@ public sealed class RecycleBin
             // library root but IS the recommended layout. The OS-reserved gate above is the only
             // hard block; anything else the admin chooses is honoured.
             return configured;
+        }
+    }
+
+    private void RenameJournaled(
+        string libraryPath,
+        string batch,
+        string source,
+        string target,
+        bool isDirectory,
+        bool holdAfterSuccess = false,
+        bool reuseHeldBatch = false)
+    {
+        try
+        {
+            RecycleRenameJournal.Rename(_renameJournalRoot, libraryPath, batch, source, target, isDirectory, MoveAcrossVolumes, holdAfterSuccess, reuseHeldBatch);
+        }
+        catch (RecycleRenameNeedsReviewException ex)
+        {
+            _logger.LogWarning(ex, "Recycle rename needs review: {Source} -> {Target}", source, target);
+            Api.Diagnostics.Record("RecycleBin.RenameNeedsReview", ex.Message + " Recycle batch: " + batch);
+            throw;
         }
     }
 
@@ -149,11 +174,17 @@ public sealed class RecycleBin
     /// </summary>
     /// <param name="path">The file or directory to recycle.</param>
     /// <returns>The item's location inside the bin.</returns>
-    public string MoveToBin(string path)
+    public string MoveToBin(string path) => MoveToBinCore(path, holdAfterSuccess: false);
+
+    internal string MoveToBinForRestore(string path, bool managedMetadata) => managedMetadata
+        ? MoveManagedMetadataToBin(path, holdAfterSuccess: true)
+        : MoveToBinCore(path, holdAfterSuccess: true);
+
+    private string MoveToBinCore(string path, bool holdAfterSuccess)
     {
         try
         {
-            return MoveIntoRoot(path, Root);
+            return MoveIntoRoot(path, Root, holdAfterSuccess: holdAfterSuccess);
         }
         catch (IOException ex) when (ex.Message == MediaMoveSafety.UnsafeSourceDeletionMessage)
         {
@@ -163,7 +194,7 @@ public sealed class RecycleBin
                 throw;
             }
 
-            return MoveIntoRoot(path, localRoot);
+            return MoveIntoRoot(path, localRoot, holdAfterSuccess: holdAfterSuccess);
         }
     }
 
@@ -176,14 +207,22 @@ public sealed class RecycleBin
         try
         {
             root = Root;
+            if (HasUnresolvedRename(path))
+            {
+                Api.Diagnostics.Record("RecycleBin.RenameNeedsReview", new RecycleRenameNeedsReviewException().Message);
+                return false;
+            }
+
             if (!MediaMoveSafety.RequiresCopyDelete(path, root))
             {
+                RequireBinAvailability(root);
                 return true;
             }
 
             var localRoot = _mountedRoots.GetOrCreate(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)), GetLibraryLocations);
             if (localRoot is not null && !MediaMoveSafety.RequiresCopyDelete(path, localRoot))
             {
+                RequireBinAvailability(localRoot);
                 return true;
             }
 
@@ -198,20 +237,68 @@ public sealed class RecycleBin
         }
     }
 
+    internal bool HasUnresolvedRename(string path)
+    {
+        var candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        while (Path.GetDirectoryName(candidate) is { } parent)
+        {
+            if (RecycleRenameJournal.HasClaim(_renameJournalRoot, candidate))
+            {
+                return true;
+            }
+
+            candidate = parent;
+        }
+
+        return false;
+    }
+
+    internal bool HasUnresolvedBatch(string path)
+    {
+        var candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        while (Path.GetDirectoryName(candidate) is { } parent)
+        {
+            if ((IsMediaDashBatchName(candidate) || IsLegacyBatchName(candidate))
+                && BatchNeedsReview(candidate, _defaultRoot))
+            {
+                return true;
+            }
+
+            candidate = parent;
+        }
+
+        return false;
+    }
+
+    internal void ReleaseRestoreHold(string recyclePath)
+    {
+        var batch = TryGetBatchOf(recyclePath) ?? throw new IOException("Cannot confirm the protected restore batch.");
+        lock (RenameJournalGate)
+        {
+            if (LibraryGuard.HasReparsePointAncestor(batch) || LibraryGuard.HasReparsePointAncestor(_renameJournalRoot))
+            {
+                throw new RecycleRenameNeedsReviewException();
+            }
+
+            File.Delete(Path.Combine(batch, RecycleRenameJournal.PendingFileName));
+            File.Delete(RecycleRenameJournal.BatchClaimPath(_renameJournalRoot, batch));
+        }
+    }
+
     private IEnumerable<string> GetLibraryLocations() =>
         _libraryManager?.GetVirtualFolders().SelectMany(folder => folder.Locations) ?? [];
 
-    internal string MoveManagedMetadataToBin(string path)
+    internal string MoveManagedMetadataToBin(string path, bool holdAfterSuccess = false)
     {
         var root = Root;
         try
         {
-            return MoveIntoRoot(path, root);
+            return MoveIntoRoot(path, root, managedMetadata: true, holdAfterSuccess: holdAfterSuccess);
         }
         catch (IOException ex) when (ex.Message == MediaMoveSafety.UnsafeSourceDeletionMessage
             && !PathsEqual(root, _metadataRoot) && !LibraryGuard.HasReparsePointAncestor(Path.GetFullPath(_metadataRoot)))
         {
-            return MoveIntoRoot(path, _metadataRoot);
+            return MoveIntoRoot(path, _metadataRoot, managedMetadata: true, holdAfterSuccess: holdAfterSuccess);
         }
     }
 
@@ -219,58 +306,70 @@ public sealed class RecycleBin
         "Security",
         "CA3003:Review code for file path injection vulnerabilities",
         Justification = "The Files endpoint checks library containment and protection before calling MoveToBin. The destination root is the validated recycle setting or the plugin-owned metadata root.")]
-    private string MoveIntoRoot(string path, string root)
+    private string MoveIntoRoot(string path, string root, bool managedMetadata = false, bool holdAfterSuccess = false)
     {
         MediaMoveSafety.RequireSameFilesystemMove(path, root);
+        RequireBinAvailability(root);
         _ = _legacyAdopted.Value;
-        // Timestamp alone collides when two files with the same basename are recycled inside the same
-        // millisecond (e.g. concurrent Delete + fix run). Suffix with a short GUID so folder names stay
-        // unique. ListContents sorts by folder-name descending, and the timestamp prefix still
-        // controls ordering because the GUID is short and comes after.
-        var folder = Path.Combine(
-            root,
-            DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture)
-                + "-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(folder);
-        // Presence is the signal; no reader consults the content.
-        File.Create(Path.Combine(folder, OwnershipMarkerFileName)).Dispose();
-        AppendOriginManifest(folder, path);
-
-        // Trim trailing separator before GetFileName — otherwise a caller passing "/foo/bar/" reduces
-        // target to `folder` itself, and Directory.Move(source, target) becomes "move to self" and throws.
-        var basename = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
-        if (string.IsNullOrEmpty(basename))
+        string target;
+        lock (RenameJournalGate)
         {
-            throw new IOException("Cannot recycle '" + path + "': no basename to move into the bin.");
-        }
-
-        var target = Path.Combine(folder, basename);
-
-        try
-        {
-            MoveAcrossVolumes(path, target, sourceIsDir: Directory.Exists(path));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            try
+            var sourceIsDir = (File.GetAttributes(path) & FileAttributes.Directory) != 0;
+            if (sourceIsDir && Scanners.SystemFolderFilter.ContainsProtectedEntries(path, preserveIgnore: !managedMetadata))
             {
-                if (!LibraryGuard.HasReparsePointAncestor(Path.GetFullPath(folder)))
-                {
-                    File.Delete(Path.Combine(folder, OriginManifestFileName));
-                    File.Delete(Path.Combine(folder, OwnershipMarkerFileName));
-                    Directory.Delete(folder);
-                }
-            }
-            catch (Exception cleanupError) when (cleanupError is IOException or UnauthorizedAccessException)
-            {
-                _logger.LogWarning(cleanupError, "Could not clean up the unused recycle batch {Folder}.", folder);
+                throw new IOException("Cannot recycle this directory because it contains protected NAS or operating-system content, or its contents could not be verified.");
             }
 
-            throw;
+            if (HasUnresolvedRename(path))
+            {
+                throw new RecycleRenameNeedsReviewException();
+            }
+
+            var basename = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+            if (string.IsNullOrEmpty(basename))
+            {
+                throw new IOException("Cannot recycle: no basename to move into the bin.");
+            }
+
+            var folder = Path.Combine(
+                root,
+                DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture)
+                    + "-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(folder);
+            RecycleRenameJournal.WriteNewDurable(Path.Combine(folder, OwnershipMarkerFileName), []);
+            AppendOriginManifest(folder, path);
+            target = Path.Combine(folder, basename);
+            RenameJournaled(path, folder, path, target, sourceIsDir, holdAfterSuccess: holdAfterSuccess);
         }
 
         _logger.LogInformation("Recycled {Path} -> {Target}", path, target);
         return target;
+    }
+
+    private void RequireBinAvailability(string root)
+    {
+        if (LibraryGuard.HasReparsePointAncestor(Path.GetFullPath(root)))
+        {
+            throw new IOException("Cannot use the recycle destination through a symbolic link or junction.");
+        }
+
+        // Initial creation is safe only for the two application-owned paths. A custom
+        // mountpoint disappearing must not silently turn into a directory on another volume.
+        if (PathsEqual(root, _defaultRoot) || PathsEqual(root, _metadataRoot))
+        {
+            Directory.CreateDirectory(root);
+        }
+
+        if (!FreeSpaceGuard.TryGetDiskSpace(root, out var free, out _))
+        {
+            throw new IOException("Could not measure capacity at the recycle destination. Verify the share is mounted and the configured bin directory exists: " + root);
+        }
+
+        if (free < ScheduledTasks.FixTask.BinVolumeMinFreeBytes)
+        {
+            throw new IOException("Not enough free space on the recycle destination '" + root + "': "
+                + free.ToString("N0", CultureInfo.InvariantCulture) + " bytes available; 3 GiB required.");
+        }
     }
 
     /// <summary>Gets the drive that owns a path — the deepest-matching mount point on Linux, or the drive letter on Windows.</summary>
@@ -332,7 +431,7 @@ public sealed class RecycleBin
             return false;
         }
 
-        if (!Directory.Exists(full) || !IsMediaDashBatchName(full))
+        if (!Directory.Exists(full) || !IsMediaDashBatchName(full) || BatchNeedsReview(full, _defaultRoot))
         {
             return false;
         }
@@ -370,7 +469,11 @@ public sealed class RecycleBin
     /// </summary>
     /// <param name="recyclePath">The entry's location inside the bin (file or directory).</param>
     /// <param name="originalPath">The original path to restore to.</param>
-    public void Restore(string recyclePath, string originalPath)
+    public void Restore(string recyclePath, string originalPath) => RestoreCore(recyclePath, originalPath, reuseHeldBatch: false);
+
+    internal void RestoreHeld(string recyclePath, string originalPath) => RestoreCore(recyclePath, originalPath, reuseHeldBatch: true);
+
+    private void RestoreCore(string recyclePath, string originalPath, bool reuseHeldBatch)
     {
         _ = _legacyAdopted.Value;
         // Reject collisions on either kind — a file and a folder can share a target path on
@@ -380,9 +483,25 @@ public sealed class RecycleBin
             throw new IOException($"Cannot restore: something already exists at {originalPath}");
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(originalPath)!);
-        var sourceIsDir = Directory.Exists(recyclePath);
-        MoveAcrossVolumes(recyclePath, originalPath, sourceIsDir);
+        lock (RenameJournalGate)
+        {
+            var batch = TryGetBatchOf(recyclePath) ?? throw new IOException("Cannot confirm the recycle batch for this restore.");
+            if (!reuseHeldBatch)
+            {
+                RequireResolvedBatch(batch, _defaultRoot);
+            }
+
+            MediaMoveSafety.RequireSameFilesystemMove(recyclePath, originalPath);
+            if (HasUnresolvedRename(originalPath))
+            {
+                throw new RecycleRenameNeedsReviewException();
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(originalPath)!);
+            var sourceIsDir = Directory.Exists(recyclePath);
+            RenameJournaled(originalPath, batch, recyclePath, originalPath, sourceIsDir, reuseHeldBatch: reuseHeldBatch);
+        }
+
         _logger.LogInformation("Restored {Recycle} -> {Original}", recyclePath, originalPath);
     }
 
@@ -398,15 +517,19 @@ public sealed class RecycleBin
         // ListContents, so the DeleteBinItem endpoint can send us a directory path — File.Delete
         // refuses those with UnauthorizedAccessException. Branch on the actual kind so the same
         // whitelisted path works for both.
-        if (Directory.Exists(recyclePath))
+        lock (RenameJournalGate)
         {
-            Directory.Delete(recyclePath, recursive: true);
-            _logger.LogInformation("Permanently deleted bin folder {Recycle}", recyclePath);
-            return;
-        }
+            RequireResolvedBatch(TryGetBatchOf(recyclePath) ?? throw new IOException("Cannot confirm the recycle batch for this deletion."), _defaultRoot);
+            if (Directory.Exists(recyclePath))
+            {
+                Directory.Delete(recyclePath, recursive: true);
+                _logger.LogInformation("Permanently deleted bin folder {Recycle}", recyclePath);
+                return;
+            }
 
-        File.Delete(recyclePath);
-        _logger.LogInformation("Permanently deleted bin file {Recycle}", recyclePath);
+            File.Delete(recyclePath);
+            _logger.LogInformation("Permanently deleted bin file {Recycle}", recyclePath);
+        }
     }
 
     /// <summary>
@@ -650,9 +773,9 @@ public sealed class RecycleBin
     {
         try
         {
-            File.AppendAllText(
+            RecycleRenameJournal.WriteNewDurable(
                 Path.Combine(batchFolder, OriginManifestFileName),
-                Path.GetFullPath(sourcePath) + Environment.NewLine);
+                System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(sourcePath) + Environment.NewLine));
         }
         catch (IOException ex)
         {
@@ -946,7 +1069,7 @@ public sealed class RecycleBin
                 var batch = Path.TrimEndingDirectorySeparator(child);
                 var qualifies = IsOwnedBatchDirectory(batch, defaultRoot)
                     || ((IsMediaDashBatchName(batch) || IsLegacyBatchName(batch)) && (isDefault || referenced.Contains(batch)));
-                if (!qualifies || LibraryGuard.HasReparsePoints(batch))
+                if (!qualifies || BatchNeedsReview(batch, defaultRoot) || LibraryGuard.HasReparsePoints(batch))
                 {
                     continue;
                 }
@@ -986,7 +1109,13 @@ public sealed class RecycleBin
             {
                 try
                 {
-                    Directory.Delete(dir, recursive: true);
+                    lock (RenameJournalGate)
+                    {
+                        if (!BatchNeedsReview(dir, _defaultRoot))
+                        {
+                            Directory.Delete(dir, recursive: true);
+                        }
+                    }
                 }
                 catch (UnauthorizedAccessException ex)
                 {
@@ -1032,10 +1161,13 @@ public sealed class RecycleBin
         {
             try
             {
-                if (Directory.GetLastWriteTimeUtc(dir) < cutoff)
+                lock (RenameJournalGate)
                 {
-                    Directory.Delete(dir, recursive: true);
-                    _logger.LogInformation("Purged expired recycle bin folder {Dir}", dir);
+                    if (!BatchNeedsReview(dir, _defaultRoot) && Directory.GetLastWriteTimeUtc(dir) < cutoff)
+                    {
+                        Directory.Delete(dir, recursive: true);
+                        _logger.LogInformation("Purged expired recycle bin folder {Dir}", dir);
+                    }
                 }
             }
             catch (IOException ex)
@@ -1138,9 +1270,13 @@ public sealed class RecycleBin
     /// <param name="path">Candidate batch directory.</param>
     /// <param name="defaultRoot">The plugin's dedicated default recycle root.</param>
     /// <returns>True when the directory is safe for MediaDash to enumerate or delete.</returns>
+    [SuppressMessage(
+        "Security",
+        "CA3003:Review code for file path injection vulnerabilities",
+        Justification = "Read-only marker check. Consolidation roots come from approved recycle configuration or the history-derived allowlist verified by the API.")]
     internal static bool IsOwnedBatchDirectory(string path, string defaultRoot)
     {
-        if (!IsMediaDashBatchName(path))
+        if (!IsMediaDashBatchName(path) || BatchNeedsReview(path, defaultRoot))
         {
             return false;
         }
@@ -1178,7 +1314,7 @@ public sealed class RecycleBin
             }
 
             var batch = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(recyclePath)));
-            if (batch is null || !IsMediaDashBatchName(batch))
+            if (batch is null || !IsMediaDashBatchName(batch) || RecycleRenameJournal.HasPending(batch))
             {
                 return false;
             }
@@ -1223,6 +1359,21 @@ public sealed class RecycleBin
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return false;
+        }
+    }
+
+    private static bool BatchNeedsReview(string batch, string? defaultRoot = null)
+    {
+        var appData = defaultRoot is null ? null : Path.GetDirectoryName(Path.GetFullPath(defaultRoot));
+        return RecycleRenameJournal.HasPending(batch)
+            || (appData is not null && RecycleRenameJournal.HasBatchClaim(Path.Combine(appData, RecycleRenameJournal.JournalDirectoryName), batch));
+    }
+
+    private static void RequireResolvedBatch(string batch, string? defaultRoot = null)
+    {
+        if (BatchNeedsReview(batch, defaultRoot))
+        {
+            throw new RecycleRenameNeedsReviewException();
         }
     }
 
@@ -1338,7 +1489,7 @@ public sealed class RecycleBin
         try
         {
             var batch = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(recyclePath)));
-            if (batch is null || !IsMediaDashBatchName(batch))
+            if (batch is null || !IsMediaDashBatchName(batch) || RecycleRenameJournal.HasPending(batch))
             {
                 return string.Empty;
             }
@@ -1401,7 +1552,7 @@ public sealed class RecycleBin
 
     /// <summary>
     /// Moves every MediaDash-shaped batch folder from <paramref name="sourceRoot"/> into the
-    /// currently-configured <see cref="Root"/>. Cross-volume safe. Skips a batch when a name
+    /// currently-configured <see cref="Root"/> on the same filesystem. Skips a batch when a name
     /// collision exists at the target (extremely unlikely given the timestamp+GUID shape).
     /// The manifest sidecar rides along with each batch — restore paths and history joins remain intact.
     /// </summary>
@@ -1409,7 +1560,7 @@ public sealed class RecycleBin
     /// <returns>Counts + bytes moved and an optional warning string.</returns>
     public (int BatchesMoved, int BatchesSkipped, long BytesMoved, string? Warning) ConsolidateFromRoot(string sourceRoot)
     {
-        var result = ConsolidateBetween(sourceRoot, Root);
+        var result = ConsolidateBetween(sourceRoot, Root, _defaultRoot);
         _logger.LogInformation(
             "Consolidated {Moved} legacy batch(es) ({Bytes} bytes) from {Source} into {Root}",
             result.BatchesMoved,
@@ -1421,17 +1572,23 @@ public sealed class RecycleBin
 
     /// <summary>
     /// Pure-logic core of <see cref="ConsolidateFromRoot(string)"/>: moves every batch-shaped
-    /// folder under <paramref name="sourceRoot"/> into <paramref name="targetRoot"/>. Cross-volume
-    /// safe via <see cref="Api.FileBrowserController.CrossDeviceMove"/>.
+    /// folder under <paramref name="sourceRoot"/> into <paramref name="targetRoot"/> only using a
+    /// same-filesystem rename.
     /// Skips a batch when the target already holds one with the same leaf. Exposed internal so
     /// unit tests can drive it against temporary directories without touching <see cref="Root"/>.
     /// </summary>
     /// <param name="sourceRoot">The legacy bin root to drain.</param>
     /// <param name="targetRoot">The currently-configured bin root.</param>
+    /// <param name="defaultRoot">The plugin-owned default root, used to locate the local recovery journal.</param>
     /// <returns>Counts + bytes moved and an optional warning string.</returns>
+    [SuppressMessage(
+        "Security",
+        "CA3003:Review code for file path injection vulnerabilities",
+        Justification = "The controller resolves the source to a configured/historical bin root; the destination is the validated recycle setting. Only owned, non-linked batch directories may move.")]
     internal static (int BatchesMoved, int BatchesSkipped, long BytesMoved, string? Warning) ConsolidateBetween(
         string sourceRoot,
-        string targetRoot)
+        string targetRoot,
+        string? defaultRoot = null)
     {
         if (PathsEqual(sourceRoot, targetRoot))
         {
@@ -1440,7 +1597,19 @@ public sealed class RecycleBin
 
         try
         {
-            Directory.CreateDirectory(targetRoot);
+            if (LibraryGuard.HasReparsePointAncestor(sourceRoot) || LibraryGuard.HasReparsePointAncestor(targetRoot))
+            {
+                return (0, 0, 0, "A recycle root is a symbolic link or junction.");
+            }
+
+            if (defaultRoot is null || PathsEqual(defaultRoot, targetRoot))
+            {
+                Directory.CreateDirectory(targetRoot);
+            }
+            else if (!Directory.Exists(targetRoot))
+            {
+                return (0, 0, 0, "The destination recycle root could not be confirmed. Verify its filesystem is mounted.");
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1464,6 +1633,19 @@ public sealed class RecycleBin
 
         foreach (var batch in batches)
         {
+            if (BatchNeedsReview(batch, defaultRoot))
+            {
+                skipped++;
+                warning = (warning ?? string.Empty) + "A recycle batch awaiting manual review was not moved. ";
+                continue;
+            }
+
+            if (defaultRoot is not null && !IsOwnedBatchDirectory(batch, defaultRoot))
+            {
+                skipped++;
+                continue;
+            }
+
             var leaf = Path.GetFileName(Path.TrimEndingDirectorySeparator(batch));
             var target = Path.Combine(targetRoot, leaf);
             if (Directory.Exists(target) || File.Exists(target))
@@ -1498,24 +1680,34 @@ public sealed class RecycleBin
 
             try
             {
-                Directory.Move(batch, target);
-            }
-            catch (IOException)
-            {
-                try
+                lock (RenameJournalGate)
                 {
-                    Api.FileBrowserController.CrossDeviceMove(batch, target, sourceIsDir: true);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    warning = (warning ?? string.Empty) + "Batch '" + leaf + "' could not be moved: " + ex.Message + ". ";
-                    skipped++;
-                    continue;
+                    RequireResolvedBatch(batch, defaultRoot);
+                    MediaMoveSafety.RequireSameFilesystemMove(batch, target);
+                    if (LibraryGuard.HasReparsePointAncestor(batch) || LibraryGuard.HasReparsePointAncestor(target))
+                    {
+                        throw new IOException("Cannot move recycle data through a symbolic link or junction.");
+                    }
+
+                    if (defaultRoot is null)
+                    {
+                        MediaMoveSafety.RenameNoCopy(batch, target, directory: true);
+                    }
+                    else
+                    {
+                        var journalRoot = Path.Combine(Path.GetDirectoryName(defaultRoot)!, RecycleRenameJournal.JournalDirectoryName);
+                        if (LibraryGuard.HasReparsePointAncestor(journalRoot))
+                        {
+                            throw new IOException("Cannot protect recycle data through a symbolic link or junction.");
+                        }
+
+                        RecycleRenameJournal.RenameBatch(journalRoot, batch, target);
+                    }
                 }
             }
-            catch (UnauthorizedAccessException ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                warning = (warning ?? string.Empty) + "Batch '" + leaf + "' could not be moved: " + ex.Message + ". ";
+                warning = (warning ?? string.Empty) + "Batch '" + leaf + "' could not be confirmed moved. " + ex.Message + " ";
                 skipped++;
                 continue;
             }

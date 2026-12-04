@@ -38,17 +38,17 @@ public sealed class SystemFolderFilterTests : IDisposable
     [Theory]
     [InlineData("@eaDir", true, true)]
     [InlineData("@EADIR", true, true)]
-    [InlineData("#recycle", true, true)]
-    [InlineData("#snapshot", true, true)]
+    [InlineData("#recycle", true, false)]
+    [InlineData("#snapshot", true, false)]
     [InlineData(".@__thumb", true, true)]
-    [InlineData("@Recycle", true, true)]
-    [InlineData("$RECYCLE.BIN", true, true)]
-    [InlineData("System Volume Information", true, true)]
-    [InlineData("lost+found", true, true)]
+    [InlineData("@Recycle", true, false)]
+    [InlineData("$RECYCLE.BIN", true, false)]
+    [InlineData("System Volume Information", true, false)]
+    [InlineData("lost+found", true, false)]
     [InlineData("Thumbs.db", true, true)]
     [InlineData(".DS_Store", true, true)]
     [InlineData("._Movie.mkv", true, true)]
-    [InlineData(".Trash-1000", true, true)]
+    [InlineData(".Trash-1000", true, false)]
     [InlineData(".stfolder", true, false)]
     [InlineData(".actors", true, false)]
     [InlineData("Movie (2020)", false, false)]
@@ -95,6 +95,52 @@ public sealed class SystemFolderFilterTests : IDisposable
         OrphanCleanupScanner.DetectOrphanTrickplay(roots, issues, CancellationToken.None);
 
         Assert.Empty(issues);
+    }
+
+    [Theory]
+    [InlineData("#recycle")]
+    [InlineData("@Recently-Snapshot")]
+    [InlineData(".zfs")]
+    [InlineData(".snapshot")]
+    [InlineData("lost+found")]
+    [InlineData(".Trash-1000")]
+    [InlineData(".unknown-user-folder")]
+    [InlineData("._NotAnAppleDoubleDirectory")]
+    [InlineData("@eaDir/#recycle")]
+    public void AProtectedSubtreeIsPrunedButKeepsItsAncestor(string protectedChild)
+    {
+        Write("Parent/Nested/" + protectedChild + "/Movie.mkv");
+        Write("Parent/Nested/" + protectedChild + "/NeverFlag.en.srt");
+        Write("Parent/Nested/" + protectedChild + "/NeverFlag.trickplay/images.jpg");
+        Write("Ordinary/Movie.mkv");
+        var parent = Path.Combine(_root, "Parent");
+
+        Assert.True(SystemFolderFilter.ContainsProtectedEntries(parent));
+        Assert.True(OrphanCleanupScanner.SubtreeHasMediaOrCompanions(parent, videoLibrary: true));
+        Assert.True(OrphanCleanupScanner.HasPlayableMedia(parent));
+        var paths = SystemFolderFilter.EnumerateEntries(_root, false, cancellationToken: CancellationToken.None)
+            .OfType<FileInfo>().Select(info => info.FullName).ToArray();
+        Assert.Equal(Path.Combine(_root, "Ordinary", "Movie.mkv"), Assert.Single(paths));
+
+        var findings = new List<Issue>();
+        OrphanCleanupScanner.DetectEmptyFolders([_root], findings, CancellationToken.None);
+        OrphanCleanupScanner.DetectOrphanSubtitles([_root], findings, CancellationToken.None);
+        OrphanCleanupScanner.DetectOrphanTrickplay([_root], findings, CancellationToken.None);
+        Assert.Empty(findings);
+    }
+
+    [Fact]
+    public void LookalikeRecycleNameAndRealCompanionsRemainOrdinaryContent()
+    {
+        Write("Ordinary/recycle (#recycle)/Movie.mkv");
+        Write("Ordinary/recycle (#recycle)/Movie.en.srt");
+        Write("Ordinary/recycle (#recycle)/Movie.nfo");
+        Write("Ordinary/recycle (#recycle)/poster.jpg");
+        var parent = Path.Combine(_root, "Ordinary");
+        Assert.False(SystemFolderFilter.ContainsProtectedEntries(parent));
+        Assert.True(OrphanCleanupScanner.HasPlayableMedia(parent));
+        Assert.Equal(4, SystemFolderFilter.EnumerateEntries(parent, false, cancellationToken: CancellationToken.None)
+            .OfType<FileInfo>().Count());
     }
 
     [Fact]
@@ -193,15 +239,17 @@ public sealed class SystemFolderFilterTests : IDisposable
                 DetailsJson = JsonSerializer.Serialize(new { kind = OrphanCleanupScanner.KindEmptyFolder }),
                 DetectedAtUtc = DateTime.UtcNow
             };
-            db.Issues.ReplaceDetectedIssues(IssueType.OrphanedDebris, new[] { Orphan("@eaDir"), Orphan("Movie (2020)/@eaDir"), Orphan("Junk"), Orphan("Show/#recycle") });
+            db.Issues.ReplaceDetectedIssues(IssueType.OrphanedDebris, new[] { Orphan("@eaDir"), Orphan("Movie (2020)/@eaDir"), Orphan("Junk"), Orphan("Show/#recycle"), Orphan(".hack Sign (2002)/old.en.srt") });
             var queued = db.Issues.GetIssues(IssueType.OrphanedDebris).Single(i => i.Path.EndsWith("Movie (2020)" + Path.DirectorySeparatorChar + "@eaDir", StringComparison.Ordinal));
             db.Issues.BulkUpdateOpenIssueStatus(new[] { queued.Id }, IssueStatus.Queued);
 
             var removed = ScheduledTasks.SystemFolderFindingsCleanup.Purge(db.Issues, new[] { _root });
 
             Assert.Equal(3, removed);
-            var left = Assert.Single(db.Issues.GetIssues());
-            Assert.EndsWith("Junk", left.Path, StringComparison.Ordinal);
+            var left = db.Issues.GetIssues();
+            Assert.Equal(2, left.Count);
+            Assert.Contains(left, issue => issue.Path.EndsWith("Junk", StringComparison.Ordinal));
+            Assert.Contains(left, issue => issue.Path.Contains(".hack Sign (2002)", StringComparison.Ordinal));
             Assert.Equal(0, ScheduledTasks.SystemFolderFindingsCleanup.Purge(db.Issues, Array.Empty<string>()));
         }
         finally

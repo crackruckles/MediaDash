@@ -64,7 +64,7 @@ internal sealed class SystemFolderFindingsCleanup : IHostedService, IDisposable
         var removed = 0;
         var open = issues.GetIssues(status: IssueStatus.Detected).Concat(issues.GetIssues(status: IssueStatus.Queued))
             .Where(issue => !string.IsNullOrEmpty(issue.Path) && IsInLibrary(issue.Path, libraryRoots)
-                && SystemFolderFilter.IsInsideSystemEntry(issue.Path, libraryRoots))
+                && SystemFolderFilter.IsInsideKnownSystemEntry(issue.Path, libraryRoots))
             .ToList();
         foreach (var group in open.GroupBy(issue => issue.Type))
         {
@@ -94,6 +94,7 @@ internal sealed class SystemFolderFindingsCleanup : IHostedService, IDisposable
             if (removed > 0)
             {
                 _logger.LogInformation("Removed {Count} finding(s) inside NAS or system folders such as @eaDir; these folders are not part of the library.", removed);
+                Api.Diagnostics.Record("SystemFolderFindingsCleanup", $"Cleared {removed} stale finding(s), including any queued actions inside known NAS or system folders. No media files were changed.");
             }
         }
         catch (OperationCanceledException)

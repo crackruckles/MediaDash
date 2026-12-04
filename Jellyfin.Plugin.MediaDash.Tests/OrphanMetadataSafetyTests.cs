@@ -132,6 +132,51 @@ public sealed class OrphanMetadataSafetyTests : IDisposable
         await task.ExecuteAsync(new Progress<double>(), default);
     }
 
+    [Theory]
+    [InlineData(DisposalMethod.RecycleBin, false)]
+    [InlineData(DisposalMethod.Permanent, false)]
+    [InlineData(DisposalMethod.RecycleBin, true)]
+    [InlineData(DisposalMethod.Permanent, true)]
+    public async Task PreviouslyQueuedParentCannotMoveOrDeleteProtectedNasSubtree(DisposalMethod disposal, bool lateArrival)
+    {
+        _config.DryRun = false;
+        _config.OrphanCleanupDisposal = disposal;
+        var parent = Path.Combine(Media, "OldShare");
+        var child = Path.Combine(parent, "#recycle", "Film.mkv");
+        Directory.CreateDirectory(parent);
+        var payload = new byte[] { 4, 15, 26, 99 };
+        void AddProtected()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(child)!);
+            File.WriteAllBytes(child, payload);
+        }
+
+        if (!lateArrival)
+        {
+            AddProtected();
+        }
+
+        _db.Issues.ReplaceDetectedIssues(IssueType.OrphanedDebris, new[] { new Issue
+        {
+            Type = IssueType.OrphanedDebris, Path = parent, DetectedAtUtc = DateTime.UtcNow,
+            DetailsJson = "{\"kind\":\"EmptyFolder\",\"videoLibrary\":true}"
+        } });
+        var issue = Assert.Single(_db.Issues.GetIssues(IssueType.OrphanedDebris));
+        _db.Issues.BulkUpdateOpenIssueStatus([issue.Id], IssueStatus.Queued);
+        if (lateArrival)
+        {
+            AddProtected();
+        }
+
+        var queued = Assert.Single(_db.Issues.GetIssues(IssueType.OrphanedDebris, IssueStatus.Queued));
+        var result = await Fixer().FixAsync(queued, null, CancellationToken.None);
+
+        Assert.Equal(FixOutcome.NoChange, result.Outcome);
+        Assert.Equal(FixReason.NothingToRemove, result.Reason);
+        Assert.Equal(payload, File.ReadAllBytes(child));
+        Assert.Empty(_bin.ListContents());
+    }
+
     private void CompleteLibraryScan(Issue issue)
     {
         _lastLibraryScan = new TaskResult { Key = "RefreshLibrary", Status = TaskCompletionStatus.Completed,

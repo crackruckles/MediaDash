@@ -24,13 +24,6 @@ namespace Jellyfin.Plugin.MediaDash.Scanners;
 /// </summary>
 public sealed class FormatCompatibilityScanner : IScanner
 {
-    private static readonly EnumerationOptions WalkOptions = new()
-    {
-        RecurseSubdirectories = true,
-        IgnoreInaccessible = true,
-        AttributesToSkip = FileAttributes.ReparsePoint
-    };
-
     private readonly IFormatConverterRegistry _registry;
     private readonly ILibraryCollectionResolver _resolver;
     private readonly Func<IEnumerable<VirtualFolderInfo>> _getFolders;
@@ -210,13 +203,13 @@ public sealed class FormatCompatibilityScanner : IScanner
 
                 // External review #6: Directory.EnumerateFiles can throw UnauthorizedAccessException
                 // (or IOException on broken SMB mounts, PathTooLongException on legacy paths) BEFORE
-                // the IgnoreInaccessible WalkOptions kick in — the flag only suppresses per-entry
+                // the enumeration ignore-inaccessible option kicks in — the flag only suppresses per-entry
                 // errors mid-enumeration, not errors on opening the enumerator itself. One such throw
                 // used to abort the whole sweep and discard every issue accumulated so far.
                 IEnumerable<string> enumerated;
                 try
                 {
-                    enumerated = Directory.EnumerateFiles(location, "*", WalkOptions);
+                    enumerated = SystemFolderFilter.EnumerateEntries(location, false, ignoreInaccessible: true, cancellationToken: cancellationToken).OfType<FileInfo>().Select(file => file.FullName);
                 }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
                 {
@@ -351,7 +344,7 @@ public sealed class FormatCompatibilityScanner : IScanner
                 IEnumerable<string> dirs;
                 try
                 {
-                    dirs = Directory.EnumerateDirectories(location, "*", WalkOptions);
+                    dirs = SystemFolderFilter.EnumerateEntries(location, false, ignoreInaccessible: true, cancellationToken: cancellationToken).OfType<DirectoryInfo>().Select(dir => dir.FullName);
                 }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
                 {

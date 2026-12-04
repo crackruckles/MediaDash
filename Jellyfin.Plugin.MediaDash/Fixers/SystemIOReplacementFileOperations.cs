@@ -23,7 +23,11 @@ internal sealed class SystemIOReplacementFileOperations : IReplacementFileOperat
     public long GetLastWriteTicksUtc(string path) => new FileInfo(path).LastWriteTimeUtc.Ticks;
 
     /// <inheritdoc/>
-    public void Move(string source, string destination) => File.Move(source, destination);
+    public void Move(string source, string destination)
+    {
+        MediaMoveSafety.RequireSameFilesystemMove(source, destination);
+        MediaMoveSafety.RenameNoCopy(source, destination, directory: false);
+    }
 
     /// <inheritdoc/>
     public void Delete(string path) => File.Delete(path);

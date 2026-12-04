@@ -138,7 +138,7 @@ public sealed class OrphanCleanupFixer : IFixer
 
         if (OrphanCleanupScanner.IsCompanionFolder(issue.Path) || OrphanCleanupScanner.SubtreeHasMediaOrCompanions(issue.Path, ReadVideoLibrary(issue.DetailsJson)))
         {
-            return FixResult.NoChange(FixReason.NothingToRemove, "The folder could not be confirmed free of media or companion files. It was left in place.");
+            return FixResult.NoChange(FixReason.NothingToRemove, "The folder could not be confirmed free of media, companion files, or protected system entries. It was left in place.");
         }
 
         return DisposeOfPath(issue, isDirectory: true, verb: "empty folder");
@@ -267,6 +267,11 @@ public sealed class OrphanCleanupFixer : IFixer
         var previewOnly = config.DryRun;
         if (metadataIdentity.HasValue)
         {
+            if (SystemFolderFilter.ContainsProtectedEntries(issue.Path, cancellationToken))
+            {
+                return ProtectDirectory();
+            }
+
             var refusal = VerifyMetadataForDisposal(issue, metadataIdentity.Value, cancellationToken, out config);
             if (refusal is not null)
             {
@@ -312,6 +317,11 @@ public sealed class OrphanCleanupFixer : IFixer
             }
         }
 
+        if (isDirectory && SystemFolderFilter.ContainsProtectedEntries(issue.Path, cancellationToken))
+        {
+            return ProtectDirectory();
+        }
+
         // Inferred leftovers can contain different artwork; retain a recoverable copy.
         var disposal = recycleOnly ? DisposalMethod.RecycleBin : config.OrphanCleanupDisposal;
         var fileName = Path.GetFileName(issue.Path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -355,6 +365,10 @@ public sealed class OrphanCleanupFixer : IFixer
                 RecyclePath = recyclePath
             };
         }
+        catch (RecycleRenameNeedsReviewException ex)
+        {
+            return FixResult.Refused(FixReason.MoveNeedsReview, ex.Message);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "OrphanCleanupFixer: could not remove {Path}", issue.Path);
@@ -367,6 +381,9 @@ public sealed class OrphanCleanupFixer : IFixer
             return FixResult.Fail(FixReason.AccessDenied, "Couldn't delete \"" + fileName + "\" — check that Jellyfin has write access to the containing folder.", ex.Message);
         }
     }
+
+    private static FixResult ProtectDirectory()
+        => FixResult.Refused(FixReason.Protected, "The folder contains a protected system, linked or hidden entry, or could not be fully checked. It was left in place.");
 
     private FixResult? VerifyMetadataForDisposal(Issue issue, PhysicalFileIdentity.Value identity, CancellationToken cancellationToken, out PluginConfiguration config)
     {

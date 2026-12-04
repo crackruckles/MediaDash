@@ -555,7 +555,12 @@
                     var url = 'RecycleBin/DiskInfo';
                     if (binPath) url += '?path=' + encodeURIComponent(binPath);
                     return deps.api(url).then(function (info) {
-                        if (info && info.MeetsFiveGbMinimum === false) {
+                        if (info && info.CapacityMeasured === false && warnEl) {
+                            warnEl.textContent = info.Warning || 'Recycle destination capacity is unknown. File changes still require successful checks.';
+                            warnEl.style.display = '';
+                        }
+
+                        if (info && info.CapacityMeasured !== false && info.MeetsFiveGbMinimum === false) {
                             renderWizBinWarn(info);
                             return false;
                         }
@@ -652,126 +657,72 @@
                     });
                 });
 
-                deps.view.querySelector('#mdWizCheckAccess').addEventListener('click', function () {
-                    var btn = this;
-                    var resultsEl = deps.view.querySelector('#mdWizAccessResults');
-                    btn.disabled = true;
-                    resultsEl.style.display = 'block';
-                    resultsEl.innerHTML = '<div class="fieldDescription">Probing each library folder…</div>';
-                    deps.api('LibraryAccessCheck').then(function (results) {
-                        btn.disabled = false;
-                        if (!results.length) {
-                            resultsEl.innerHTML = '<div class="fieldDescription" style="color:var(--md-text-warn);">No libraries are configured yet. Add a movie or TV library in Dashboard → Libraries first.</div>';
-                            return;
-                        }
-                        var html = '';
-                        results.forEach(function (r) {
-                            var ok = r.CanRead && r.CanWrite;
-                            var icon = ok ? '<span class="material-icons" style="color:var(--md-text-success-bright);font-size:1.1em;vertical-align:-3px;">check_circle</span>'
-                                          : '<span class="material-icons" style="color:var(--md-text-danger);font-size:1.1em;vertical-align:-3px;">error</span>';
-                            html += '<div style="padding:.35em .5em;border-left:3px solid ' + (ok ? '#22c55e' : '#ef4444') + ';background:rgba(255,255,255,.03);margin-bottom:.3em;border-radius:4px;">' +
-                                icon + ' <strong>' + deps.esc(r.Name) + '</strong> ' +
-                                '<span style="font-family:monospace;color:rgba(255,255,255,.6);">' + deps.esc(r.Path) + '</span>' +
-                                (ok ? '' : '<div class="fieldDescription" style="margin:.25em 0 0;color:var(--md-text-danger-soft);">' + deps.esc(r.Error || 'Access denied') + '</div>') +
-                                '</div>';
-                        });
-                        var failed = results.filter(function (r) { return !r.CanRead || !r.CanWrite; });
-                        if (failed.length > 0) {
-                            html = '<div style="color:var(--md-text-danger);font-weight:600;margin-bottom:.4em;">' + failed.length + ' of ' + results.length + ' libraries are not fully accessible — fixes for files in those libraries will fail.</div>' + html;
-                        } else {
-                            html = '<div style="color:var(--md-text-success-bright);font-weight:600;margin-bottom:.4em;">All ' + results.length + ' libraries are readable and writable. You\'re good to go.</div>' + html;
-                        }
-                        resultsEl.innerHTML = html;
-                    }, function () {
-                        btn.disabled = false;
-                        resultsEl.innerHTML = '<div class="fieldDescription" style="color:var(--md-text-danger);">Access check failed to run. Check the Errors tab.</div>';
-                    });
-                });
+                function accessLabel(r) {
+                    if (!r.CanRead) return 'Cannot read';
+                    if (r.WriteState === 'ReadOnly') return 'Read-only: scan only';
+                    if (r.WriteState === 'VerifiedScratchOnly') return 'Scratch write/rename verified';
+                    if (r.WriteState === 'ProbeFailed') return 'Scratch write test failed';
+                    return 'Readable; writes not verified';
+                }
 
-                // Same probe as the wizard button but on the Settings → Libraries card so users can
-                // re-check without walking back through the wizard. Results render inline next to each
-                // library name (grouped by name — a library with multiple Locations aggregates to the
-                // worst per-Location outcome).
-                var libAccessBtn = deps.view.querySelector('#mdLibAccessTest');
-                if (libAccessBtn) {
-                    libAccessBtn.addEventListener('click', function () {
-                        var btn = this;
-                        var summaryEl = deps.view.querySelector('#mdLibAccessSummary');
+                function renderAccess(resultsEl, results) {
+                    resultsEl.replaceChildren();
+                    if (!results.length) {
+                        resultsEl.textContent = 'No libraries are configured.';
+                        return;
+                    }
+                    results.forEach(function (r) {
+                        var row = document.createElement('div');
+                        row.className = 'fieldDescription';
+                        var message = document.createElement('span');
+                        var set = function (v) {
+                            message.textContent = v.Name + ' (' + v.Path + '): ' + accessLabel(v) + (v.Error ? '. ' + v.Error : '');
+                        };
+                        set(r);
+                        row.appendChild(message);
+                        if (r.CanRead && r.WriteState !== 'ReadOnly') {
+                            var verify = document.createElement('button');
+                            verify.type = 'button';
+                            verify.className = 'raised';
+                            verify.textContent = 'Test disposable scratch folder';
+                            verify.title = 'Optional: prepare a .mediadash-access-probe directory containing a .ignore file inside this location; only that folder is used.';
+                            verify.addEventListener('click', function () {
+                                verify.disabled = true;
+                                deps.api.ajax({ type: 'POST', url: ApiClient.getUrl('MediaDash/LibraryAccessCheck/VerifyWrite?path=' + encodeURIComponent(r.Path)), dataType: 'json' }).then(set, function () {
+                                    message.textContent = 'Scratch test unavailable. Nothing was authorised for library writes.';
+                                }).finally(function () { verify.disabled = false; });
+                            });
+                            row.appendChild(verify);
+                        }
+                        resultsEl.appendChild(row);
+                    });
+                }
+
+                function bindAccess(buttonId, resultId, endpoint, many) {
+                    var btn = deps.view.querySelector(buttonId);
+                    var result = deps.view.querySelector(resultId);
+                    if (!btn || !result) return;
+                    btn.addEventListener('click', function () {
                         btn.disabled = true;
-                        summaryEl.innerHTML = '<span style="opacity:.7;">Probing each library folder…</span>';
-                        deps.view.querySelectorAll('.mdLibAccessSlot').forEach(function (slot) {
-                            slot.innerHTML = '<span style="opacity:.55;">testing…</span>';
-                        });
-                        deps.api('LibraryAccessCheck').then(function (results) {
-                            btn.disabled = false;
-                            if (!results.length) {
-                                summaryEl.innerHTML = '<span style="color:var(--md-text-warn);">No libraries are configured yet — add one in Dashboard → Libraries first.</span>';
-                                return;
+                        result.style.display = 'block';
+                        result.textContent = 'Checking folder access without writing.';
+                        deps.api(endpoint).then(function (response) {
+                            renderAccess(result, many ? response : [response]);
+                            if (buttonId === '#mdLibAccessTest') {
+                                deps.view.querySelectorAll('.mdLibAccessSlot').forEach(function (slot) {
+                                    var matching = response.filter(function (r) { return r.Name === slot.getAttribute('data-lib'); });
+                                    slot.textContent = matching.map(accessLabel).join('; ');
+                                });
                             }
-
-                            // Group by library name; a library with N Locations gets N result rows.
-                            var byLib = {};
-                            results.forEach(function (r) {
-                                if (!byLib[r.Name]) byLib[r.Name] = [];
-                                byLib[r.Name].push(r);
-                            });
-
-                            deps.view.querySelectorAll('.mdLibAccessSlot').forEach(function (slot) {
-                                var libName = slot.getAttribute('data-lib');
-                                var group = byLib[libName];
-                                if (!group) { slot.innerHTML = ''; return; }
-                                var failures = group.filter(function (r) { return !r.CanRead || !r.CanWrite; });
-                                if (failures.length === 0) {
-                                    slot.innerHTML = '<span style="color:var(--md-text-success-bright);display:inline-flex;align-items:center;gap:.25em;" title="Jellyfin can read and write this library">' +
-                                        '<span class="material-icons" style="font-size:1.05em;">check_circle</span>readable + writable</span>';
-                                } else {
-                                    var first = failures[0];
-                                    var tipText = (first.Error || 'Access denied') + (failures.length > 1 ? ' (+' + (failures.length - 1) + ' more location' + (failures.length > 2 ? 's' : '') + ')' : '');
-                                    slot.innerHTML = '<span style="color:var(--md-text-danger);display:inline-flex;align-items:center;gap:.25em;" title="' + deps.esc(tipText) + '">' +
-                                        '<span class="material-icons" style="font-size:1.05em;">error</span>' +
-                                        (failures.length === group.length ? 'no access' : failures.length + ' of ' + group.length + ' failed') +
-                                        '</span>';
-                                }
-                            });
-
-                            var totalFailed = results.filter(function (r) { return !r.CanRead || !r.CanWrite; }).length;
-                            summaryEl.innerHTML = totalFailed > 0
-                                ? '<span style="color:var(--md-text-danger);">' + totalFailed + ' of ' + results.length + ' locations not fully accessible — hover an ✗ for details.</span>'
-                                : '<span style="color:var(--md-text-success-bright);">All ' + results.length + ' locations readable and writable.</span>';
                         }, function () {
-                            btn.disabled = false;
-                            summaryEl.innerHTML = '<span style="color:var(--md-text-danger);">Access check failed to run.</span>';
-                            deps.view.querySelectorAll('.mdLibAccessSlot').forEach(function (slot) { slot.innerHTML = ''; });
-                        });
+                            result.textContent = 'Access check failed to run.';
+                        }).finally(function () { btn.disabled = false; });
                     });
                 }
 
-                // Recycle-bin probe — creates the folder if missing so a user who just changed the path
-                // can verify Jellyfin can read/write before their first fix run tries to move a file into it.
-                var binAccessBtn = deps.view.querySelector('#mdBinAccessTest');
-                if (binAccessBtn) {
-                    binAccessBtn.addEventListener('click', function () {
-                        var btn = this;
-                        var resultsEl = deps.view.querySelector('#mdBinAccessResults');
-                        btn.disabled = true;
-                        resultsEl.innerHTML = '<span style="opacity:.7;">Probing recycle bin path…</span>';
-                        deps.api('RecycleBinAccessCheck').then(function (r) {
-                            btn.disabled = false;
-                            var ok = r.CanRead && r.CanWrite;
-                            var color = ok ? '#22c55e' : '#ef4444';
-                            var icon = ok ? 'check_circle' : 'error';
-                            resultsEl.innerHTML = '<div style="padding:.3em .5em;border-left:3px solid ' + color + ';background:rgba(255,255,255,.03);border-radius:4px;">' +
-                                '<span class="material-icons" style="color:' + color + ';font-size:1.05em;vertical-align:-3px;">' + icon + '</span> ' +
-                                '<strong>' + (ok ? 'Recycle bin is readable and writable' : 'Recycle bin access problem') + '</strong> ' +
-                                '<span style="font-family:monospace;opacity:.6;">' + deps.esc(r.Path || '') + '</span>' +
-                                (ok ? '' : '<div class="fieldDescription" style="margin:.2em 0 0;color:var(--md-text-danger-soft);">' + deps.esc(r.Error || 'Access denied') + '</div>') +
-                                '</div>';
-                        }, function () {
-                            btn.disabled = false;
-                            resultsEl.innerHTML = '<span style="color:var(--md-text-danger);">Access check failed to run.</span>';
-                        });
-                    });
-                }
+                bindAccess('#mdWizCheckAccess', '#mdWizAccessResults', 'LibraryAccessCheck', true);
+                bindAccess('#mdLibAccessTest', '#mdLibAccessSummary', 'LibraryAccessCheck', true);
+                bindAccess('#mdBinAccessTest', '#mdBinAccessResults', 'RecycleBinAccessCheck', false);
             }
         return {
             get WIZ_STEP_LABELS() { return WIZ_STEP_LABELS; },

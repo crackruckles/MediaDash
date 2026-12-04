@@ -89,6 +89,10 @@ public sealed class NfoFixer : IFixer
                 RecyclePath = recyclePath
             });
         }
+        catch (RecycleRenameNeedsReviewException ex)
+        {
+            return Task.FromResult(FixResult.Refused(FixReason.RecoveryRequired, ex.Message));
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "NfoFixer: could not remove {Path}", issue.Path);

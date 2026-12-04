@@ -1219,6 +1219,11 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<FixResult>> UndoMove([FromRoute] string operationId, CancellationToken cancellationToken)
     {
+        if (_db.FallbackPath is not null)
+        {
+            return Conflict("MediaDash is using a temporary database. Restore and cleanup are paused until durable recovery data is available.");
+        }
+
         if (!Guid.TryParseExact(operationId, "N", out _))
         {
             return BadRequest("Select a recorded move operation.");
@@ -1342,6 +1347,11 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public ActionResult RestoreFromHistory([FromRoute] long id, [FromQuery] bool force = false)
     {
+        if (_db.FallbackPath is not null)
+        {
+            return Conflict("MediaDash is using a temporary database. Restore and cleanup are paused until durable recovery data is available.");
+        }
+
         var outcome = _restoreService.RestoreFromHistory(id, force);
         return MapRestoreOutcome(outcome);
     }
@@ -1357,116 +1367,49 @@ public class MediaDashController : ControllerBase
     /// Gets the recycle bin contents summary.
     /// </summary>
     /// <returns>File count and total size.</returns>
-    /// <summary>
-    /// Probes each configured library folder for read+write access so first-run setup can flag
-    /// ownership/ACL problems before the user approves anything.
-    /// </summary>
-    /// <returns>One entry per library location.</returns>
+    /// <summary>Lists library access under Jellyfin's own identity without writing.</summary>
+    /// <param name="cancellationToken">Request cancellation.</param>
+    /// <returns>One result per configured folder.</returns>
     [HttpGet("LibraryAccessCheck")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<IReadOnlyList<LibraryAccessResult>> CheckLibraryAccess()
+    public async Task<ActionResult<IReadOnlyList<LibraryAccessResult>>> CheckLibraryAccess(CancellationToken cancellationToken = default)
     {
         var results = new List<LibraryAccessResult>();
         foreach (var folder in _libraryManager.GetVirtualFolders())
         {
             foreach (var location in folder.Locations ?? [])
             {
-                var entry = new LibraryAccessResult { Name = folder.Name, Path = location };
-                try
-                {
-                    using var entries = System.IO.Directory.EnumerateFileSystemEntries(location).GetEnumerator();
-                    _ = entries.MoveNext();
-                    entry.CanRead = true;
-                }
-                catch (System.IO.DirectoryNotFoundException)
-                {
-                    entry.Error = "Folder does not exist: " + location;
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    entry.Error = "Jellyfin can't read '" + location + "'. Grant the Jellyfin user read access.";
-                }
-                catch (IOException ex)
-                {
-                    entry.Error = "Cannot read '" + location + "': " + ex.Message;
-                }
-
-                if (entry.CanRead)
-                {
-                    var probe = System.IO.Path.Combine(location, ".mediadash-access-probe-" + System.Guid.NewGuid().ToString("N", System.Globalization.CultureInfo.InvariantCulture));
-                    try
-                    {
-                        System.IO.File.WriteAllBytes(probe, []);
-                        System.IO.File.Delete(probe);
-                        entry.CanWrite = true;
-                    }
-                    catch (UnauthorizedAccessException)
-                    {
-                        entry.Error = "Jellyfin can't write to '" + location + "'. On Linux: sudo chown -R jellyfin:jellyfin '" + location + "' (and chmod g+rwx if using a shared group).";
-                    }
-                    catch (IOException ex)
-                    {
-                        entry.Error = "Cannot write to '" + location + "': " + ex.Message;
-                    }
-                }
-
-                results.Add(entry);
+                results.Add(await LibraryStorageDiagnostics.ReadAsync(folder.Name, location, cancellationToken).ConfigureAwait(false));
             }
         }
 
         return Ok(results);
     }
 
-    /// <summary>
-    /// Probes the currently-configured recycle bin location for read+write access. Creates the folder
-    /// if missing so a user setting up a fresh install can verify the path before their first fix.
-    /// </summary>
-    /// <returns>Path + CanRead / CanWrite / Error for the effective recycle bin root.</returns>
+    /// <summary>Checks the existing recycle folder without creating it or writing test files.</summary>
+    /// <param name="cancellationToken">Request cancellation.</param>
+    /// <returns>Readability and mount state.</returns>
     [HttpGet("RecycleBinAccessCheck")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<LibraryAccessResult> CheckRecycleBinAccess()
+    public async Task<ActionResult<LibraryAccessResult>> CheckRecycleBinAccess(CancellationToken cancellationToken = default)
+        => Ok(await LibraryStorageDiagnostics.ReadAsync("Recycle bin", _recycleBin.GetEffectiveRoot(), cancellationToken).ConfigureAwait(false));
+
+    /// <summary>Verifies write primitives only in an administrator-prepared disposable scratch folder.</summary>
+    /// <param name="path">An exact configured library or recycle root.</param>
+    /// <param name="cancellationToken">Request cancellation.</param>
+    /// <returns>Observed capability in the selected scratch folder, not an authorisation to write.</returns>
+    [HttpPost("LibraryAccessCheck/VerifyWrite")]
+    public async Task<ActionResult<LibraryAccessResult>> VerifyLibraryWrite([FromQuery] string path, CancellationToken cancellationToken = default)
     {
-        var effectiveRoot = _recycleBin.GetEffectiveRoot();
-        var configured = Plugin.Instance!.Configuration.RecycleBinPath;
-        var displayName = string.IsNullOrWhiteSpace(configured) ? "Recycle bin (default location)" : "Recycle bin";
-        var entry = new LibraryAccessResult { Name = displayName, Path = effectiveRoot };
-
-        try
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var root = _libraryManager.GetVirtualFolders().SelectMany(f => f.Locations ?? [])
+            .Append(_recycleBin.GetEffectiveRoot()).FirstOrDefault(p => string.Equals(p, path, comparison));
+        if (root is null || _db.FallbackPath is not null)
         {
-            System.IO.Directory.CreateDirectory(effectiveRoot);
-            using var entries = System.IO.Directory.EnumerateFileSystemEntries(effectiveRoot).GetEnumerator();
-            _ = entries.MoveNext();
-            entry.CanRead = true;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            entry.Error = "Jellyfin can't read '" + effectiveRoot + "'. Grant the Jellyfin user read access, or change the path in Settings → Recycle bin.";
-        }
-        catch (IOException ex)
-        {
-            entry.Error = "Cannot read '" + effectiveRoot + "': " + ex.Message;
+            return StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        if (entry.CanRead)
-        {
-            var probe = System.IO.Path.Combine(effectiveRoot, ".mediadash-access-probe-" + System.Guid.NewGuid().ToString("N", System.Globalization.CultureInfo.InvariantCulture));
-            try
-            {
-                System.IO.File.WriteAllBytes(probe, []);
-                System.IO.File.Delete(probe);
-                entry.CanWrite = true;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                entry.Error = "Jellyfin can't write to '" + effectiveRoot + "'. On Linux: sudo chown -R jellyfin:jellyfin '" + effectiveRoot + "' — or pick a different location in Settings → Recycle bin.";
-            }
-            catch (IOException ex)
-            {
-                entry.Error = "Cannot write to '" + effectiveRoot + "': " + ex.Message;
-            }
-        }
-
-        return Ok(entry);
+        return Ok(await LibraryStorageDiagnostics.VerifyScratchAsync(root, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -1495,35 +1438,25 @@ public class MediaDashController : ControllerBase
         // we hit a directory that resolves; when nothing resolves (path on an offline network share,
         // or drive letter that isn't mounted), report Warning so the UI can surface it.
         var probe = target;
-        while (!string.IsNullOrEmpty(probe) && !System.IO.Directory.Exists(probe))
+        if (string.IsNullOrWhiteSpace(path) && string.IsNullOrWhiteSpace(Plugin.Instance!.Configuration.RecycleBinPath))
         {
-            var parent = System.IO.Path.GetDirectoryName(probe);
-            if (string.IsNullOrEmpty(parent) || string.Equals(parent, probe, StringComparison.Ordinal))
+            // Only the default bin may use its local application-data parent before creation.
+            while (!string.IsNullOrEmpty(probe) && !System.IO.Directory.Exists(probe))
             {
-                break;
+                probe = System.IO.Path.GetDirectoryName(probe);
             }
-
-            probe = parent;
         }
 
-        var drive = RecycleBin.FindDriveForPath(string.IsNullOrEmpty(probe) ? target : probe);
-        if (drive is null)
+        if (probe is null || !FreeSpaceGuard.TryGetDiskSpace(probe, out var available, out var total))
         {
-            info.Warning = "Couldn't resolve '" + target + "' to a mounted volume. Check the path exists and is reachable.";
+            info.Warning = "Could not measure free space on the recycle destination. Check that the folder exists and the share is mounted.";
             return Ok(info);
         }
 
-        try
-        {
-            info.TotalBytes = drive.TotalSize;
-            info.FreeBytes = drive.AvailableFreeSpace;
-        }
-        catch (IOException ex)
-        {
-            info.Warning = "Couldn't read free space on '" + drive.RootDirectory.FullName + "': " + ex.Message;
-            return Ok(info);
-        }
-
+        info.PathProbed = probe;
+        info.CapacityMeasured = true;
+        info.FreeBytes = available;
+        info.TotalBytes = total;
         info.MeetsFiveGbMinimum = info.FreeBytes >= minFreeBytes;
         info.SuggestedPauseCapGb = ComputeSuggestedPauseCapGb(info.TotalBytes, floorBytes);
         return Ok(info);
@@ -2041,6 +1974,11 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public ActionResult RestoreByBinPath([FromBody] BinRestoreRequest request)
     {
+        if (_db.FallbackPath is not null)
+        {
+            return Conflict("MediaDash is using a temporary database. Restore and cleanup are paused until durable recovery data is available.");
+        }
+
         // F-207 / issue #26: the endpoint distinguishes "you sent the wrong shape" (400) from
         // "you sent the right shape but the target can't be restored right now" (409).
 
@@ -2143,6 +2081,11 @@ public class MediaDashController : ControllerBase
         Justification = "BinPath is whitelisted against ListContents() before deletion — arbitrary host paths cannot pass the equality check.")]
     public ActionResult DeleteBinItem([FromBody] BinDeleteRequest request)
     {
+        if (_db.FallbackPath is not null)
+        {
+            return Conflict("MediaDash is using a temporary database. Restore and cleanup are paused until durable recovery data is available.");
+        }
+
         if (string.IsNullOrEmpty(request.BinPath))
         {
             return BadRequest("Missing 'BinPath'. Send the value from RecycleBinItem.BinPath (GET /MediaDash/RecycleBin/Items).");
@@ -2188,6 +2131,11 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<RecycleBinInfo> EmptyRecycleBin([FromQuery] bool everywhere = false)
     {
+        if (_db.FallbackPath is not null)
+        {
+            return Conflict("MediaDash is using a temporary database. Restore and cleanup are paused until durable recovery data is available.");
+        }
+
         var alreadyRunning = _recycleBin.GetEmptyingProgress().IsRunning;
         if (!alreadyRunning)
         {
@@ -2283,6 +2231,11 @@ public class MediaDashController : ControllerBase
         Justification = "Endpoint requires RequiresElevation policy (admin only). SourceRoot must match one of the paths returned by GetOtherBinLocations — validated inside the method against DiscoverOtherBinRoots so an arbitrary path can't be laundered through here.")]
     public ActionResult ConsolidateBin([FromBody] ConsolidateRequest request)
     {
+        if (_db.FallbackPath is not null)
+        {
+            return Conflict("MediaDash is using a temporary database. Restore and cleanup are paused until durable recovery data is available.");
+        }
+
         if (string.IsNullOrWhiteSpace(request.SourceRoot))
         {
             return BadRequest("SourceRoot is required.");
@@ -2325,6 +2278,11 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public ActionResult AdoptRecycleBinBatch([FromBody] AdoptBatchRequest request)
     {
+        if (_db.FallbackPath is not null)
+        {
+            return Conflict("MediaDash is using a temporary database. Restore and cleanup are paused until durable recovery data is available.");
+        }
+
         if (request is null || string.IsNullOrWhiteSpace(request.Path))
         {
             return BadRequest("Path is required.");
@@ -2404,6 +2362,11 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<object>> RunPostUpgradeCleanup([FromQuery] bool dismissOnly = false)
     {
+        if (_db.FallbackPath is not null)
+        {
+            return Conflict("MediaDash is using a temporary database. Restore and cleanup are paused until durable recovery data is available.");
+        }
+
         var config = Plugin.Instance!.Configuration;
         if (_appHost.ApplicationVersion.Major < 12 || config.PostV12CleanupCompleted)
         {
@@ -2514,6 +2477,11 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public ActionResult RestoreOptimizedCopy([FromRoute] long historyId, [FromQuery] bool force = false)
     {
+        if (_db.FallbackPath is not null)
+        {
+            return Conflict("MediaDash is using a temporary database. Restore and cleanup are paused until durable recovery data is available.");
+        }
+
         var outcome = _restoreService.RestoreOptimizedCopy(historyId, force);
         if (outcome.Success)
         {
@@ -2588,13 +2556,18 @@ public class MediaDashController : ControllerBase
     /// Gets environment info used by the Errors tab's "Report an issue" button and by the wizard's
     /// subtitle step to warn when no provider is installed.
     /// </summary>
+    /// <param name="encoder">The effective Jellyfin media encoder.</param>
+    /// <param name="cancellationToken">Request cancellation.</param>
     /// <returns>The env snapshot.</returns>
     [HttpGet("Environment")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<EnvInfo> GetEnvironment()
+    public async Task<ActionResult<EnvInfo>> GetEnvironment(
+        [FromServices] MediaBrowser.Controller.MediaEncoding.IMediaEncoder encoder,
+        CancellationToken cancellationToken = default)
     {
         return Ok(new EnvInfo
         {
+            MediaTools = await Probing.MediaToolCapabilities.InspectAsync(encoder, Plugin.Instance?.Configuration, cancellationToken).ConfigureAwait(false),
             PluginVersion = Plugin.Instance?.Version?.ToString() ?? "unknown",
             JellyfinVersion = _appHost.ApplicationVersionString ?? string.Empty,
             Os = RuntimeInformation.OSDescription,

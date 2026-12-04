@@ -86,7 +86,8 @@ class ReportedIssueGateTests(unittest.TestCase):
         self.assertEqual({
             "media-host-matrix", "media-live-workflows", "media-docker-smoke",
             "media-fate", "media-matroska", "media-hevc",
-            "media-epub",
+            "media-epub", "nas-protected-subtrees", "nas-uncertain-rename-recovery",
+            "nas-package-and-mount-safety",
         }, {case["id"] for case in media})
         for case in media:
             self.assertTrue(case["requiredChecks"], case["id"])

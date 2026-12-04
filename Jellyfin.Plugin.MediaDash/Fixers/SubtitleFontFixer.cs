@@ -167,6 +167,10 @@ public sealed class SubtitleFontFixer : IFixer
 
             File.Move(tmp, issue.Path, overwrite: recyclePath is null);
         }
+        catch (RecycleRenameNeedsReviewException ex)
+        {
+            return Task.FromResult(FixResult.Refused(FixReason.RecoveryRequired, ex.Message));
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             if (recyclePath is not null)

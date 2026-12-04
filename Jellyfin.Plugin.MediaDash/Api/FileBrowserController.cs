@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -65,6 +65,7 @@ public class FileBrowserController : ControllerBase
     private readonly ILogger<FileBrowserController> _logger;
     private readonly MediaMovePlanner? _movePlanner;
     private readonly MediaMoveService? _moves;
+    private readonly Data.MediaDashDb? _db;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FileBrowserController"/> class.
@@ -79,7 +80,8 @@ public class FileBrowserController : ControllerBase
     /// <param name="logger">Logger.</param>
     /// <param name="movePlanner">Complete move-preview planner.</param>
     /// <param name="moves">Durable move execution and recovery.</param>
-    public FileBrowserController(LibraryGuard guard, RecycleBin recycleBin, ILibraryMonitor libraryMonitor, ILibraryManager libraryManager, IApplicationPaths appPaths, Data.HistoryStore history, ProtectionService protection, ILogger<FileBrowserController> logger, MediaMovePlanner? movePlanner = null, MediaMoveService? moves = null)
+    /// <param name="database">Durable MediaDash state; writes are disabled while it is in fallback.</param>
+    public FileBrowserController(LibraryGuard guard, RecycleBin recycleBin, ILibraryMonitor libraryMonitor, ILibraryManager libraryManager, IApplicationPaths appPaths, Data.HistoryStore history, ProtectionService protection, ILogger<FileBrowserController> logger, MediaMovePlanner? movePlanner = null, MediaMoveService? moves = null, Data.MediaDashDb? database = null)
     {
         _guard = guard;
         _recycleBin = recycleBin;
@@ -91,6 +93,7 @@ public class FileBrowserController : ControllerBase
         _logger = logger;
         _movePlanner = movePlanner;
         _moves = moves;
+        _db = database;
     }
 
     /// <summary>
@@ -470,12 +473,12 @@ public class FileBrowserController : ControllerBase
                 return forbidTo;
             }
 
-            if (!RevalidateInsideLibrary(source, out forbidFrom))
+            if (!RevalidateInsideLibrary(source, out forbidFrom, writing: !request.PreviewOnly))
             {
                 return forbidFrom;
             }
 
-            if (!RevalidateInsideLibrary(target, out forbidTo))
+            if (!RevalidateInsideLibrary(target, out forbidTo, writing: !request.PreviewOnly))
             {
                 return forbidTo;
             }
@@ -599,7 +602,7 @@ public class FileBrowserController : ControllerBase
             return Conflict("An entry already exists at the destination.");
         }
 
-        if (!RevalidateInsideLibrary(source, out forbidFrom))
+        if (!RevalidateInsideLibrary(source, out forbidFrom, writing: false))
         {
             return forbidFrom;
         }
@@ -607,6 +610,11 @@ public class FileBrowserController : ControllerBase
         if (!RevalidateInsideLibrary(target, out forbidTo))
         {
             return forbidTo;
+        }
+
+        if (sourceIsDir && Scanners.SystemFolderFilter.ContainsProtectedEntries(source))
+        {
+            return Conflict("This folder contains protected system files or an unreadable branch. Copy the individual media files instead.");
         }
 
         // Review P1-3: reject copying/moving a directory into itself or into any descendant of
@@ -689,9 +697,10 @@ public class FileBrowserController : ControllerBase
         // /lib/show/season3 even if a rule explicitly protects it. Walk the ruleset once more
         // asking "does any rule's root sit under this path."
         if (System.IO.Directory.Exists(full)
-            && _protection.IsAnyDescendantProtected(full, Data.IssueType.ManualDelete))
+            && (_protection.IsAnyDescendantProtected(full, Data.IssueType.ManualDelete)
+                || Scanners.SystemFolderFilter.ContainsProtectedEntries(full)))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new { Error = "This folder contains a protected sub-folder or library; remove the rule or delete the protected portion first." });
+            return StatusCode(StatusCodes.Status403Forbidden, new { Error = "This folder contains protected or unverified contents. Select the individual media files you intend to recycle." });
         }
 
         string binPath;
@@ -824,6 +833,12 @@ public class FileBrowserController : ControllerBase
             return Conflict("An entry with that name already exists.");
         }
 
+        var uploadSpace = FreeSpaceGuard.DescribeOutputShortfall(parent, Request.ContentLength);
+        if (uploadSpace is not null)
+        {
+            return StatusCode(StatusCodes.Status507InsufficientStorage, uploadSpace);
+        }
+
         // Include a per-request GUID so two concurrent uploads to the same target (or a retry landing
         // beside an in-flight upload) get distinct temp files. Without this, the failure/cancel
         // catch-block could delete the other upload's temp mid-flight.
@@ -831,7 +846,7 @@ public class FileBrowserController : ControllerBase
         System.IO.FileStream output;
         try
         {
-            output = System.IO.File.Create(tempPath);
+            output = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -873,7 +888,13 @@ public class FileBrowserController : ControllerBase
                 throw new IOException("Upload path changed after validation; refusing to finalize the file.");
             }
 
-            System.IO.File.Move(tempPath, target);
+            if (!RevalidateInsideLibrary(target, out forbid))
+            {
+                // The upload was staged under an earlier mount. Do not try to clean it up through a changed path.
+                return forbid;
+            }
+
+            MediaMoveSafety.RenameNoCopy(tempPath, target, directory: false);
             _libraryMonitor.ReportFileSystemChanged(target);
             _logger.LogInformation("File browser uploaded {Target}", target);
             return NoContent();
@@ -881,7 +902,7 @@ public class FileBrowserController : ControllerBase
         catch (Exception failure)
         {
             await output.DisposeAsync().ConfigureAwait(false);
-            if (System.IO.File.Exists(tempPath))
+            if (RevalidateInsideLibrary(target, out _) && System.IO.File.Exists(tempPath))
             {
                 try
                 {
@@ -1017,6 +1038,33 @@ public class FileBrowserController : ControllerBase
 
     private bool RevalidateInsideLibrary(string path, out ActionResult forbid, bool writing = true)
     {
+        if (writing)
+        {
+            if (_db?.FallbackPath is not null)
+            {
+                forbid = Conflict("MediaDash is using temporary database storage. File changes are paused until its durable database is available.");
+                return false;
+            }
+
+            if (_guard.IsInsideSystemEntry(path) || _recycleBin?.HasUnresolvedRename(path) == true)
+            {
+                forbid = Conflict("This system path or unresolved recycle operation is protected from file changes.");
+                return false;
+            }
+
+            if (_db is not null)
+            {
+                var roots = _libraryManager.GetVirtualFolders().SelectMany(folder => folder.Locations ?? []).ToArray();
+                var blocked = ScheduledTasks.LibraryMountContinuity.VerifyPathAsync(path, roots, HttpContext?.RequestAborted ?? default)
+                    .GetAwaiter().GetResult();
+                if (blocked is not null)
+                {
+                    forbid = Conflict(blocked);
+                    return false;
+                }
+            }
+        }
+
         if (writing && _guard.IsMoveReserved(path))
         {
             forbid = Conflict("This path is reserved by an unfinished move. Review its recorded paths before changing these files.");

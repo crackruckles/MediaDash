@@ -177,9 +177,7 @@ public sealed class RestoreService
             {
                 try
                 {
-                    swappedBinPath = managedArtwork || managedOrphan
-                        ? _recycleBin.MoveManagedMetadataToBin(pendingSwapPath)
-                        : _recycleBin.MoveToBin(pendingSwapPath);
+                    swappedBinPath = _recycleBin.MoveToBinForRestore(pendingSwapPath, managedArtwork || managedOrphan);
                     _history.AddHistory(new HistoryEntry
                     {
                         IssueId = managedArtwork || managedOrphan ? entry.IssueId : 0,
@@ -233,6 +231,12 @@ public sealed class RestoreService
                 _libraryMonitor.ReportFileSystemChanged(entry.Path);
             }
 
+            var holdFailure = ReleaseCompletedRestoreHold(operationId, swappedBinPath, initialTarget, initialSuffixed);
+            if (holdFailure is not null)
+            {
+                return holdFailure;
+            }
+
             _restoreOps.CompleteRestore(operationId, initialTarget);
             return new RestoreOutcome(Success: true, FixReason.None, initialTarget, initialSuffixed, TechnicalDetail: null);
         }
@@ -248,11 +252,19 @@ public sealed class RestoreService
 
     private RestoreOutcome RollBackFailedRestore(string operationId, string? swappedBinPath, string target, Exception failure)
     {
+        if (failure is RecycleRenameNeedsReviewException)
+        {
+            var detail = failure.Message + (swappedBinPath is null ? string.Empty
+                : " The previous occupant is held in recycle storage at " + swappedBinPath + ".");
+            _restoreOps.MarkRestoreNeedsReview(operationId, detail);
+            return new RestoreOutcome(false, FixReason.RecoveryRequired, target, false, detail);
+        }
+
         if (swappedBinPath is not null)
         {
             try
             {
-                _restore(swappedBinPath, target);
+                _recycleBin.RestoreHeld(swappedBinPath, target);
             }
             catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException)
             {
@@ -264,6 +276,26 @@ public sealed class RestoreService
 
         _restoreOps.AbortRestore(operationId);
         return Conflict(FixReason.DestinationCollision, failure.Message);
+    }
+
+    private RestoreOutcome? ReleaseCompletedRestoreHold(string operationId, string? swappedBinPath, string target, bool suffixed)
+    {
+        if (swappedBinPath is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            _recycleBin.ReleaseRestoreHold(swappedBinPath);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var detail = "Restore succeeded on disk, but the previous occupant's recovery hold could not be cleared. Check " + swappedBinPath + ": " + ex.Message;
+            _restoreOps.MarkRestoreNeedsReview(operationId, detail);
+            return new RestoreOutcome(Success: false, FixReason.RecoveryRequired, target, suffixed, detail);
+        }
     }
 
     internal RestoreOutcome RestoreOptimizedCopy(long historyId, bool force)
@@ -321,7 +353,7 @@ public sealed class RestoreService
 
                 try
                 {
-                    swappedBinPath = _recycleBin.MoveToBin(entry.Path);
+                    swappedBinPath = _recycleBin.MoveToBinForRestore(entry.Path, managedMetadata: false);
                     _history.AddHistory(new HistoryEntry
                     {
                         IssueId = 0,
@@ -363,6 +395,12 @@ public sealed class RestoreService
             }
 
             _libraryMonitor.ReportFileSystemChanged(entry.Path);
+
+            var holdFailure = ReleaseCompletedRestoreHold(operationId, swappedBinPath, entry.Path, suffixed: false);
+            if (holdFailure is not null)
+            {
+                return holdFailure;
+            }
 
             _restoreOps.CompleteRestore(operationId, entry.Path);
             return new RestoreOutcome(Success: true, FixReason.None, entry.Path, Suffixed: false, TechnicalDetail: null);
@@ -449,6 +487,11 @@ public sealed class RestoreService
             try
             {
                 _recycleBin.Restore(entry.BinPath, initialTarget);
+            }
+            catch (RecycleRenameNeedsReviewException ex)
+            {
+                _restoreOps.MarkRestoreNeedsReview(operationId, ex.Message);
+                return new RestoreOutcome(false, FixReason.RecoveryRequired, initialTarget, initialSuffixed, ex.Message);
             }
             catch (IOException ex)
             {

@@ -333,7 +333,41 @@ public sealed class ScanTask : IScheduledTask
         // any unreachable root so the scan finishes cleanly.
         // ponytail: hard-coded 5s timeout, add a config knob if users report false positives on
         // slow-but-reachable storage.
-        var unreachableRoots = await FindUnavailableRootsAsync(enabledLocations, TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+        var rootObservations = new Dictionary<string, LibraryMountContinuity.Observation>();
+        var unreachableRoots = new List<string>();
+        foreach (var root in enabledLocations)
+        {
+            var observation = await LibraryMountContinuity.ProbeAsync(root, cancellationToken).ConfigureAwait(false);
+            // On upgrade, a previously indexed library may present an empty local fallback
+            // directory before we have a durable baseline. Require at least one known index
+            // path to still be on the verified mount rather than trusting the directory alone.
+            if (observation.HasIdentity && !LibraryMountContinuity.HasKnownRoot(root))
+            {
+                var indexed = items.SelectMany(MediaFileHelper.GetFilePaths)
+                    .Where(path => Fixers.LibraryGuard.IsUnder(path, root))
+                    .Distinct().Take(4).ToList();
+                if (indexed.Count > 0)
+                {
+                    var samples = await Task.WhenAll(indexed.Select(path => LibraryMountContinuity.ProbeAsync(path, cancellationToken))).ConfigureAwait(false);
+                    if (!samples.Any(sample => LibraryMountContinuity.IsOnSameMount(observation, sample)))
+                    {
+                        unreachableRoots.Add(root);
+                        Api.Diagnostics.Record("ScanTask.UnverifiedInitialRoot", "A previously indexed library no longer exposes any sampled files on its backing storage. Previous findings were kept. Reconnect the original storage or update the Jellyfin library before scanning again.");
+                        continue;
+                    }
+                }
+            }
+
+            if (!LibraryMountContinuity.ObserveScanRoot(root, observation, out var refusal))
+            {
+                unreachableRoots.Add(root);
+                Api.Diagnostics.Record("ScanTask.StorageIdentity", "A library location was skipped because " + refusal + ". Previous findings were kept. Reconnect the original storage, then run a fresh scan.");
+                continue;
+            }
+
+            rootObservations[root] = observation;
+        }
+
         if (unreachableRoots.Count > 0)
         {
             scanIsScoped = true;
@@ -343,7 +377,7 @@ public sealed class ScanTask : IScheduledTask
                 .ToList();
             foreach (var root in unreachableRoots)
             {
-                var msg = "The library folder '" + root.TrimEnd(System.IO.Path.DirectorySeparatorChar) + "' is missing or did not respond within 5 seconds, so it was skipped and its previous results are kept. Checks that look at whole libraries also wait until every enabled folder is available. Reconnect the drive or share, then run a scan.";
+                var msg = "A library folder was unreachable or its backing storage could not be verified, so it was skipped and its previous results are kept. Checks that look at whole libraries wait until every enabled folder is verified. Reconnect the original storage, then run a scan.";
                 _logger.LogWarning("ScanTask skipping unreachable library root: {Root}", root);
                 Api.Diagnostics.Record("ScanTask.UnreachableRoot", msg);
             }
@@ -466,6 +500,39 @@ public sealed class ScanTask : IScheduledTask
                         scannerOutcome);
                 }
 
+                // A successful preflight is not proof that a NAS stayed connected during the
+                // scan. Never persist this scanner's partial or inferred results if a root was
+                // replaced, unmounted, made inaccessible or made read-only while it was running.
+                var changedRoots = new List<string>();
+                foreach (var pair in rootObservations.ToArray())
+                {
+                    var entry = (Root: pair.Key, Initial: pair.Value, Current: await LibraryMountContinuity.ProbeAsync(pair.Key, cancellationToken).ConfigureAwait(false));
+                    if (LibraryMountContinuity.SameObservation(entry.Initial, entry.Current) && entry.Initial.State == entry.Current.State)
+                    {
+                        continue;
+                    }
+
+                    if (entry.Current.HasIdentity && !LibraryMountContinuity.SameObservation(entry.Initial, entry.Current))
+                    {
+                        LibraryMountContinuity.RejectChangedRoot(entry.Root);
+                    }
+
+                    changedRoots.Add(entry.Root);
+                    unreachableRoots.Add(entry.Root);
+                    rootObservations.Remove(entry.Root);
+                }
+
+                if (changedRoots.Count > 0)
+                {
+                    scanIsScoped = true;
+                    items = items.Where(item => !string.IsNullOrEmpty(item.Path)
+                        && !changedRoots.Any(root => Fixers.LibraryGuard.IsUnder(item.Path, root))).ToList();
+                    scannedPaths = items.SelectMany(MediaFileHelper.GetFilePaths).ToList();
+                    Api.Diagnostics.Record("ScanTask.StorageChanged", "Library storage changed or stopped responding during a scan. The previous findings for that scan check were kept. Reconnect the original storage, then run a new scan.");
+                    Plugin.ScanScannersDone = i + 1;
+                    continue;
+                }
+
                 // Feed the doomed-file set from scanners whose fix deletes the file, so later
                 // probing scanners can skip it. Duplicate (loser copies) is by far the biggest
                 // saver — a library with many dupes was previously ffprobing + thorough-decoding
@@ -516,7 +583,8 @@ public sealed class ScanTask : IScheduledTask
                     if (scanner is SuspiciousFileScanner suspicious)
                     {
                         replacementPaths = _db.Issues.GetIssues(typeToReplace, IssueStatus.Detected)
-                            .Where(issue => suspicious.CompletedRoots.Any(root => Fixers.LibraryGuard.IsUnder(issue.Path, root)))
+                            .Where(issue => suspicious.CompletedRoots.Any(root => Fixers.LibraryGuard.IsUnder(issue.Path, root))
+                                && !unreachableRoots.Any(root => Fixers.LibraryGuard.IsUnder(issue.Path, root)))
                             .Select(issue => issue.Path).Concat(groupIssues.Select(issue => issue.Path))
                             .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToList();
                     }
@@ -624,23 +692,6 @@ public sealed class ScanTask : IScheduledTask
 
         bool Matches(string? path) => !string.IsNullOrWhiteSpace(path) && System.IO.Path.IsPathFullyQualified(path)
             && roots.Any(root => Fixers.LibraryGuard.IsUnder(path, root)) && !unavailable.Any(root => Fixers.LibraryGuard.IsUnder(path, root));
-    }
-
-    // Probe enabled roots only. An unfinished native stat is shared across later scans, so a
-    // permanently blocked mount cannot accumulate another blocked worker on every retry.
-    private static async Task<List<string>> FindUnavailableRootsAsync(IReadOnlyList<string> roots, TimeSpan timeout, CancellationToken cancellationToken)
-    {
-        var unreachable = new List<string>();
-        foreach (var root in roots)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!await ProbeAvailableAsync(root, timeout, cancellationToken).ConfigureAwait(false))
-            {
-                unreachable.Add(root);
-            }
-        }
-
-        return unreachable;
     }
 
     internal static async Task<bool> ProbeAvailableAsync(string root, TimeSpan timeout, CancellationToken cancellationToken, Func<string, Task<bool>>? stat = null)

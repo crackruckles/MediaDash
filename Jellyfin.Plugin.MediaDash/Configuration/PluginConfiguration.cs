@@ -419,9 +419,12 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>
     /// Gets or sets a value indicating whether re-encodes use the server's configured hardware encoder
-    /// (much faster, slightly larger files). Falls back to software per file when the hardware encoder fails.
+    /// (much faster, slightly larger files). Software fallback requires explicit opt-in.
     /// </summary>
     public bool UseHardwareEncoder { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether failed or unavailable hardware encoding may fall back to software. Off by default.</summary>
+    public bool AllowSoftwareEncodingFallback { get; set; }
 
     /// <summary>
     /// Gets or sets the GPU index re-encodes should target when the host has more than one card

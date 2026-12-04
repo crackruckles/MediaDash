@@ -49,6 +49,7 @@ public sealed class FixExecutor
     private readonly ILogger<FixExecutor> _logger;
     private readonly Fixers.ProtectionService _protection;
     private readonly MediaMoveStore? _moves;
+    private readonly RecycleBin? _recycleBin;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FixExecutor"/> class.
@@ -60,6 +61,7 @@ public sealed class FixExecutor
     /// <param name="protection">Never-modify protection gate. Roadmap i-110-protected-media.</param>
     /// <param name="logger">Diagnostics logger.</param>
     /// <param name="moves">Durable move reservations checked before dispatch.</param>
+    /// <param name="recycleBin">Optional durable recycle claims checked before dispatch.</param>
     public FixExecutor(
         IssueStore issues,
         IEnumerable<IFixer> fixers,
@@ -67,7 +69,8 @@ public sealed class FixExecutor
         TimeProvider timeProvider,
         Fixers.ProtectionService protection,
         ILogger<FixExecutor> logger,
-        MediaMoveStore? moves = null)
+        MediaMoveStore? moves = null,
+        RecycleBin? recycleBin = null)
     {
         _issues = issues;
         _fixers = fixers;
@@ -76,6 +79,7 @@ public sealed class FixExecutor
         _protection = protection;
         _logger = logger;
         _moves = moves;
+        _recycleBin = recycleBin;
     }
 
     /// <summary>
@@ -193,6 +197,15 @@ public sealed class FixExecutor
                 []);
         }
 
+        if (_recycleBin is not null && (_recycleBin.HasUnresolvedRename(primary.Path)
+            || plan.Companions.Any(companion => _recycleBin.HasUnresolvedRename(companion.Path))))
+        {
+            return new FixExecutionResult(
+                FixResult.Refused(FixReason.RecoveryRequired, new RecycleRenameNeedsReviewException().Message),
+                primary.Id,
+                []);
+        }
+
         var fixer = _fixers.FirstOrDefault(f => f.CanFix(primary.Type));
         if (fixer is null)
         {
@@ -296,6 +309,10 @@ public sealed class FixExecutor
                 FixReason.Unknown,
                 "Fix failed — a step timed out: " + ex.Message,
                 ex.ToString());
+        }
+        catch (RecycleRenameNeedsReviewException ex)
+        {
+            return FixResult.Refused(FixReason.RecoveryRequired, ex.Message);
         }
         catch (UnauthorizedAccessException ex)
         {

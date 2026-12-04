@@ -25,7 +25,8 @@ internal static class MediaMoveSourceCleanup
 
     internal static void Complete(MediaMovePlan plan, RecycleBin bin, LibraryGuard guard, ProtectionService protection, Action<Receipt> save, CancellationToken cancellationToken)
     {
-        if (plan.SourceCleanup is not { } cleanup || !Directory.Exists(cleanup.Source))
+        if (plan.SourceCleanup is not { } cleanup || !Directory.Exists(cleanup.Source)
+            || Scanners.SystemFolderFilter.ContainsProtectedEntries(cleanup.Source, cancellationToken))
         {
             return;
         }

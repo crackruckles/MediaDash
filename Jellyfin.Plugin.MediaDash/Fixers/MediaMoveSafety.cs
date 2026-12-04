@@ -91,9 +91,15 @@ internal static class MediaMoveSafety
         var errorCode = Marshal.GetLastWin32Error();
         // Separate Linux bind mounts can share a device number and still reject rename with EXDEV.
         var crossFilesystem = errorCode == (OperatingSystem.IsWindows() ? 17 : 18);
+        var cause = new Win32Exception(errorCode);
+        if (crossFilesystem)
+        {
+            throw new CrossFilesystemRenameException(cause);
+        }
+
         throw new IOException(
-            crossFilesystem ? UnsafeSourceDeletionMessage : "Not moved: the file could not be renamed into place without risking overwriting something, so it was left where it is. Check whether something already exists at the destination, then run a scan.",
-            new Win32Exception(errorCode));
+            "The rename did not report success. MediaDash cannot confirm which path now holds the file. Check both paths and any recovery record before trying again.",
+            cause);
     }
 
     internal static void Revalidate(Issue issue, LibraryGuard guard, ProtectionService protection, IssueStore issues, string source, string target, CancellationToken cancellationToken)
@@ -132,4 +138,6 @@ internal static class MediaMoveSafety
             || !PhysicalFileIdentity.TryRead(ancestor, out var targetId)
             || sourceId.Volume != targetId.Volume;
     }
+
+    internal sealed class CrossFilesystemRenameException(Exception cause) : IOException(UnsafeSourceDeletionMessage, cause);
 }

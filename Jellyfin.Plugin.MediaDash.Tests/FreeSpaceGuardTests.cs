@@ -121,4 +121,18 @@ public sealed class FreeSpaceGuardTests : IDisposable
         Assert.True(FreeSpaceGuard.HasEnoughFreeSpace(_tempFile, multiplier: 3));
         Assert.True(FreeSpaceGuard.HasEnoughFreeSpace(_tempFile, multiplier: 100));
     }
+    [Fact]
+    public void MissingDirectoryIsNotMeasuredAsItsContainingDrive()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "missing-bin");
+        Assert.False(FreeSpaceGuard.TryGetDiskSpace(missing, out _, out _));
+    }
+
+    [Fact]
+    public void NegativeReportedFreeSpaceIsUnknownNotAConfirmedShortfall()
+    {
+        var message = FreeSpaceGuard.DescribeShortfall(_tempFile, 2, availableBytes: -1);
+        Assert.Contains("couldn't determine", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Not enough free disk space", message, StringComparison.Ordinal);
+    }
 }

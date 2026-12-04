@@ -294,26 +294,7 @@ public sealed class MediaDashDb
             return Path.Combine(dataDir, "mediadash.db");
         }
 
-        // Mark the dir as cache-like so backup tools (rsync --exclude-caches, restic, borg, Time Machine
-        // via .nobackup patterns) skip our SQLite + probe cache + recycle bin by default. Spec:
-        // https://bford.info/cachedir/ — first line must be exactly the Signature: line with no BOM.
-        // Best-effort: if the tag write fails (read-only tmpfs, full disk), the plugin continues —
-        // don't block DB init on a non-critical backup-exclusion hint.
-        var tagPath = Path.Combine(dataDir, "CACHEDIR.TAG");
-        if (!File.Exists(tagPath))
-        {
-            try
-            {
-                File.WriteAllText(
-                    tagPath,
-                    "Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag created by MediaDash.\n# For information about cache directory tags see https://bford.info/cachedir/\n",
-                    new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Api.Diagnostics.Record("MediaDashDb.CachedirTag", "MediaDash could not write the CACHEDIR.TAG marker in its data folder ('" + tagPath + "'), so backup tools that skip cache folders will back it up too. MediaDash works normally. Details: " + ex.Message);
-            }
-        }
+        DurableBackupStorage.Check(dataDir);
 
         return Path.Combine(dataDir, "mediadash.db");
     }

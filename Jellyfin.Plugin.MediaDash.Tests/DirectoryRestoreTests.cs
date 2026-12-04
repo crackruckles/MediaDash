@@ -24,7 +24,7 @@ public sealed class DirectoryRestoreTests
     public void RecycleBinRestoreCollisionCheckAcceptsBothFileAndDirectory()
     {
         var src = File.ReadAllText(RepoFile("Jellyfin.Plugin.MediaDash", "Fixers", "RecycleBin.cs"));
-        var start = src.IndexOf("public void Restore(string recyclePath, string originalPath)", StringComparison.Ordinal);
+        var start = src.IndexOf("private void RestoreCore(string recyclePath, string originalPath, bool reuseHeldBatch)", StringComparison.Ordinal);
         Assert.True(start > 0, "RecycleBin.Restore method not found — has it been renamed?");
         var body = ExtractMethodBody(src, start);
 
@@ -37,14 +37,14 @@ public sealed class DirectoryRestoreTests
     public void RecycleBinRestoreDetectsDirectorySourceAndForwardsFlagToMove()
     {
         var src = File.ReadAllText(RepoFile("Jellyfin.Plugin.MediaDash", "Fixers", "RecycleBin.cs"));
-        var start = src.IndexOf("public void Restore(string recyclePath, string originalPath)", StringComparison.Ordinal);
+        var start = src.IndexOf("private void RestoreCore(string recyclePath, string originalPath, bool reuseHeldBatch)", StringComparison.Ordinal);
         Assert.True(start > 0);
         var body = ExtractMethodBody(src, start);
 
         // Directory detection + explicit flag pass-through are the mechanism that lets
         // MoveAcrossVolumes pick the right primitive (Directory.Move) for directory entries.
         Assert.Contains("Directory.Exists(recyclePath)", body);
-        Assert.Contains("MoveAcrossVolumes(recyclePath, originalPath, sourceIsDir)", body);
+        Assert.Contains("RenameJournaled(originalPath, batch, recyclePath, originalPath, sourceIsDir, reuseHeldBatch: reuseHeldBatch)", body);
     }
 
     [Theory]

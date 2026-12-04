@@ -15,6 +15,9 @@ public sealed class RecycleBinDiskInfo
     /// <summary>Gets or sets the current free-space on the volume in bytes.</summary>
     public long FreeBytes { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the capacity was measured. Unknown is not zero free bytes.</summary>
+    public bool CapacityMeasured { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the volume has at least 5 GB free — the save-time floor. When false, the frontend refuses the save and shows the shortcut back to the Recycle bin settings.</summary>
     public bool MeetsFiveGbMinimum { get; set; }
 

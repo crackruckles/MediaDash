@@ -25,6 +25,17 @@ The Jellyfin plugin catalog also shows the changelog for each version — open *
 - Synology `@eaDir`, `#recycle` and `#snapshot` folders, QNAP thumbnails, Windows `$RECYCLE.BIN`, macOS `.DS_Store` and `._` files, other hidden folders, and folders excluded with Jellyfin's `.ignore` file are no longer reported as orphaned debris or treated as media. A folder left with nothing but these is now cleaned up like any empty folder. Findings already reported inside them are removed shortly after Jellyfin starts and are never fixed. (#102)
 - A run that skips approved Jellyfin metadata folders now says they changed since the scan or hold files Jellyfin doesn't manage, instead of saying their library is disabled. (#86)
 
+## 1.0.8.3 (unreleased candidate)
+
+- Ignore NAS-generated media cache entries without treating protected recycle and snapshot subtrees as empty; block unsafe parent-folder cleanups and moves, including stale approvals.
+- Keep recovery records after an unconfirmed network rename and shield items needing review from automatic expiry, deletion, retry and restore.
+- Recheck visible library mounts before writing; keep scan findings when a mount drops or changes rather than treating missing media as a completed cleanup.
+- Show read-only or unverified access without writing a probe by default; optionally test write/rename/delete in an administrator-prepared disposable folder.
+- Use caller-visible free space on actual storage paths and distinguish an unavailable capacity check from confirmed low space.
+- Preserve backup coverage of durable MediaDash state by removing only the exact legacy MediaDash cache tag; document how to back up and recover the DB and recycle roots.
+- Report effective FFmpeg/FFprobe capabilities and require an explicit setting before falling back to software encoding.
+- Improve Light-theme contrast and menu, dialog, and setup layout at narrow widths.
+
 ## 1.0.8.2 (2026-11-27)
 
 ### Features and improvements

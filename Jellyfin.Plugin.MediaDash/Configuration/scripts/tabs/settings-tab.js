@@ -533,6 +533,8 @@
                         '<div class="mdInsetRow" style="gap:14px;flex-wrap:wrap;">' +
                             '<label for="mdEncoder" title="CPU (software) produces the best quality per bit but is much slower. GPUs are much faster but the file is slightly larger for the same quality. Auto lets Jellyfin pick the first available GPU." style="font-size:12.5px;font-weight:600;color:var(--md-label);">Encoder</label>' +
                             '<select is="emby-select" id="mdEncoder" class="emby-select-withcolor emby-select" style="max-width:26em;flex:1 1 12em;min-width:0;"></select>' +
+                                        '<label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="mdAllowSoftwareFallback" /><span>Allow software encoding if requested hardware encoding is unavailable or fails</span></label>' +
+                                        '<div id="mdMediaToolsStatus" class="mdFieldHint" aria-live="polite"></div>' +
                             '<span class="mdFieldHint" style="margin:0;flex:1 1 100%;">Falls back to software automatically if a hardware encode fails.</span>' +
                         '</div>' +
                         '<details class="mdAdvanced">' +
@@ -1828,6 +1830,7 @@
                 view.querySelector('#mdSkipHdr').checked = c.SkipHdrContent;
                 view.querySelector('#mdQualityScanAudiobooks').checked = !!c.QualityScanAudiobooks;
                 populateEncoderOptions(c.UseHardwareEncoder, c.PreferredGpuIndex);
+                view.querySelector('#mdAllowSoftwareFallback').checked = !!c.AllowSoftwareEncodingFallback;
                 view.querySelector('#mdFileTypes').value = (c.ReencodeFileTypes || []).join(', ');
                 view.querySelector('#mdTolerance').value = c.QualityTolerancePercent;
                 view.querySelector('#mdMinSavingsPct').value = c.QualityMinSavingsPercent || 0;
@@ -1893,6 +1896,16 @@
                 if (!mdSettingsDirty) mdConfigLoaded = false;
                 if (deps.recycleTab) deps.recycleTab.refreshInfo();
                 deps.loadEnv().then(function (env) {
+                    var tools = env && env.MediaTools;
+                    var mediaStatus = deps.view.querySelector('#mdMediaToolsStatus');
+                    if (mediaStatus && tools) {
+                        mediaStatus.textContent = 'Jellyfin process: ' + tools.Architecture
+                            + ' · FFmpeg: ' + (tools.FfmpegVersion || 'not verified')
+                            + ' · FFprobe: ' + (tools.FfprobeVersion || 'not verified')
+                            + ' · Media process limit: ' + tools.ConcurrentMediaProcessLimit
+                            + (tools.HardwareEncoderListingVerified ? ' · Available in this FFmpeg build (device not tested): ' + (tools.HardwareEncoders.join(', ') || 'none') : '');
+                    }
+
                     deps.applySubtitleProviderHint(deps.view.querySelector('#mdProviderHint'), env);
                 });
                 populateLanguageDatalist();
@@ -2013,6 +2026,7 @@
                 c.TargetContainer = view.querySelector('#mdContainer').value;
                 var encConf = deps.encoderValueToConfig(view.querySelector('#mdEncoder').value);
                 c.UseHardwareEncoder = encConf.useHw;
+                c.AllowSoftwareEncodingFallback = !!view.querySelector('#mdAllowSoftwareFallback').checked;
                 c.PreferredGpuIndex = encConf.gpuIndex;
                 c.SoftwareEncodePreset = view.querySelector('#mdEncodePreset').value;
                 c.MinScanFileSizeMb = parseInt(view.querySelector('#mdMinSize').value, 10) || 0;
@@ -2180,7 +2194,7 @@
                     });
                 };
                 return deps.api(url).then(function (info) {
-                    if (!forceSaveDespiteLowSpace && info && info.MeetsFiveGbMinimum === false) {
+                    if (!forceSaveDespiteLowSpace && info && info.CapacityMeasured !== false && info.MeetsFiveGbMinimum === false) {
                         showBinDiskWarning(info, c, binPath);
                         // showBinDiskWarning stashes a "Save anyway" closure — treat as cancelled
                         // for the UI-08 scan-after-save flow; the user hasn't actually committed.
