@@ -98,6 +98,15 @@ internal static class SystemFolderFilter
     {
         var pending = new Stack<(DirectoryInfo Directory, bool InRegenerable)>();
         var start = new DirectoryInfo(root);
+        var mounts = LinuxMountBoundaries.ReadCurrent();
+        if (destructiveInspection && OperatingSystem.IsLinux()
+            && LinuxMountBoundaries.BlocksRecursiveAction(Path.TrimEndingDirectorySeparator(start.FullName), mounts, includeDirectoryMount: true))
+        {
+            // Includes ordinary-named directory and file mounts, including bind mounts from
+            // the same device. Do not touch any child of an unverified recursive target.
+            throw new IOException("Cannot safely inspect this folder recursively: a Linux mount is present or could not be ruled out.");
+        }
+
         if ((start.Attributes & FileAttributes.ReparsePoint) != 0 || (!preserveIgnore && !includeUnknownHidden && HasDotIgnore(root)))
         {
             if (destructiveInspection)
@@ -116,6 +125,13 @@ internal static class SystemFolderFilter
             foreach (var entry in current.Directory.EnumerateFileSystemInfos("*", options))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (mounts?.Contains(entry.FullName) == true)
+                {
+                    // A separately configured library may scan this as its own root, but a
+                    // parent library must not implicitly cross the mount.
+                    continue;
+                }
+
                 if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
                 {
                     if (destructiveInspection)
@@ -181,7 +197,11 @@ internal static class SystemFolderFilter
         try
         {
             return EnumerateEntries(directory, true, false, preserveIgnore, false, cancellationToken)
-                .Any(entry => IsProtectedEntry(entry, preserveIgnore) || (!preserveIgnore && entry is DirectoryInfo && HasDotIgnore(entry.FullName)));
+                .Any(entry => IsProtectedEntry(entry, preserveIgnore) || (!preserveIgnore && entry is DirectoryInfo && HasDotIgnore(entry.FullName)))
+                || (OperatingSystem.IsLinux() && LinuxMountBoundaries.BlocksRecursiveAction(
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
+                    LinuxMountBoundaries.ReadCurrent(),
+                    includeDirectoryMount: true));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

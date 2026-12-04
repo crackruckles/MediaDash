@@ -519,9 +519,11 @@ public sealed class RecycleBin
         // whitelisted path works for both.
         lock (RenameJournalGate)
         {
-            RequireResolvedBatch(TryGetBatchOf(recyclePath) ?? throw new IOException("Cannot confirm the recycle batch for this deletion."), _defaultRoot);
+            var batch = TryGetBatchOf(recyclePath) ?? throw new IOException("Cannot confirm the recycle batch for this deletion.");
+            RequireResolvedBatch(batch, _defaultRoot);
             if (Directory.Exists(recyclePath))
             {
+                Scanners.LinuxMountBoundaries.RequireOwnedDirectoryAction(recyclePath, Path.GetDirectoryName(batch)!);
                 Directory.Delete(recyclePath, recursive: true);
                 _logger.LogInformation("Permanently deleted bin folder {Recycle}", recyclePath);
                 return;
@@ -1034,6 +1036,7 @@ public sealed class RecycleBin
 
         var seen = new HashSet<string>(comparer);
         var plan = new List<EmptyPlanLocation>();
+        var mounts = Scanners.LinuxMountBoundaries.ReadCurrent();
         foreach (var candidate in roots)
         {
             string root;
@@ -1069,7 +1072,9 @@ public sealed class RecycleBin
                 var batch = Path.TrimEndingDirectorySeparator(child);
                 var qualifies = IsOwnedBatchDirectory(batch, defaultRoot)
                     || ((IsMediaDashBatchName(batch) || IsLegacyBatchName(batch)) && (isDefault || referenced.Contains(batch)));
-                if (!qualifies || BatchNeedsReview(batch, defaultRoot) || LibraryGuard.HasReparsePoints(batch))
+                if (!qualifies || BatchNeedsReview(batch, defaultRoot)
+                    || (OperatingSystem.IsLinux() && Scanners.LinuxMountBoundaries.BlocksOwnedDirectoryAction(batch, root, mounts))
+                    || LibraryGuard.HasReparsePoints(batch))
                 {
                     continue;
                 }
@@ -1113,6 +1118,7 @@ public sealed class RecycleBin
                     {
                         if (!BatchNeedsReview(dir, _defaultRoot))
                         {
+                            Scanners.LinuxMountBoundaries.RequireOwnedDirectoryAction(dir, Path.GetDirectoryName(dir)!);
                             Directory.Delete(dir, recursive: true);
                         }
                     }
@@ -1126,7 +1132,7 @@ public sealed class RecycleBin
                 }
                 catch (IOException ex)
                 {
-                    _lastEmptyError ??= "Could not empty '" + dir + "' from the recycle bin. A file in it may be open in another program; close it and empty the bin again. Details: " + ex.Message;
+                    _lastEmptyError ??= "Could not empty '" + dir + "' from the recycle bin. Check storage availability and whether another program has it open, then empty the bin again. Details: " + ex.Message;
                     _logger.LogWarning(ex, "I/O error deleting {Dir}", dir);
                     Api.Diagnostics.Record("RecycleBin.IOError", _lastEmptyError);
                 }
@@ -1165,6 +1171,7 @@ public sealed class RecycleBin
                 {
                     if (!BatchNeedsReview(dir, _defaultRoot) && Directory.GetLastWriteTimeUtc(dir) < cutoff)
                     {
+                        Scanners.LinuxMountBoundaries.RequireOwnedDirectoryAction(dir, Path.GetDirectoryName(dir)!);
                         Directory.Delete(dir, recursive: true);
                         _logger.LogInformation("Purged expired recycle bin folder {Dir}", dir);
                     }
@@ -1173,7 +1180,7 @@ public sealed class RecycleBin
             catch (IOException ex)
             {
                 _logger.LogWarning(ex, "Could not purge recycle bin folder {Dir}", dir);
-                Api.Diagnostics.Record("RecycleBin.PurgeFailed", "An expired recycle bin folder ('" + dir + "') could not be deleted. A file in it may be open in another program; MediaDash will try again later. Details: " + ex.Message);
+                Api.Diagnostics.Record("RecycleBin.PurgeFailed", "An expired recycle bin folder ('" + dir + "') could not be deleted. Check storage availability and whether another program has it open; MediaDash will try again later. Details: " + ex.Message);
             }
             catch (UnauthorizedAccessException ex)
             {

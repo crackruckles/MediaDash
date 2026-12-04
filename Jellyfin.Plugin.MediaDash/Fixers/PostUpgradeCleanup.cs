@@ -94,6 +94,7 @@ public sealed class PostUpgradeCleanup
                     long folderBytes = 0;
                     try
                     {
+                        Scanners.LinuxMountBoundaries.RequireOwnedDirectoryAction(dir, trickplayRoot);
                         if (LibraryGuard.HasReparsePointAncestor(dir)
                             || Directory.EnumerateFileSystemEntries(dir, "*", SearchOption.AllDirectories)
                                 .Any(entry => (File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0))
@@ -108,6 +109,7 @@ public sealed class PostUpgradeCleanup
 
                         if (!preview)
                         {
+                            Scanners.LinuxMountBoundaries.RequireOwnedDirectoryAction(dir, trickplayRoot);
                             Directory.Delete(dir, recursive: true);
                         }
 
