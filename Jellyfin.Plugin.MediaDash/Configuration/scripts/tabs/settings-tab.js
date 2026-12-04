@@ -1311,8 +1311,17 @@
                 if (!control || !popover || !filter) return;
 
                 function open() {
+                    var rect = control.getBoundingClientRect();
+                    var viewport = window.visualViewport;
+                    var top = viewport ? viewport.offsetTop : 0;
+                    var height = viewport ? viewport.height : window.innerHeight;
+                    var above = rect.top - top - 16;
+                    var below = top + height - rect.bottom - 16;
+                    var opensAbove = below < height * .55 && above > below;
+                    popover.classList.toggle('mdJumpAbove', opensAbove);
+                    popover.style.setProperty('--md-jump-room', Math.max(0, opensAbove ? above : below) + 'px');
                     popover.classList.add('mdJumpOpen');
-                    deps.lifetime.timeout(function () { filter.focus(); filter.select(); }, 0);
+                    deps.lifetime.timeout(function () { filter.focus({ preventScroll: true }); filter.select(); }, 0);
                 }
                 function close() {
                     popover.classList.remove('mdJumpOpen');
