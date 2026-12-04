@@ -1,0 +1,19 @@
+{
+  "caseId": "media-docker-smoke",
+  "sourceDigest": "c8fb9e5b81cc96f4bbe3906d92c53973df263f870b039ca14950d6654356b541",
+  "environment": "December 4, 2026. Frozen product commit 80a579b3a30f68556b837c397dc83c6a23e153a0. Version-stamped ZIP SHA256 85dfbdea555875467823617948638b421b503ecc2e2e9a9ed5c1d9973133a45f and packaged DLL SHA256 68adc84c9f409d9a6eef40fbb5c889880d95033506be6ca662a9111c587d543c verified inside disposable mdtest-docker CT 112. Fresh config, cache, and installer-equivalent plugin metadata per pinned image; loopback endpoints only and no media mounts. Golden restored and guest confirmed stopped. Startup and settings route only; no scan, repair, or media workflows certified.",
+  "checks": [
+    {
+      "name": "docker-10.11",
+      "passed": true,
+      "skipped": false,
+      "result": "version=10.11.11 image=jellyfin/jellyfin@sha256:aefb67e6a7ff1debdd154a78a7bbb780fd0c873d8639210a7f6a2016ad2b35db health=Healthy loaded=1 configpage=200 matched=1 MediaDashErrors=0"
+    },
+    {
+      "name": "docker-12",
+      "passed": true,
+      "skipped": false,
+      "result": "version=12.4.0 image=jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771 health=Healthy loaded=1 configpage=200 matched=1 MediaDashErrors=0"
+    }
+  ]
+}

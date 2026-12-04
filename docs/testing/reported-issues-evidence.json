@@ -76,8 +76,8 @@
       "sha256": "fdb26b2ccea2d9eef4953a80221febbd376914c48e717414270864a8ba7652f8"
     },
     "media-docker-smoke": {
-      "artifact": "docs/testing/reported-issues-evidence/media-docker-smoke-20261127b.json",
-      "sha256": "cfae9d7d10d76e7e87910a14bcfcceaed366563944abb3fb5d374df2a4efc94a"
+      "artifact": "docs/testing/reported-issues-evidence/media-docker-smoke-20261204-rc2.json",
+      "sha256": "1aabd17b91fc6ca7202532e76915654c6f9f3757e9a7a428b1a74724d2db5032"
     },
     "issue-43": {
       "artifact": "docs/testing/reported-issues-evidence/issue-43-20261110.json",
