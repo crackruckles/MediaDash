@@ -376,12 +376,12 @@
                 doRecycle: 'Re-encode to the quality ceiling — original kept in recycle bin', doPermanent: 'Re-encode to the quality ceiling — original deleted permanently'
             },
             SubtitleLanguage: {
-                title: 'Subtitles', hint: 'Strip unwanted-language subtitle tracks and (optionally) trim embedded fonts from .ass sidecars. Rebuilds the video file at the same path; the pre-edit copy goes to the recycle bin as a safety net.', color: '#8b5cf6', icon: 'subtitles',
+                title: 'Unwanted subtitle tracks', hint: 'Strip unwanted-language subtitle tracks and (optionally) trim embedded fonts from .ass sidecars. Rebuilds the video file at the same path; the pre-edit copy goes to the recycle bin as a safety net.', color: '#8b5cf6', icon: 'subtitles',
                 action: 'Clean up subtitles', actionHint: 'Queues removal of unwanted subtitle tracks (and font-optimize passes when enabled) for the next fix run. The file is rebuilt at the same path — the pre-edit copy goes to the recycle bin so you can revert.', approveAll: 'Clean up all {0} files shown',
                 doRecycle: 'Rebuild file without unwanted subtitle tracks — pre-edit copy kept in recycle bin', doPermanent: 'Rebuild file without unwanted subtitle tracks — pre-edit copy deleted permanently'
             },
             SubtitleFonts: {
-                title: 'Subtitles', hint: 'Embedded fonts in .ass sidecar subtitles that no style actually uses.', color: '#8b5cf6', icon: 'subtitles',
+                title: 'Unused subtitle fonts', hint: 'Embedded fonts in .ass sidecar subtitles that no style actually uses.', color: '#8b5cf6', icon: 'subtitles',
                 action: 'Strip unused fonts', actionHint: 'Rewrites the .ass file with only the fonts your styles reference. Contents-only edit — the file stays a valid subtitle.', approveAll: 'Strip fonts from all {0} shown'
             },
             OrphanedDebris: {

@@ -1,4 +1,5 @@
 {
+    "diagnosticsScrollHint": "Seitlich scrollen, um alle Spalten zu sehen.",
     "tagline":  "Hält Ihre Bibliothek schlank und abspielbar — findet doppelte Kopien, defekte Dateien, übergroße Encodes und unerwünschte Sprachtonspuren und behebt sie sicher.",
     "scanIdle":  "Letzter Scan: {0}",
     "scanNever":  "Es wurde noch kein Scan ausgeführt. Klicken Sie auf \"Jetzt scannen\", um Ihre Bibliotheken zu prüfen.",
@@ -100,7 +101,7 @@
                                   "doPermanent":  "Auf Qualitätsobergrenze neu kodieren — Original endgültig löschen"
                               },
                   "SubtitleLanguage":  {
-                                           "title":  "Unerwünschte Untertitel",
+                                           "title":  "Unerwünschte Untertitelspuren",
                                            "hint":  "Untertitel in Sprachen, die Sie nicht behalten.",
                                            "action":  "Untertitel entfernen",
                                            "actionHint":  "Reiht die Entfernung der unerwünschten Untertitelspuren für den nächsten Korrekturlauf ein.",

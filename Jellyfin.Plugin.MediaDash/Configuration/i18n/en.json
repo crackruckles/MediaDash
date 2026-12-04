@@ -78,6 +78,7 @@
     "diagnosticsMaxNetwork": "Max network",
     "diagnosticsMaxRam": "Max RAM",
     "diagnosticsMaxGpu": "Max GPU",
+    "diagnosticsScrollHint": "Scroll sideways to see all columns.",
     "diagnosticsPeaksHint": "Sampled host/container peaks. I/O combines reads and writes; network combines receive and send.",
     "diagnosticsLoadFailed": "Diagnostics could not be loaded. Refresh to try again.",
     "movePreviewLabel": "Review complete move",
@@ -193,7 +194,7 @@
                                   "doPermanent":  "Re-encode to the quality ceiling — original deleted permanently"
                               },
                   "SubtitleLanguage":  {
-                                           "title":  "Subtitles",
+                                           "title":  "Unwanted subtitle tracks",
                                            "hint":  "Strip unwanted-language subtitle tracks and (optionally) trim embedded fonts from .ass sidecars.",
                                            "action":  "Clean up subtitles",
                                            "actionHint":  "Queues removal of unwanted subtitle tracks (and font-optimize passes when enabled) for the next fix run.",
@@ -202,7 +203,7 @@
                                            "doPermanent":  "Remove unwanted subtitle tracks — original deleted permanently"
                                        },
                   "SubtitleFonts":  {
-                                        "title":  "Subtitles",
+                                        "title":  "Unused subtitle fonts",
                                         "hint":  "Embedded fonts in .ass sidecar subtitles that no style actually uses.",
                                         "action":  "Strip unused fonts",
                                         "actionHint":  "Rewrites the .ass file with only the fonts your styles reference. Contents-only edit — the file stays a valid subtitle.",

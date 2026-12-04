@@ -1,4 +1,5 @@
 {
+    "diagnosticsScrollHint": "Role para os lados para ver todas as colunas.",
     "tagline":  "Mantém sua biblioteca enxuta e reproduzível — encontra cópias duplicadas, arquivos quebrados, codificações grandes demais e faixas de idioma indesejadas e as corrige com segurança.",
     "scanIdle":  "Última varredura: {0}",
     "scanNever":  "Nenhuma varredura foi executada ainda. Clique em \"Varrer agora\" para verificar suas bibliotecas.",
@@ -100,7 +101,7 @@
                                   "doPermanent":  "Recodificar até o teto de qualidade — original excluído permanentemente"
                               },
                   "SubtitleLanguage":  {
-                                           "title":  "Legendas indesejadas",
+                                           "title":  "Faixas de legenda indesejadas",
                                            "hint":  "Legendas em idiomas que você não mantém.",
                                            "action":  "Remover legendas",
                                            "actionHint":  "Coloca a remoção das faixas de legenda indesejadas na fila para a próxima execução.",

@@ -148,6 +148,7 @@
 #MediaDashConfigPage .mdJumpRow .material-icons {
     font-size: 17px; color: var(--md-accent, var(--md-primary));
 }
+#MediaDashConfigPage[data-md-color-scheme="light"] .mdJumpRow .material-icons { color: var(--md-accent-light, var(--md-primary)); }
 #MediaDashConfigPage .mdJumpRowLabel { flex: 1; min-width: 0; }
 #MediaDashConfigPage .mdJumpRowMode {
     font: 500 11px 'IBM Plex Mono', monospace;

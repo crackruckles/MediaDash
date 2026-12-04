@@ -90,7 +90,7 @@
             var html = errs.map(function (e, i) {
                 var meta = errorMeta(e.Source);
                 var countBadge = (e.Count || 1) > 1
-                    ? '<span class="mdBadge" style="background:rgba(239,68,68,.35);color:#fff;margin-left:.4em;">×' + e.Count + '</span>'
+                    ? '<span class="mdBadge" style="background:rgba(239,68,68,.35);color:var(--md-ink);margin-left:.4em;">×' + e.Count + '</span>'
                     : '';
                 var timeText = (e.Count || 1) > 1 && e.LastAtUtc
                     ? new Date(e.AtUtc).toLocaleString() + ' → ' + new Date(e.LastAtUtc).toLocaleTimeString()
@@ -135,7 +135,7 @@
                     : '';
                 return '<div class="mdCard mdFade" style="margin:.5em 0;border-left:4px solid #ef4444;">' +
                     '<div style="display:flex;justify-content:space-between;gap:1em;flex-wrap:wrap;align-items:flex-start;">' +
-                    '<span style="font-weight:600;flex:1;min-width:0;"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;color:#ef4444;margin-right:.3em;">' + meta.icon + '</span>' + esc(meta.title) + countBadge + '</span>' +
+                    '<span style="font-weight:600;flex:1;min-width:0;"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;color:var(--md-text-danger);margin-right:.3em;">' + meta.icon + '</span>' + esc(meta.title) + countBadge + '</span>' +
                     '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto;">' +
                     '<span class="fieldDescription" style="font-size:.82em;">' + timeText + '</span>' +
                     actionButton +

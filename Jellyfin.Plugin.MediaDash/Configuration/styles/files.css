@@ -211,7 +211,10 @@
     border-radius: 6px;
     padding: 1.25em;
     max-width: 32em;
-    width: 90%;
+    width: min(90%, 32em);
+    box-sizing: border-box;
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
     display: flex;
     flex-direction: column;
     gap: .75em;
@@ -223,6 +226,7 @@
 }
 .mdDialogActions {
     display: flex;
+    flex-wrap: wrap;
     gap: .5em;
     justify-content: flex-end;
 }

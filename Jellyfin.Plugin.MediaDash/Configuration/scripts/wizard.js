@@ -194,7 +194,7 @@
                         return !f.CollectionType || f.CollectionType === 'movies' || f.CollectionType === 'tvshows';
                     });
                     if (!eligible.length) {
-                        el.innerHTML = '<div class="fieldDescription" style="color:#f59e0b;">No movie or TV libraries are configured yet. Add one in Dashboard → Libraries, then re-open this wizard from Settings → Maintenance.</div>';
+                        el.innerHTML = '<div class="fieldDescription" style="color:var(--md-text-warn);">No movie or TV libraries are configured yet. Add one in Dashboard → Libraries, then re-open this wizard from Settings → Maintenance.</div>';
                         return;
                     }
                     // Empty enabled = "all" by convention elsewhere; pre-tick everything so the checkboxes reflect that.
@@ -661,30 +661,30 @@
                     deps.api('LibraryAccessCheck').then(function (results) {
                         btn.disabled = false;
                         if (!results.length) {
-                            resultsEl.innerHTML = '<div class="fieldDescription" style="color:#f59e0b;">No libraries are configured yet. Add a movie or TV library in Dashboard → Libraries first.</div>';
+                            resultsEl.innerHTML = '<div class="fieldDescription" style="color:var(--md-text-warn);">No libraries are configured yet. Add a movie or TV library in Dashboard → Libraries first.</div>';
                             return;
                         }
                         var html = '';
                         results.forEach(function (r) {
                             var ok = r.CanRead && r.CanWrite;
-                            var icon = ok ? '<span class="material-icons" style="color:#22c55e;font-size:1.1em;vertical-align:-3px;">check_circle</span>'
-                                          : '<span class="material-icons" style="color:#ef4444;font-size:1.1em;vertical-align:-3px;">error</span>';
+                            var icon = ok ? '<span class="material-icons" style="color:var(--md-text-success-bright);font-size:1.1em;vertical-align:-3px;">check_circle</span>'
+                                          : '<span class="material-icons" style="color:var(--md-text-danger);font-size:1.1em;vertical-align:-3px;">error</span>';
                             html += '<div style="padding:.35em .5em;border-left:3px solid ' + (ok ? '#22c55e' : '#ef4444') + ';background:rgba(255,255,255,.03);margin-bottom:.3em;border-radius:4px;">' +
                                 icon + ' <strong>' + deps.esc(r.Name) + '</strong> ' +
                                 '<span style="font-family:monospace;color:rgba(255,255,255,.6);">' + deps.esc(r.Path) + '</span>' +
-                                (ok ? '' : '<div class="fieldDescription" style="margin:.25em 0 0;color:#fca5a5;">' + deps.esc(r.Error || 'Access denied') + '</div>') +
+                                (ok ? '' : '<div class="fieldDescription" style="margin:.25em 0 0;color:var(--md-text-danger-soft);">' + deps.esc(r.Error || 'Access denied') + '</div>') +
                                 '</div>';
                         });
                         var failed = results.filter(function (r) { return !r.CanRead || !r.CanWrite; });
                         if (failed.length > 0) {
-                            html = '<div style="color:#ef4444;font-weight:600;margin-bottom:.4em;">' + failed.length + ' of ' + results.length + ' libraries are not fully accessible — fixes for files in those libraries will fail.</div>' + html;
+                            html = '<div style="color:var(--md-text-danger);font-weight:600;margin-bottom:.4em;">' + failed.length + ' of ' + results.length + ' libraries are not fully accessible — fixes for files in those libraries will fail.</div>' + html;
                         } else {
-                            html = '<div style="color:#22c55e;font-weight:600;margin-bottom:.4em;">All ' + results.length + ' libraries are readable and writable. You\'re good to go.</div>' + html;
+                            html = '<div style="color:var(--md-text-success-bright);font-weight:600;margin-bottom:.4em;">All ' + results.length + ' libraries are readable and writable. You\'re good to go.</div>' + html;
                         }
                         resultsEl.innerHTML = html;
                     }, function () {
                         btn.disabled = false;
-                        resultsEl.innerHTML = '<div class="fieldDescription" style="color:#ef4444;">Access check failed to run. Check the Errors tab.</div>';
+                        resultsEl.innerHTML = '<div class="fieldDescription" style="color:var(--md-text-danger);">Access check failed to run. Check the Errors tab.</div>';
                     });
                 });
 
@@ -705,7 +705,7 @@
                         deps.api('LibraryAccessCheck').then(function (results) {
                             btn.disabled = false;
                             if (!results.length) {
-                                summaryEl.innerHTML = '<span style="color:#f59e0b;">No libraries are configured yet — add one in Dashboard → Libraries first.</span>';
+                                summaryEl.innerHTML = '<span style="color:var(--md-text-warn);">No libraries are configured yet — add one in Dashboard → Libraries first.</span>';
                                 return;
                             }
 
@@ -722,12 +722,12 @@
                                 if (!group) { slot.innerHTML = ''; return; }
                                 var failures = group.filter(function (r) { return !r.CanRead || !r.CanWrite; });
                                 if (failures.length === 0) {
-                                    slot.innerHTML = '<span style="color:#22c55e;display:inline-flex;align-items:center;gap:.25em;" title="Jellyfin can read and write this library">' +
+                                    slot.innerHTML = '<span style="color:var(--md-text-success-bright);display:inline-flex;align-items:center;gap:.25em;" title="Jellyfin can read and write this library">' +
                                         '<span class="material-icons" style="font-size:1.05em;">check_circle</span>readable + writable</span>';
                                 } else {
                                     var first = failures[0];
                                     var tipText = (first.Error || 'Access denied') + (failures.length > 1 ? ' (+' + (failures.length - 1) + ' more location' + (failures.length > 2 ? 's' : '') + ')' : '');
-                                    slot.innerHTML = '<span style="color:#ef4444;display:inline-flex;align-items:center;gap:.25em;" title="' + deps.esc(tipText) + '">' +
+                                    slot.innerHTML = '<span style="color:var(--md-text-danger);display:inline-flex;align-items:center;gap:.25em;" title="' + deps.esc(tipText) + '">' +
                                         '<span class="material-icons" style="font-size:1.05em;">error</span>' +
                                         (failures.length === group.length ? 'no access' : failures.length + ' of ' + group.length + ' failed') +
                                         '</span>';
@@ -736,11 +736,11 @@
 
                             var totalFailed = results.filter(function (r) { return !r.CanRead || !r.CanWrite; }).length;
                             summaryEl.innerHTML = totalFailed > 0
-                                ? '<span style="color:#ef4444;">' + totalFailed + ' of ' + results.length + ' locations not fully accessible — hover an ✗ for details.</span>'
-                                : '<span style="color:#22c55e;">All ' + results.length + ' locations readable and writable.</span>';
+                                ? '<span style="color:var(--md-text-danger);">' + totalFailed + ' of ' + results.length + ' locations not fully accessible — hover an ✗ for details.</span>'
+                                : '<span style="color:var(--md-text-success-bright);">All ' + results.length + ' locations readable and writable.</span>';
                         }, function () {
                             btn.disabled = false;
-                            summaryEl.innerHTML = '<span style="color:#ef4444;">Access check failed to run.</span>';
+                            summaryEl.innerHTML = '<span style="color:var(--md-text-danger);">Access check failed to run.</span>';
                             deps.view.querySelectorAll('.mdLibAccessSlot').forEach(function (slot) { slot.innerHTML = ''; });
                         });
                     });
@@ -764,11 +764,11 @@
                                 '<span class="material-icons" style="color:' + color + ';font-size:1.05em;vertical-align:-3px;">' + icon + '</span> ' +
                                 '<strong>' + (ok ? 'Recycle bin is readable and writable' : 'Recycle bin access problem') + '</strong> ' +
                                 '<span style="font-family:monospace;opacity:.6;">' + deps.esc(r.Path || '') + '</span>' +
-                                (ok ? '' : '<div class="fieldDescription" style="margin:.2em 0 0;color:#fca5a5;">' + deps.esc(r.Error || 'Access denied') + '</div>') +
+                                (ok ? '' : '<div class="fieldDescription" style="margin:.2em 0 0;color:var(--md-text-danger-soft);">' + deps.esc(r.Error || 'Access denied') + '</div>') +
                                 '</div>';
                         }, function () {
                             btn.disabled = false;
-                            resultsEl.innerHTML = '<span style="color:#ef4444;">Access check failed to run.</span>';
+                            resultsEl.innerHTML = '<span style="color:var(--md-text-danger);">Access check failed to run.</span>';
                         });
                     });
                 }

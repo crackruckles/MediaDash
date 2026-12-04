@@ -246,7 +246,7 @@
     letter-spacing: -.03em;
 }
 #MediaDashConfigPage .mdHero {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
     gap: 22px; align-items: stretch;
 }
 
@@ -254,7 +254,7 @@
    task hint, 40px accent-tinted icon disc on the right. */
 #MediaDashConfigPage #mdCards {
     display: grid !important; gap: 22px !important;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
 }
 #MediaDashConfigPage .mdShortcut {
     background: var(--md-panel);

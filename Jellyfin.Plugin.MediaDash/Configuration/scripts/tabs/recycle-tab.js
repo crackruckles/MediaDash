@@ -360,7 +360,7 @@
             banner.innerHTML =
                 '<div class="mdCard mdFade" style="border-left:4px solid #f59e0b;padding:14px 18px;margin-bottom:14px;">' +
                     '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">' +
-                        '<span class="material-icons" style="color:#f59e0b;font-size:1.6em;">move_to_inbox</span>' +
+                        '<span class="material-icons" style="color:var(--md-text-warn);font-size:1.6em;">move_to_inbox</span>' +
                         '<div style="flex:1;min-width:20em;">' +
                             '<div style="font-weight:700;font-size:14px;margin-bottom:.35em;">' +
                                 esc(fmt(S.consolidateTitle, totalBatches, list.length, bytes(totalBytes))) +

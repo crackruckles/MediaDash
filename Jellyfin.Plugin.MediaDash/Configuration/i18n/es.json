@@ -1,4 +1,5 @@
 {
+    "diagnosticsScrollHint": "Desplázate de lado para ver todas las columnas.",
     "tagline":  "Mantiene tu biblioteca ligera y reproducible — encuentra copias duplicadas, archivos rotos, codificaciones sobredimensionadas y pistas de idioma no deseadas, y las arregla de forma segura.",
     "scanIdle":  "Último escaneo: {0}",
     "scanNever":  "Aún no se ha ejecutado ningún escaneo. Haz clic en \"Escanear ahora\" para revisar tus bibliotecas.",
@@ -100,7 +101,7 @@
                                   "doPermanent":  "Recodificar al techo de calidad — original eliminado permanentemente"
                               },
                   "SubtitleLanguage":  {
-                                           "title":  "Subtítulos no deseados",
+                                           "title":  "Pistas de subtítulos no deseadas",
                                            "hint":  "Subtítulos en idiomas que no conservas.",
                                            "action":  "Eliminar subtítulos",
                                            "actionHint":  "Encola la eliminación de las pistas de subtítulos no deseadas para la próxima ejecución.",

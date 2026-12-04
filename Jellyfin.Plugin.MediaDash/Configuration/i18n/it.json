@@ -1,4 +1,5 @@
 {
+    "diagnosticsScrollHint": "Scorri orizzontalmente per vedere tutte le colonne.",
     "tagline":  "Mantiene la tua libreria snella e riproducibile — trova copie duplicate, file danneggiati, codifiche sovradimensionate e tracce di lingua non desiderate, poi le sistema in sicurezza.",
     "scanIdle":  "Ultima scansione: {0}",
     "scanNever":  "Nessuna scansione ancora eseguita. Fai clic su \"Scansiona ora\" per controllare le tue librerie.",
@@ -100,7 +101,7 @@
                                   "doPermanent":  "Ricodifica al tetto di qualità — originale eliminato definitivamente"
                               },
                   "SubtitleLanguage":  {
-                                           "title":  "Sottotitoli indesiderati",
+                                           "title":  "Tracce di sottotitoli indesiderate",
                                            "hint":  "Sottotitoli in lingue che non conservi.",
                                            "action":  "Rimuovi sottotitoli",
                                            "actionHint":  "Mette in coda la rimozione delle tracce di sottotitoli indesiderate per la prossima esecuzione.",

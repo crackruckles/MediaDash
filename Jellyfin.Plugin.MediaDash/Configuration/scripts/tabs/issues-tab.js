@@ -276,13 +276,13 @@
                 var t = strings.types[i.Type] || { title: i.Type, color: '#888' };
                 var isQueued = i.Status === 'Queued';
                 var statusBadge = isQueued
-                    ? '<span class="mdBadge" style="background:rgba(0,164,220,.35);color:#fff;">queued</span> '
+                    ? '<span class="mdBadge" style="background:rgba(0,164,220,.35);color:var(--md-ink);">queued</span> '
                     : '';
                 // "You restored this before" badge: rendered on any Detected row whose (path, type)
                 // is in the restored_paths table. Tells the user why the row isn't auto-queuing
                 // even though the type is set to Automatic — MediaDash won't override their restore.
                 var restoredBadge = i.WasPreviouslyRestored
-                    ? '<span class="mdBadge" style="background:rgba(245,158,11,.20);color:#fbbf24;border:1px solid rgba(245,158,11,.5);" title="MediaDash will not auto-fix this file again because you restored it before. Click Approve to fix it anyway, or Ignore this to stop seeing it.">↩ you restored this before</span> '
+                    ? '<span class="mdBadge" style="background:rgba(245,158,11,.20);color:var(--md-text-warn-soft);border:1px solid rgba(245,158,11,.5);" title="MediaDash will not auto-fix this file again because you restored it before. Click Approve to fix it anyway, or Ignore this to stop seeing it.">↩ you restored this before</span> '
                     : '';
                 // UI-01: issues can carry data-loss warnings (e.g. unwanted-subtitle fix will also drop
                 // bitmap subs that the container can't hold under a copy-only remux). The scanner marks the
@@ -293,7 +293,7 @@
                 // closed the issue without changing anything. The tooltip carries the last fix result.
                 var cameBack = i.TimesFixedBefore > 0;
                 var recurBadge = cameBack
-                    ? '<span class="mdBadge" style="background:rgba(245,158,11,.20);color:#fbbf24;border:1px solid rgba(245,158,11,.5);" title="' +
+                    ? '<span class="mdBadge" style="background:rgba(245,158,11,.20);color:var(--md-text-warn-soft);border:1px solid rgba(245,158,11,.5);" title="' +
                         esc('This was fixed ' + (i.TimesFixedBefore === 1 ? 'once' : i.TimesFixedBefore + ' times') + ' before and came back. Something outside MediaDash may be recreating it (Sonarr / Radarr, Jellyfin metadata saving, a sync tool), or the last fix changed nothing.' +
                             (i.LastFixedBeforeMessage ? ' Last fix' + (i.LastFixedBeforeAtUtc ? ' (' + new Date(i.LastFixedBeforeAtUtc).toLocaleString() + ')' : '') + ': ' + i.LastFixedBeforeMessage : '')) +
                         '">⟳ came back after ' + (i.TimesFixedBefore === 1 ? 'a fix' : i.TimesFixedBefore + ' fixes') + '</span> '
@@ -301,7 +301,7 @@
                 var warnings = Array.isArray(i.Warnings) ? i.Warnings : [];
                 var blockingWarnings = warnings.filter(function (w) { return w && w.Blocking; });
                 var warningBadge = blockingWarnings.length
-                    ? '<span class="mdBadge" style="background:rgba(239,68,68,.25);color:#fecaca;border:1px solid rgba(239,68,68,.6);" title="Approving this fix also removes something that cannot be restored by the normal recycle-bin round-trip. Read the warning below.">⚠ needs review</span> '
+                    ? '<span class="mdBadge" style="background:rgba(239,68,68,.25);color:var(--md-text-danger-pale);border:1px solid rgba(239,68,68,.6);" title="Approving this fix also removes something that cannot be restored by the normal recycle-bin round-trip. Read the warning below.">⚠ needs review</span> '
                     : '';
                 var verifyBtn = '';
                 var isManagedArtwork = i.Type === 'CorruptArtwork';
@@ -329,7 +329,7 @@
                         '<button is="emby-button" type="button" class="raised mdUndoAction" data-id="' + i.Id + '" style="font-size:80%;" title="' + esc(strings.undoActionHint) + '"><span class="material-icons" style="font-size:1em;vertical-align:-2px;margin-right:.25em;">undo</span><span>' + esc(strings.undoAction) + '</span></button>' +
                         '<button is="emby-button" type="button" class="raised mdDismiss" data-id="' + i.Id + '" style="font-size:80%;"><span>' + esc(strings.dismiss) + '</span></button>';
                     if (i.LastAttemptSuccess === false) {
-                        actionHint = '<span class="material-icons" style="font-size:15px;vertical-align:middle;color:#ef4444;">error_outline</span> Retry on next fix run — the last attempt failed. Details below. Dismiss to stop retrying.';
+                        actionHint = '<span class="material-icons" style="font-size:15px;vertical-align:middle;color:var(--md-text-danger);">error_outline</span> Retry on next fix run — the last attempt failed. Details below. Dismiss to stop retrying.';
                     } else {
                         actionHint = '<span class="material-icons" style="font-size:15px;vertical-align:middle;color:var(--md-primary);">schedule</span> Queued for next fix run — click "Run fixes now" on Overview. Change your mind? Click Undo.';
                     }
@@ -380,9 +380,9 @@
                 }
                 var pathBlock;
                 if (keeperPath) {
-                    pathBlock = '<div class="fieldDescription" style="margin-top:.3em;"><b style="color:#ef4444;">Delete this copy:</b></div>' +
+                    pathBlock = '<div class="fieldDescription" style="margin-top:.3em;"><b style="color:var(--md-text-danger);">Delete this copy:</b></div>' +
                         '<div class="fieldDescription mdIssuePath" data-path="' + esc(i.Path) + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;" title="Click to open this folder in the Files tab">' + esc(i.Path) + '</div>' +
-                        '<div class="fieldDescription" style="margin-top:.3em;"><b style="color:#22c55e;">Better copy (kept):</b></div>' +
+                        '<div class="fieldDescription" style="margin-top:.3em;"><b style="color:var(--md-text-success-bright);">Better copy (kept):</b></div>' +
                         '<div class="fieldDescription mdIssuePath" data-path="' + esc(keeperPath) + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;" title="Click to open the keeper folder in the Files tab">' + esc(keeperPath) + '</div>';
                 } else if (isManagedArtwork) {
                     pathBlock = '<div class="fieldDescription" style="overflow-wrap:anywhere;">' + esc(i.Path) + '</div>';
@@ -420,7 +420,7 @@
                         }).join('') : '') +
                         '<div class="mdIssueActionHint">' + actionHint + '</div>' +
                         (i.LastAttemptSuccess === false && i.LastAttemptMessage
-                            ? '<div class="fieldDescription" style="margin-top:.3em;color:#ef4444;"><span class="material-icons" style="font-size:15px;vertical-align:middle;">error_outline</span> Last attempt failed: ' + esc(i.LastAttemptMessage) + (i.LastAttemptAtUtc ? ' <span style="color:var(--md-ink-muted);">(' + esc(new Date(i.LastAttemptAtUtc).toLocaleString()) + ')</span>' : '') + '</div>'
+                            ? '<div class="fieldDescription" style="margin-top:.3em;color:var(--md-text-danger);"><span class="material-icons" style="font-size:15px;vertical-align:middle;">error_outline</span> Last attempt failed: ' + esc(i.LastAttemptMessage) + (i.LastAttemptAtUtc ? ' <span style="color:var(--md-ink-muted);">(' + esc(new Date(i.LastAttemptAtUtc).toLocaleString()) + ')</span>' : '') + '</div>'
                             : '') +
                         '<div class="fieldDescription mdRowMsg mdIssueRowMsg"></div>' +
                     '</div>' +
@@ -690,7 +690,7 @@
 
             var html = '';
             opts.forEach(function (o, idx) {
-                html += '<div class="mdCtxItem" data-idx="' + idx + '" style="padding:.55em 1em;cursor:pointer;white-space:nowrap;" onmouseover="this.style.background=\'rgba(255,255,255,.08)\'" onmouseout="this.style.background=\'\'">' + esc(o.label) + '</div>';
+                html += '<div class="mdCtxItem" data-idx="' + idx + '">' + esc(o.label) + '</div>';
             });
             menu.innerHTML = html;
 

@@ -6,6 +6,10 @@
 #MediaDashConfigPage #mdDiagnosticsRefresh .material-icons { font-size: 18px; }
 #MediaDashConfigPage #mdDiagnosticsData > .mdCard { margin-bottom: 12px; }
 #MediaDashConfigPage .mdDiagnosticsTableWrap { overflow-x: auto; }
+#MediaDashConfigPage .mdDiagnosticsScrollHint { display: none; color: var(--md-body); }
+@media (max-width: 900px) {
+    #MediaDashConfigPage .mdDiagnosticsScrollHint { display: block; margin: 0 0 8px; }
+}
 #MediaDashConfigPage .mdDiagnosticsTable { width: 100%; min-width: 820px; border-collapse: collapse; text-align: left; }
 #MediaDashConfigPage .mdDiagnosticsTable caption { text-align: left; color: var(--md-ink); font-weight: 600; padding-bottom: 18px; }
 #MediaDashConfigPage .mdDiagnosticsTable caption span { display: block; color: var(--md-meta); font: 12px/1.5 Figtree, sans-serif; margin-top: 5px; }

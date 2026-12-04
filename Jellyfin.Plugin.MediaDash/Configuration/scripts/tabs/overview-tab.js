@@ -50,7 +50,7 @@
                     var bytesPart = row.SavedBytes > 0 ? ' · ' + deps.bytes(row.SavedBytes) : '';
                     return '<span style="' + chipStyle + '">'
                         + '<span>' + deps.esc(label) + '</span>'
-                        + '<span style="font-weight:600;color:#67e8f9;">' + row.Count + '</span>'
+                        + '<span style="font-weight:600;color:var(--md-text-cyan-soft);">' + row.Count + '</span>'
                         + '<span style="opacity:.75;">' + deps.esc(bytesPart) + '</span>'
                         + '</span>';
                 }).join('');
@@ -62,7 +62,7 @@
                 var footer = '<div style="margin-top:.4em;opacity:.55;font-size:80%;">Byte totals count from v1.0.8.0 onwards; earlier repair rows are counted but not sized.</div>';
                 var body = '<div style="padding:.5em 0 .5em .2em;">'
                     + '<div style="display:flex;align-items:baseline;gap:.6em;">'
-                    + '<span style="font:600 2.2em \'IBM Plex Mono\', monospace;color:#67e8f9;">' + r.Count30d + '</span>'
+                    + '<span style="font:600 2.2em \'IBM Plex Mono\', monospace;color:var(--md-text-cyan-soft);">' + r.Count30d + '</span>'
                     + '<span>broken files repaired in the last 30 days</span>'
                     + '</div>'
                     + bytes30d
@@ -120,13 +120,13 @@
                 var pctDisplay = Math.max(3, Math.round(pct));
                 var fillColor = pct >= 90 ? '#ef4444' : pct >= 70 ? '#f59e0b' : '#06b6d4';
                 var libraryBadge = dr.IsLibraryDrive
-                    ? '<span class="mdBadge" style="background:rgba(6,182,212,.16);color:#67e8f9;font:600 11px \'IBM Plex Mono\', monospace;padding:4px 9px;border-radius:6px;">library</span>' : '';
+                    ? '<span class="mdBadge" style="background:rgba(6,182,212,.16);color:var(--md-text-cyan-soft);font:600 11px \'IBM Plex Mono\', monospace;padding:4px 9px;border-radius:6px;">library</span>' : '';
                 var recycleBadge = dr.IsRecycleBinDrive
-                    ? '<span class="mdBadge" style="background:rgba(236,72,153,.16);color:#f9a8d4;font:600 11px \'IBM Plex Mono\', monospace;padding:4px 9px;border-radius:6px;">recycle bin</span>' : '';
+                    ? '<span class="mdBadge" style="background:rgba(236,72,153,.16);color:var(--md-text-pink-soft);font:600 11px \'IBM Plex Mono\', monospace;padding:4px 9px;border-radius:6px;">recycle bin</span>' : '';
                 var pill = smartHeaderPillHtml(dr);
                 // Network-share presentation adapted from Icabaad's PR #91.
                 var shareBadge = dr.IsNetworkShare
-                    ? '<span class="mdBadge" style="background:rgba(148,163,184,.16);color:#cbd5e1;">' + deps.esc(deps.STR.driveNetworkShare) + '</span>' : '';
+                    ? '<span class="mdBadge" style="background:rgba(148,163,184,.16);color:var(--md-text-slate-soft);">' + deps.esc(deps.STR.driveNetworkShare) + '</span>' : '';
                 var staleBadge = dr.SpaceReadingStale
                     ? '<span class="mdBadge" title="' + deps.esc(deps.STR.driveSpaceStaleHint) + '">' + deps.esc(deps.STR.driveSpaceStale) + '</span>' : '';
                 var tiles = smartTilesHtml(dr);
@@ -391,12 +391,12 @@
                     var lowText = d.TotalBytes > 0 ? Lf('lowSpaceBody', usedPct, deps.bytes(d.FreeBytes)) : d.LowSpaceWarning;
                     return '<div class="mdLowSpaceBanner" data-root="' + deps.esc(d.Root) + '" style="margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(245,158,11,.16);border:2px solid #f59e0b;">' +
                         '<div style="display:flex;gap:.8em;align-items:center;flex-wrap:wrap;">' +
-                        '<span class="material-icons" style="color:#f59e0b;font-size:1.5em;">warning</span>' +
+                        '<span class="material-icons" style="color:var(--md-text-warn);font-size:1.5em;">warning</span>' +
                         '<div style="flex:1;min-width:20em;">' +
-                        '<div style="font-weight:600;color:#f59e0b;">' + deps.esc(Lf(roleKey, d.Root)) + '</div>' +
+                        '<div style="font-weight:600;color:var(--md-text-warn);">' + deps.esc(Lf(roleKey, d.Root)) + '</div>' +
                         '<div class="fieldDescription" style="margin-top:.2em;">' + deps.esc(lowText) + '</div>' +
                         '</div>' +
-                        '<button is="emby-button" type="button" class="mdLowSpaceDismiss" style="background:transparent;border:0;color:#f59e0b;padding:.3em;min-width:0;" title="' + deps.esc(L('lowSpaceDismissTitle')) + '"><span class="material-icons" style="font-size:1.2em;">close</span></button>' +
+                        '<button is="emby-button" type="button" class="mdLowSpaceDismiss" style="background:transparent;border:0;color:var(--md-text-warn);padding:.3em;min-width:0;" title="' + deps.esc(L('lowSpaceDismissTitle')) + '"><span class="material-icons" style="font-size:1.2em;">close</span></button>' +
                         '</div>' +
                         '</div>';
                 }).join('');
@@ -1071,12 +1071,12 @@
                     listEl.innerHTML = redl.map(function (w) {
                         var mb = function (b) { return (b / 1048576).toFixed(0) + ' MB'; };
                         var artifactTag = w.LikelySubtitleBugArtifact
-                            ? ' <span style="color:#f59e0b;font-weight:600;" title="' + deps.esc(L('redownloadArtifactTitle')) + '">' + deps.esc(L('redownloadArtifactTag')) + '</span>'
+                            ? ' <span style="color:var(--md-text-warn);font-weight:600;" title="' + deps.esc(L('redownloadArtifactTitle')) + '">' + deps.esc(L('redownloadArtifactTag')) + '</span>'
                             : '';
                         var restoreBtn = w.LikelySubtitleBugArtifact
-                            ? ' <button type="button" class="mdRedownloadRestoreOpt" data-history-id="' + w.HistoryId + '" style="background:transparent;border:1px solid #f59e0b;color:#f59e0b;border-radius:6px;padding:.05em .5em;margin-left:.4em;font-size:.85em;cursor:pointer;" title="' + deps.esc(L('redownloadRestoreTitle')) + '">' + deps.esc(L('redownloadRestore')) + '</button>'
+                            ? ' <button type="button" class="mdRedownloadRestoreOpt" data-history-id="' + w.HistoryId + '" style="background:transparent;border:1px solid #f59e0b;color:var(--md-text-warn);border-radius:6px;padding:.05em .5em;margin-left:.4em;font-size:.85em;cursor:pointer;" title="' + deps.esc(L('redownloadRestoreTitle')) + '">' + deps.esc(L('redownloadRestore')) + '</button>'
                             : '';
-                        var ackBtn = ' <button type="button" class="mdRedownloadAck" data-history-id="' + w.HistoryId + '" style="background:transparent;border:1px solid #94a3b8;color:#94a3b8;border-radius:6px;padding:.05em .5em;margin-left:.4em;font-size:.85em;cursor:pointer;" title="' + deps.esc(L('redownloadAckTitle')) + '">' + deps.esc(L('redownloadAck')) + '</button>';
+                        var ackBtn = ' <button type="button" class="mdRedownloadAck" data-history-id="' + w.HistoryId + '" style="background:transparent;border:1px solid #94a3b8;color:var(--md-text-slate);border-radius:6px;padding:.05em .5em;margin-left:.4em;font-size:.85em;cursor:pointer;" title="' + deps.esc(L('redownloadAckTitle')) + '">' + deps.esc(L('redownloadAck')) + '</button>';
                         return '<li title="' + deps.esc(w.Path) + '" data-history-id="' + w.HistoryId + '">' +
                                deps.esc(Lf('redownloadRow', w.Path.split(/[\\/]/).pop(), mb(w.OriginalBytes), mb(w.CurrentBytes), new Date(w.FixedAtUtc).toLocaleDateString())) +
                                artifactTag + restoreBtn + ackBtn + '</li>';
@@ -1104,7 +1104,7 @@
                             ? '<div style="opacity:.75;">' + deps.esc(Lf(r.LastFixSucceeded ? 'recurringLastFix' : 'recurringLastFixNothing', new Date(r.LastFixedAtUtc).toLocaleString(), r.LastFixMessage)) + '</div>'
                             : '';
                         return '<li style="margin-bottom:.35em;" title="' + deps.esc(r.Path) + '"><span style="font-family:monospace;">' + deps.esc(r.Path) + '</span>' +
-                               ' <span style="color:#fbbf24;">— ' + deps.esc(typeTitle) + ', ' + times + '</span>' + last + '</li>';
+                               ' <span style="color:var(--md-text-warn-soft);">— ' + deps.esc(typeTitle) + ', ' + times + '</span>' + last + '</li>';
                     }).join('');
                 } else if (recurBanner) {
                     recurBanner.style.display = 'none';
@@ -1173,7 +1173,7 @@
                         var binCount = s.RecycleBinFileCount || 0;
                         var retention = s.RecycleBinRetentionDays || 30;
                         var body = binCount > 0
-                            ? '<span style="font-family:\'IBM Plex Mono\', monospace;color:#facc15;">' + deps.esc(deps.bytes(binBytes)) + '</span> · ' +
+                            ? '<span style="font-family:\'IBM Plex Mono\', monospace;color:var(--md-text-yellow);">' + deps.esc(deps.bytes(binBytes)) + '</span> · ' +
                               deps.esc(deps.fmt(deps.STR.binHeldNowHint, retention))
                             : deps.esc(deps.STR.binHeldEmpty);
                         return '<div style="margin-top:22px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08);font-size:12.5px;color:var(--md-meta);line-height:1.45;">' +
@@ -1203,7 +1203,7 @@
                                 '<div class="mdPanelAccent"></div>' +
                                 '<div class="mdPanelBody">' +
                                     '<div style="font:700 11.5px Figtree,sans-serif;letter-spacing:.13em;text-transform:uppercase;color:var(--md-meta);">' + deps.esc(deps.STR.totalSavings) + '</div>' +
-                                    '<div style="margin:10px 0 22px;font:700 40px \'IBM Plex Mono\', monospace;letter-spacing:-.03em;color:#60a5fa;">' + deps.esc(deps.bytes(s.TotalPotentialSavings)) + '</div>' +
+                                    '<div style="margin:10px 0 22px;font:700 40px \'IBM Plex Mono\', monospace;letter-spacing:-.03em;color:var(--md-text-blue-soft);">' + deps.esc(deps.bytes(s.TotalPotentialSavings)) + '</div>' +
                                     (reclaimCounts.length ? '<div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;">' + conicDonut(reclaimCounts, 'bytes', panelBg) + '<div style="display:flex;flex-direction:column;gap:11px;">' + reclaimLegend(reclaimCounts) + '</div></div>' : '') +
                                 '</div>' +
                             '</div>' +
@@ -1211,7 +1211,7 @@
                                 '<div class="mdPanelAccent"></div>' +
                                 '<div class="mdPanelBody">' +
                                     '<div style="font:700 11.5px Figtree,sans-serif;letter-spacing:.13em;text-transform:uppercase;color:var(--md-meta);" title="' + deps.esc(deps.STR.lifetimeSavedHint) + '">' + deps.esc(deps.STR.lifetimeSaved) + '</div>' +
-                                    '<div style="margin:10px 0 22px;font:700 40px \'IBM Plex Mono\', monospace;letter-spacing:-.03em;color:#34d399;">' + deps.esc(deps.bytes(lifetime)) + '</div>' +
+                                    '<div style="margin:10px 0 22px;font:700 40px \'IBM Plex Mono\', monospace;letter-spacing:-.03em;color:var(--md-text-mint);">' + deps.esc(deps.bytes(lifetime)) + '</div>' +
                                     (lifetimeCounts.length ? '<div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;">' + conicDonut(lifetimeCounts, 'bytes', panelBg) + '<div style="display:flex;flex-direction:column;gap:11px;">' + lifetimeLegend(lifetimeCounts) + '</div></div>' : '') +
                                     binFooterHtml(s) +
                                 '</div>' +

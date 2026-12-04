@@ -376,7 +376,7 @@
                     // 1.0.6 rework in flight — surface why Automatic isn't offered before the user
                     // scrolls through the confidence-gate knobs. Rendered inside the card BODY
                     // (not the header flex row) so it doesn't squash the title.
-                    return '<div class="fieldDescription" style="margin:0 0 .8em;padding:.6em .8em;border-radius:6px;background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.35);font-size:.9em;"><span class="material-icons" style="font-size:1em;vertical-align:-3px;color:#f59e0b;">construction</span> <b>Automatic mode is temporarily disabled for duplicates.</b> The detection pipeline is being reworked (see 1.0.6 changelog); it isn\'t reliable enough for hands-off auto-delete yet. <b>Ask me first</b> is the recommended setting until this notice is removed.</div>' +
+                    return '<div class="fieldDescription" style="margin:0 0 .8em;padding:.6em .8em;border-radius:6px;background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.35);font-size:.9em;"><span class="material-icons" style="font-size:1em;vertical-align:-3px;color:var(--md-text-warn);">construction</span> <b>Automatic mode is temporarily disabled for duplicates.</b> The detection pipeline is being reworked (see 1.0.6 changelog); it isn\'t reliable enough for hands-off auto-delete yet. <b>Ask me first</b> is the recommended setting until this notice is removed.</div>' +
                         '<div class="mdFieldGrid mdFieldGrid-2">' +
                         '<div class="mdField">' +
                             '<label for="mdKeeperPolicy" title="How the duplicate scanner picks which copy stays. Best-quality is the safe default; codec-first favours modern re-encodes; size-first ruthlessly picks the smallest file even if it\'s lower quality.">When duplicates are found, keep</label>' +
@@ -2321,7 +2321,7 @@
                         });
                     });
                 }, function () {
-                    host.innerHTML = '<span style="opacity:.7;color:#fca5a5;">Failed to load issue types.</span>';
+                    host.innerHTML = '<span style="opacity:.7;color:var(--md-text-danger-soft);">Failed to load issue types.</span>';
                 });
             }
 
@@ -2424,7 +2424,7 @@
                         });
                     });
                 }, function () {
-                    host.innerHTML = '<span style="opacity:.7;color:#fca5a5;">Failed to load protected paths.</span>';
+                    host.innerHTML = '<span style="opacity:.7;color:var(--md-text-danger-soft);">Failed to load protected paths.</span>';
                 });
             }
         return {

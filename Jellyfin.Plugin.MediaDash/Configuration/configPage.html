@@ -84,9 +84,9 @@
                             <!-- Fixer-order dialog. Field report E1: reorder fix types (phases), not individual files.
                                  Populated at open time from the configured order (or the default when empty). -->
                             <div id="mdFixOrderDialog" class="mdModalScrim">
-                                <div class="mdModalCard">
+                                <div class="mdModalCard" role="dialog" aria-modal="true" aria-labelledby="mdFixOrderTitle">
                                     <div class="mdModalHeader">
-                                        <div class="mdModalTitle">Fix order</div>
+                                        <div class="mdModalTitle" id="mdFixOrderTitle">Fix order</div>
                                         <div class="mdModalHint">Repairs run first, then filename or format changes, then sorting and grouping. Reorder within each group; smaller files run first. Extension corrections wait with filename changes.</div>
                                     </div>
                                     <div id="mdFixOrderList" class="mdModalBody"></div>
@@ -119,7 +119,7 @@
                      padding. The wrapper closes just before </div data-role="content">. -->
 
                 <div id="mdFixPauseNote" style="display:none;max-width:36em;margin:.4em 0 .8em;padding:.7em 1em;border-radius:10px;background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.5);align-items:center;gap:.8em;flex-wrap:wrap;">
-                    <span class="material-icons" style="color:#f59e0b;">pause_circle</span>
+                    <span class="material-icons" style="color:var(--md-text-warn);">pause_circle</span>
                     <span id="mdFixPauseText" role="status" style="flex:1;min-width:12em;font-size:.9em;"></span>
                     <button is="emby-button" type="button" id="mdFixIgnoreActivity" class="raised" style="font-size:80%;" data-i18n-title="banner.fixPause.ignoreTitle" title="Continue the fix run even while someone is watching. Only affects this run.">
                         <span class="material-icons" style="font-size:1.1em;margin-right:.3em;">play_arrow</span><span data-i18n="banner.fixPause.ignore">Ignore activity</span>
@@ -127,9 +127,9 @@
                 </div>
                 <div id="mdDryRunNote" style="display:none;margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(245,158,11,.16);border:2px solid #f59e0b;">
                     <div style="display:flex;gap:.8em;align-items:center;flex-wrap:wrap;">
-                        <span class="material-icons" style="color:#f59e0b;font-size:1.8em;">shield</span>
+                        <span class="material-icons" style="color:var(--md-text-warn);font-size:1.8em;">shield</span>
                         <div style="flex:1;min-width:16em;">
-                            <div style="font-weight:700;color:#f59e0b;" data-i18n="banner.dryRun.title">Safe mode (dry-run) is ON — nothing is actually being changed</div>
+                            <div style="font-weight:700;color:var(--md-text-warn);" data-i18n="banner.dryRun.title">Safe mode (dry-run) is ON — nothing is actually being changed</div>
                             <div class="fieldDescription" id="mdDryRunText"></div>
                         </div>
                         <button is="emby-button" type="button" id="mdGoDryRun" class="raised" style="font-size:80%;border:1px solid #f59e0b;" data-i18n-title="banner.dryRun.buttonTitle" title="Jump to Settings → Safety → Dry-run so you can turn it off. Approved fixes will start making real file changes on the next fix run.">
@@ -139,29 +139,29 @@
                 </div>
                 <div id="mdPostUpgradeNote" style="display:none;margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(139,92,246,.16);border:2px solid #8b5cf6;">
                     <div style="display:flex;gap:.8em;align-items:center;flex-wrap:wrap;">
-                        <span class="material-icons" style="color:#8b5cf6;font-size:1.8em;">upgrade</span>
+                        <span class="material-icons" style="color:var(--md-text-violet);font-size:1.8em;">upgrade</span>
                         <div style="flex:1;min-width:16em;">
-                            <div style="font-weight:700;color:#8b5cf6;" data-i18n="banner.postUpgrade.title">Post-Jellyfin-12 cleanup available</div>
+                            <div style="font-weight:700;color:var(--md-text-violet);" data-i18n="banner.postUpgrade.title">Post-Jellyfin-12 cleanup available</div>
                             <div class="fieldDescription" id="mdPostUpgradeText" style="margin-top:.2em;" data-i18n="banner.postUpgrade.body">Jellyfin 12's library rewrite doesn't clean up orphaned trickplay images left over from your pre-12 install. Run this one-shot sweep to reclaim that disk space. This offer only appears once — after you run it or dismiss it, it's gone.</div>
-                            <div class="fieldDescription" id="mdPostUpgradeResult" style="margin-top:.4em;display:none;color:#a78bfa;"></div>
+                            <div class="fieldDescription" id="mdPostUpgradeResult" style="margin-top:.4em;display:none;color:var(--md-text-violet-soft);"></div>
                         </div>
                         <button is="emby-button" type="button" id="mdPostUpgradeRun" class="raised" style="font-size:80%;border:1px solid #8b5cf6;" data-i18n-title="banner.postUpgrade.runTitle" title="Sweep the trickplay folder for orphaned image directories, delete them, and record the total bytes freed to History. Non-recoverable — the images are auto-regenerated on demand for any item that still needs them.">
                             <span class="material-icons" style="font-size:1.1em;vertical-align:-3px;margin-right:.3em;">cleaning_services</span><span data-i18n="banner.postUpgrade.run">Run cleanup</span>
                         </button>
-                        <button is="emby-button" type="button" id="mdPostUpgradeDismiss" style="background:transparent;border:0;color:#8b5cf6;padding:.3em;min-width:0;" data-i18n-title="banner.postUpgrade.dismissTitle" title="Mark the offer as handled without running anything. Same once-only guarantee — this banner will not appear again."><span class="material-icons" style="font-size:1.2em;">close</span></button>
+                        <button is="emby-button" type="button" id="mdPostUpgradeDismiss" style="background:transparent;border:0;color:var(--md-text-violet);padding:.3em;min-width:0;" data-i18n-title="banner.postUpgrade.dismissTitle" title="Mark the offer as handled without running anything. Same once-only guarantee — this banner will not appear again."><span class="material-icons" style="font-size:1.2em;">close</span></button>
                     </div>
                 </div>
                 <div id="mdBinFullNote" style="display:none;margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(236,72,153,.16);border:2px solid #ec4899;">
                     <div style="display:flex;gap:.8em;align-items:center;flex-wrap:wrap;">
-                        <span class="material-icons" style="color:#ec4899;font-size:1.8em;">delete_sweep</span>
+                        <span class="material-icons" style="color:var(--md-text-pink);font-size:1.8em;">delete_sweep</span>
                         <div style="flex:1;min-width:16em;">
-                            <div style="font-weight:700;color:#ec4899;" id="mdBinFullTitle"></div>
+                            <div style="font-weight:700;color:var(--md-text-pink);" id="mdBinFullTitle"></div>
                             <div class="fieldDescription" id="mdBinFullText"></div>
                         </div>
                         <button is="emby-button" type="button" id="mdGoBinReview" class="raised" style="font-size:80%;border:1px solid #ec4899;" data-i18n-title="banner.binFull.reviewTitle" title="Open Settings → Recycle bin to review contents, restore anything you still want, and empty the rest.">
                             <span data-i18n="banner.binFull.review">Review recycle bin</span>
                         </button>
-                        <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdBinFullNote" style="background:transparent;border:0;color:#ec4899;padding:.3em;min-width:0;" data-i18n-title="banner.binFull.dismissTitle" title="Hide this notice for this browser session. It comes back on next tab open if the bin is still over 10 GB."><span class="material-icons" style="font-size:1.2em;">close</span></button>
+                        <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdBinFullNote" style="background:transparent;border:0;color:var(--md-text-pink);padding:.3em;min-width:0;" data-i18n-title="banner.binFull.dismissTitle" title="Hide this notice for this browser session. It comes back on next tab open if the bin is still over 10 GB."><span class="material-icons" style="font-size:1.2em;">close</span></button>
                     </div>
                 </div>
 
@@ -188,11 +188,11 @@
                                  wizCheckV12Offer() when the Welcome step is shown. -->
                             <div id="mdWizV12Note" style="display:none;margin:1.2em 0 .2em;padding:.9em 1.2em;border-radius:12px;background:rgba(139,92,246,.16);border:2px solid #8b5cf6;">
                                 <div style="display:flex;gap:.8em;align-items:flex-start;flex-wrap:wrap;">
-                                    <span class="material-icons" style="color:#8b5cf6;font-size:1.8em;">upgrade</span>
+                                    <span class="material-icons" style="color:var(--md-text-violet);font-size:1.8em;">upgrade</span>
                                     <div style="flex:1;min-width:16em;">
-                                        <div style="font-weight:700;color:#8b5cf6;" data-i18n="banner.postUpgrade.title">Post-Jellyfin-12 cleanup available</div>
+                                        <div style="font-weight:700;color:var(--md-text-violet);" data-i18n="banner.postUpgrade.title">Post-Jellyfin-12 cleanup available</div>
                                         <div class="fieldDescription" style="margin-top:.2em;" data-i18n="banner.postUpgrade.bodyWizard">Jellyfin 12's library rewrite doesn't clean up orphaned trickplay images left over from your pre-12 install. Run this one-shot sweep to reclaim that disk space.</div>
-                                        <div class="fieldDescription" id="mdWizV12Result" style="margin-top:.4em;display:none;color:#a78bfa;"></div>
+                                        <div class="fieldDescription" id="mdWizV12Result" style="margin-top:.4em;display:none;color:var(--md-text-violet-soft);"></div>
                                     </div>
                                     <button is="emby-button" type="button" id="mdWizV12Run" class="raised" style="font-size:80%;border:1px solid #8b5cf6;" data-i18n-title="banner.postUpgrade.runTitleWizard" title="Sweep the trickplay folder for orphaned image directories and delete them.">
                                         <span class="material-icons" style="font-size:1.1em;vertical-align:-3px;margin-right:.3em;">cleaning_services</span><span data-i18n="banner.postUpgrade.run">Run cleanup</span>
@@ -213,7 +213,7 @@
                         </div>
 
                         <div class="mdWizStep" data-step="2">
-                            <h3><span class="material-icons" style="color:#f59e0b;">content_copy</span>Duplicate copies</h3>
+                            <h3><span class="material-icons" style="color:var(--md-text-warn);">content_copy</span>Duplicate copies</h3>
                             <p class="mdWizIntro">Finds the same movie or episode saved more than once and keeps just the best copy. "Best" is decided by the policy below.</p>
                             <div class="mdWizGrid">
                                 <div class="selectContainer">
@@ -236,7 +236,7 @@
                         </div>
 
                         <div class="mdWizStep" data-step="3">
-                            <h3><span class="material-icons" style="color:#ef4444;">play_disabled</span>Broken files</h3>
+                            <h3><span class="material-icons" style="color:var(--md-text-danger);">play_disabled</span>Broken files</h3>
                             <p class="mdWizIntro">Test-plays every file — start, middle, end — and flags anything that won't decode. Broken files are always re-checked at fix time before removal.</p>
                             <div class="mdWizGrid">
                                 <div class="selectContainer">
@@ -258,7 +258,7 @@
                         </div>
 
                         <div class="mdWizStep" data-step="4">
-                            <h3><span class="material-icons" style="color:#3b82f6;">compress</span>Oversized files</h3>
+                            <h3><span class="material-icons" style="color:var(--md-text-info);">compress</span>Oversized files</h3>
                             <p class="mdWizIntro">Flags files bigger than your quality ceiling. When fixed, they're re-encoded down; the original goes to the recycle bin.</p>
                             <div class="mdWizGrid">
                                 <div class="selectContainer">
@@ -537,7 +537,7 @@
                                 <input id="mdWizBinPath" type="text" is="emby-input" placeholder="default (inside Jellyfin's data folder)" />
                                 <div class="fieldDescription">Leave blank to use the default. Pick a folder on the same drive as your media to make recycling instant. Requires at least 5 GB free.</div>
                             </div>
-                            <div id="mdWizBinDiskWarn" style="display:none;margin-top:.8em;padding:.75em 1em;background:rgba(220,38,38,.08);border:1px solid #dc2626;border-radius:6px;color:#fecaca;font-size:13px;line-height:1.5;"></div>
+                            <div id="mdWizBinDiskWarn" style="display:none;margin-top:.8em;padding:.75em 1em;background:rgba(220,38,38,.08);border:1px solid #dc2626;border-radius:6px;color:var(--md-text-danger-pale);font-size:13px;line-height:1.5;"></div>
                         </div>
 
                         <div class="mdWizStep" data-step="14">
@@ -558,7 +558,7 @@
                         </div>
 
                         <div class="mdWizStep" data-step="15">
-                            <h3><span class="material-icons" style="color:#f59e0b;">sync_alt</span>Convert files Jellyfin can't display</h3>
+                            <h3><span class="material-icons" style="color:var(--md-text-warn);">sync_alt</span>Convert files Jellyfin can't display</h3>
                             <p class="mdWizIntro">Some files in your library might be in formats Jellyfin's browser player can't open directly — like MOBI ebooks, CBR comics, HEIC photos, or RMVB videos. MediaDash can detect them and (optionally) convert them to formats that just work.</p>
                             <div class="checkboxContainer checkboxContainer-withDescription" style="margin-bottom:.5em;">
                                 <label class="emby-checkbox-label">
@@ -584,7 +584,7 @@
                         </div>
 
                         <div class="mdWizStep" data-step="16">
-                            <h3><span class="material-icons" style="color:#a78bfa;">analytics</span>Community stats (optional)</h3>
+                            <h3><span class="material-icons" style="color:var(--md-text-violet-soft);">analytics</span>Community stats (optional)</h3>
                             <p class="mdWizIntro">MediaDash can send anonymous aggregate stats to a community board so everyone can see how much storage the plugin is reclaiming across all users. Tick the box below to opt in — either is fine for the plugin.</p>
                             <div class="fieldDescription" style="margin:.4em 0 .8em;padding:.6em .8em;border-left:3px solid #a78bfa;background:rgba(167,139,250,.06);border-radius:4px;">
                                 <b>What's sent, per fix run:</b> a <b>month-rotated anonymous ID</b> (SHA-256 of Jellyfin's SystemId + this year-month + a plugin-scoped salt — the same install produces the same ID inside a month so the backend can dedupe, but a fresh ID appears on the 1st of every month and can't be linked back to the previous one), your plugin version, your Jellyfin version, the current month, and cumulative counts of the fixes MediaDash has completed this month for every scanner (duplicates, broken files, oversized encodes, unwanted subtitles / audio, missing subtitles, misplaced files, stale content, corrupt artwork, suspicious executables, ungrouped media, large trickplay, subtitle fonts, orphaned debris, corrupt NFO, heavy / failed transcodes, embedded cover art) plus the total bytes freed.<br>
@@ -601,7 +601,7 @@
                         </div>
 
                         <div class="mdWizStep" data-step="17">
-                            <h3><span class="material-icons" style="color:#22c55e;">check_circle</span>You're set up</h3>
+                            <h3><span class="material-icons" style="color:var(--md-text-success-bright);">check_circle</span>You're set up</h3>
                             <p class="mdWizIntro">MediaDash is ready to go. Every setting from this walkthrough is also on the Settings tab, and you can re-open this wizard any time from <b>Settings → Maintenance</b>.</p>
                             <div id="mdWizSummary" class="fieldDescription" style="margin:.4em 0 .8em;padding:.6em .8em;border-left:3px solid #22c55e;background:rgba(34,197,94,.06);border-radius:4px;"></div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
@@ -644,34 +644,34 @@
                 <div id="mdTab-overview">
                     <div id="mdUpdateAvailable" style="display:none;margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(139,92,246,.14);border:2px solid #8b5cf6;">
                         <div style="display:flex;gap:.8em;align-items:center;flex-wrap:wrap;">
-                            <span class="material-icons" style="color:#8b5cf6;font-size:1.5em;">system_update</span>
+                            <span class="material-icons" style="color:var(--md-text-violet);font-size:1.5em;">system_update</span>
                             <div style="flex:1;min-width:20em;">
-                                <div style="font-weight:600;color:#8b5cf6;" data-i18n="banner.update.title">MediaDash update available</div>
+                                <div style="font-weight:600;color:var(--md-text-violet);" data-i18n="banner.update.title">MediaDash update available</div>
                                 <div class="fieldDescription" id="mdUpdateAvailableText" style="margin-top:.2em;"></div>
                             </div>
                             <a is="emby-linkbutton" id="mdUpdateAvailableLink" href="#" target="_blank" rel="noopener" class="raised emby-button" style="font-size:80%;text-decoration:none;padding:.5em 1em;"><span data-i18n="banner.update.link">View release notes</span></a>
-                            <button is="emby-button" type="button" id="mdUpdateAvailableDismiss" style="background:transparent;border:0;color:#8b5cf6;padding:.3em;min-width:0;" data-i18n-title="banner.update.dismissTitle" title="Hide this notice for the current version. It comes back on the next release."><span class="material-icons" style="font-size:1.2em;">close</span></button>
+                            <button is="emby-button" type="button" id="mdUpdateAvailableDismiss" style="background:transparent;border:0;color:var(--md-text-violet);padding:.3em;min-width:0;" data-i18n-title="banner.update.dismissTitle" title="Hide this notice for the current version. It comes back on the next release."><span class="material-icons" style="font-size:1.2em;">close</span></button>
                         </div>
                     </div>
                     <div id="mdRedownloadWarn" style="display:none;margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(239,68,68,.14);border:2px solid #ef4444;">
                         <div style="display:flex;gap:.8em;align-items:flex-start;flex-wrap:wrap;">
-                            <span class="material-icons" style="color:#ef4444;font-size:1.5em;">restart_alt</span>
+                            <span class="material-icons" style="color:var(--md-text-danger);font-size:1.5em;">restart_alt</span>
                             <div style="flex:1;min-width:20em;">
-                                <div style="font-weight:600;color:#ef4444;" data-i18n="banner.redownload.title">Something is undoing MediaDash re-encodes</div>
+                                <div style="font-weight:600;color:var(--md-text-danger);" data-i18n="banner.redownload.title">Something is undoing MediaDash re-encodes</div>
                                 <div class="fieldDescription" style="margin-top:.2em;"><span id="mdRedownloadWarnLead"></span> <span data-i18n="banner.redownload.body">A file we successfully shrank has been replaced by something roughly the size of the original. Most likely cause: Sonarr / Radarr saw the smaller file drop below its quality profile and re-downloaded a bigger copy. Also possible: a manual restore from the recycle bin, or a rsync-style backup restore overwriting the shrunk file.</span></div>
                                 <details style="margin-top:.4em;">
                                     <summary style="cursor:pointer;font-size:.9em;color:rgba(230,237,243,.75);" data-i18n="banner.redownload.show">Show the files</summary>
                                     <ul id="mdRedownloadWarnList" style="margin:.4em 0 0;padding-left:1.4em;font-size:.85em;font-family:monospace;overflow-wrap:anywhere;word-break:break-word;"></ul>
                                 </details>
                             </div>
-                            <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdRedownloadWarn" style="background:transparent;border:0;color:#ef4444;padding:.3em;min-width:0;" data-i18n-title="banner.redownload.dismissTitle" title="Hide this notice for this browser session. It comes back on next scan if the condition still holds."><span class="material-icons" style="font-size:1.2em;">close</span></button>
+                            <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdRedownloadWarn" style="background:transparent;border:0;color:var(--md-text-danger);padding:.3em;min-width:0;" data-i18n-title="banner.redownload.dismissTitle" title="Hide this notice for this browser session. It comes back on next scan if the condition still holds."><span class="material-icons" style="font-size:1.2em;">close</span></button>
                         </div>
                     </div>
                     <div id="mdRecurringWarn" style="display:none;margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(245,158,11,.14);border:2px solid #f59e0b;">
                         <div style="display:flex;gap:.8em;align-items:flex-start;flex-wrap:wrap;">
-                            <span class="material-icons" style="color:#f59e0b;font-size:1.5em;">sync_problem</span>
+                            <span class="material-icons" style="color:var(--md-text-warn);font-size:1.5em;">sync_problem</span>
                             <div style="flex:1;min-width:20em;">
-                                <div style="font-weight:600;color:#f59e0b;" data-i18n="banner.recurring.title">These issues keep coming back</div>
+                                <div style="font-weight:600;color:var(--md-text-warn);" data-i18n="banner.recurring.title">These issues keep coming back</div>
                                 <div class="fieldDescription" style="margin-top:.2em;"><span id="mdRecurringWarnLead"></span> <span data-i18n="banner.recurring.body">Each was fixed before, but a later scan found the same problem at the same place. Usually something outside MediaDash is recreating it: Sonarr or Radarr still pointing at an old folder, Jellyfin saving artwork and NFO files into a folder it still lists, or a sync or backup tool putting files back. If the last fix says the folder or file was left in place, MediaDash closed the issue without changing anything. Fixing it again won't help until the cause is sorted.</span></div>
                                 <details style="margin-top:.4em;">
                                     <summary style="cursor:pointer;font-size:.9em;color:rgba(230,237,243,.75);" data-i18n="banner.recurring.show">Show the issues</summary>
@@ -679,44 +679,44 @@
                                 </details>
                             </div>
                             <button is="emby-button" type="button" id="mdRecurringWarnShow" class="raised" style="font-size:80%;" data-i18n-title="banner.recurring.openTitle" title="Open the Issues tab. Issues that came back are marked there."><span data-i18n="banner.recurring.open">Show in Issues</span></button>
-                            <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdRecurringWarn" style="background:transparent;border:0;color:#f59e0b;padding:.3em;min-width:0;" data-i18n-title="banner.recurring.dismissTitle" title="Hide this notice for this browser session. It comes back on the next scan if these issues are still open."><span class="material-icons" style="font-size:1.2em;">close</span></button>
+                            <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdRecurringWarn" style="background:transparent;border:0;color:var(--md-text-warn);padding:.3em;min-width:0;" data-i18n-title="banner.recurring.dismissTitle" title="Hide this notice for this browser session. It comes back on the next scan if these issues are still open."><span class="material-icons" style="font-size:1.2em;">close</span></button>
                         </div>
                     </div>
                     <!-- Issue #81: TVDb (api4.thetvdb.com) can't be reached. Grouping and duplicate checks
                          fall back to Jellyfin ids and file names; scans and fixes continue. -->
                     <div id="mdTvdbWarn" role="status" style="display:none;margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(245,158,11,.14);border:2px solid #f59e0b;">
                         <div style="display:flex;gap:.8em;align-items:center;flex-wrap:wrap;">
-                            <span class="material-icons" style="color:#f59e0b;font-size:1.5em;">cloud_off</span>
+                            <span class="material-icons" style="color:var(--md-text-warn);font-size:1.5em;">cloud_off</span>
                             <div style="flex:1;min-width:20em;">
-                                <div style="font-weight:600;color:#f59e0b;" data-i18n="banner.tvdb.title">MediaDash can't reach TVDb</div>
+                                <div style="font-weight:600;color:var(--md-text-warn);" data-i18n="banner.tvdb.title">MediaDash can't reach TVDb</div>
                                 <div class="fieldDescription" id="mdTvdbWarnText" style="margin-top:.2em;"></div>
                                 <div class="fieldDescription" id="mdTvdbWarnDetail" style="margin-top:.3em;opacity:.75;overflow-wrap:anywhere;"></div>
                             </div>
                             <button is="emby-button" type="button" id="mdTvdbWarnRetry" class="raised" style="font-size:80%;" data-i18n-title="banner.tvdb.retryTitle" title="Try to connect to TVDb again now."><span data-i18n="banner.tvdb.retry">Test again</span></button>
-                            <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdTvdbWarn" style="background:transparent;border:0;color:#f59e0b;padding:.3em;min-width:0;" data-i18n-title="banner.tvdb.dismissTitle" title="Hide this notice for this browser session. MediaDash keeps skipping TVDb until it can be reached."><span class="material-icons" style="font-size:1.2em;">close</span></button>
+                            <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdTvdbWarn" style="background:transparent;border:0;color:var(--md-text-warn);padding:.3em;min-width:0;" data-i18n-title="banner.tvdb.dismissTitle" title="Hide this notice for this browser session. MediaDash keeps skipping TVDb until it can be reached."><span class="material-icons" style="font-size:1.2em;">close</span></button>
                         </div>
                     </div>
                     <div id="mdRecycleWarn" style="display:none;margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(245,158,11,.16);border:2px solid #f59e0b;">
                         <div style="display:flex;gap:.8em;align-items:center;flex-wrap:wrap;">
-                            <span class="material-icons" style="color:#f59e0b;font-size:1.5em;">warning</span>
+                            <span class="material-icons" style="color:var(--md-text-warn);font-size:1.5em;">warning</span>
                             <div style="flex:1;min-width:20em;">
-                                <div style="font-weight:600;color:#f59e0b;" data-i18n="banner.recycle.title">Recycle bin is on a different volume than your media</div>
+                                <div style="font-weight:600;color:var(--md-text-warn);" data-i18n="banner.recycle.title">Recycle bin is on a different volume than your media</div>
                                 <div class="fieldDescription" id="mdRecycleWarnText" style="margin-top:.2em;"></div>
                             </div>
                             <button is="emby-button" type="button" id="mdRecycleWarnFix" class="raised" style="font-size:80%;" data-i18n-title="banner.recycle.buttonTitle" title="Jump to Settings → Recycle bin to change the location."><span data-i18n="banner.recycle.button">Change in Settings</span></button>
-                            <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdRecycleWarn" data-persistent="1" style="background:transparent;border:0;color:#f59e0b;padding:.3em;min-width:0;" data-i18n-title="banner.recycle.dismissTitle" title="Hide this notice permanently. It stays dismissed across sessions — clear your browser's local storage for this site to bring it back."><span class="material-icons" style="font-size:1.2em;">close</span></button>
+                            <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdRecycleWarn" data-persistent="1" style="background:transparent;border:0;color:var(--md-text-warn);padding:.3em;min-width:0;" data-i18n-title="banner.recycle.dismissTitle" title="Hide this notice permanently. It stays dismissed across sessions — clear your browser's local storage for this site to bring it back."><span class="material-icons" style="font-size:1.2em;">close</span></button>
                         </div>
                     </div>
                     <div id="mdLowSpaceWarnings"></div>
                     <div id="mdStaleQueueWarn" style="display:none;margin-bottom:1em;padding:.8em 1.2em;border-radius:12px;background:rgba(59,130,246,.12);border:2px solid #3b82f6;">
                         <div style="display:flex;gap:.8em;align-items:center;flex-wrap:wrap;">
-                            <span class="material-icons" style="color:#3b82f6;font-size:1.5em;">info</span>
+                            <span class="material-icons" style="color:var(--md-text-info);font-size:1.5em;">info</span>
                             <div style="flex:1;min-width:20em;">
-                                <div style="font-weight:600;color:#3b82f6;" data-i18n="banner.stale.title">The last fix run skipped queued items outside your enabled libraries</div>
+                                <div style="font-weight:600;color:var(--md-text-info);" data-i18n="banner.stale.title">The last fix run skipped queued items outside your enabled libraries</div>
                                 <div class="fieldDescription" id="mdStaleQueueWarnText" style="margin-top:.2em;"></div>
                             </div>
                             <button is="emby-button" type="button" id="mdStaleQueueClear" class="raised" style="font-size:80%;" data-i18n-title="banner.stale.buttonTitle" title="Dismisses every queued issue whose path isn't inside a currently-enabled MediaDash library. Recoverable from the Issues tab via Revert."><span data-i18n="banner.stale.button">Clear stale queued items</span></button>
-                            <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdStaleQueueWarn" style="background:transparent;border:0;color:#3b82f6;padding:.3em;min-width:0;" data-i18n-title="banner.stale.dismissTitle" title="Hide until the next fix run reports the same condition."><span class="material-icons" style="font-size:1.2em;">close</span></button>
+                            <button is="emby-button" type="button" class="mdDismissBanner" data-banner="mdStaleQueueWarn" style="background:transparent;border:0;color:var(--md-text-info);padding:.3em;min-width:0;" data-i18n-title="banner.stale.dismissTitle" title="Hide until the next fix run reports the same condition."><span class="material-icons" style="font-size:1.2em;">close</span></button>
                         </div>
                     </div>
                     <div id="mdSystem"></div>
@@ -772,7 +772,7 @@
                         <span id="mdIssuePageInfo" class="fieldDescription" style="min-width:9em;text-align:center;"></span>
                         <button is="emby-button" type="button" id="mdIssuePageNext" class="raised" style="font-size:80%;"><span>Next</span><span class="material-icons">chevron_right</span></button>
                     </div>
-                    <div id="mdIssueCtxMenu" style="display:none;position:fixed;z-index:9999;background:var(--md-elev-3, #1e293b);border:1px solid rgba(255,255,255,.14);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,.4);padding:.3em 0;min-width:16em;font-size:.9em;"></div>
+                    <div id="mdIssueCtxMenu" class="mdCtxMenu"></div>
                 </div>
 
                 <div id="mdTab-history" style="display:none;">
@@ -795,8 +795,8 @@
                         </div>
                         <div id="mdHistoryFilterBar" style="display:flex;gap:.4em;align-items:center;flex-wrap:wrap;">
                         <button is="emby-button" type="button" class="raised mdHistFilter mdHistFilterActive" data-filter="all" style="font-size:80%;--md-hist-accent:#00a4dc;background:#00a4dc;" title="Every history entry"><span>All</span> <b class="mdHistCount"></b></button>
-                        <button is="emby-button" type="button" class="raised mdHistFilter" data-filter="succeeded" style="font-size:80%;--md-hist-accent:#22c55e;background:transparent;color:var(--md-ink);" title="Fixes that completed without error"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;color:#22c55e;">check_circle</span> <span>Succeeded</span> <b class="mdHistCount"></b></button>
-                        <button is="emby-button" type="button" class="raised mdHistFilter" data-filter="failed" style="font-size:80%;--md-hist-accent:#ef4444;background:transparent;color:var(--md-ink);" title="Fixes that failed for any reason"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;color:#ef4444;">error</span> <span>Failed</span> <b class="mdHistCount"></b></button>
+                        <button is="emby-button" type="button" class="raised mdHistFilter" data-filter="succeeded" style="font-size:80%;--md-hist-accent:#22c55e;background:transparent;color:var(--md-ink);" title="Fixes that completed without error"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;color:var(--md-text-success-bright);">check_circle</span> <span>Succeeded</span> <b class="mdHistCount"></b></button>
+                        <button is="emby-button" type="button" class="raised mdHistFilter" data-filter="failed" style="font-size:80%;--md-hist-accent:#ef4444;background:transparent;color:var(--md-ink);" title="Fixes that failed for any reason"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;color:var(--md-text-danger);">error</span> <span>Failed</span> <b class="mdHistCount"></b></button>
                         <button is="emby-button" type="button" class="raised mdHistFilter" data-filter="dryrun" style="font-size:80%;--md-hist-accent:#94a3b8;background:transparent;color:var(--md-ink);" title="Dry-run entries that only logged what they would have done"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;color:#94a3b8;">preview</span> <span>Dry run</span> <b class="mdHistCount"></b></button>
                         <select is="emby-select" id="mdHistoryFailReason" class="emby-select-withcolor emby-select" style="display:none;flex:0 0 auto;min-width:16em;font-size:.85em;" title="Narrow the failed list to a specific reason"></select>
                         </div>
@@ -975,7 +975,7 @@
                 </div>
 
                 <!-- Folder picker modal -->
-                <div id="mdPicker">
+                <div id="mdPicker" role="dialog" aria-modal="true" aria-label="Choose a folder">
                     <div class="mdCard mdFade">
                         <div style="display:flex;align-items:center;gap:.5em;margin-bottom:.6em;">
                             <button is="emby-button" type="button" id="mdPickerUp" class="raised" style="font-size:80%;" title="Up one level"><span class="material-icons" style="font-size:1.2em;">arrow_upward</span></button>
@@ -1100,7 +1100,7 @@
                                 </span>
                                 <span class="material-icons mdSetHeadChevron">expand_more</span>
                             </h2>
-                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(20em,1fr));gap:18px 32px;">
+                            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(20em,100%),1fr));gap:18px 32px;">
                                 <div class="inputContainer" style="margin:0;">
                                     <label class="inputLabel inputLabelUnfocused" for="mdBinPath">Recycle bin folder</label>
                                     <input id="mdBinPath" type="text" is="emby-input" placeholder="default (inside Jellyfin's data folder)" />
@@ -1126,7 +1126,7 @@
                                 <button is="emby-button" type="button" id="mdBinAccessTest" class="raised mdActionBtn" title="Probe the currently-configured recycle bin path for read + write access. Creates the folder if missing."><span class="material-icons">verified_user</span><span>Test read / write access</span></button>
                                 <div id="mdBinAccessResults" class="fieldDescription" style="flex:1;min-width:16em;"></div>
                             </div>
-                            <div id="mdBinDiskWarn" style="display:none;margin-top:1em;padding:.75em 1em;background:rgba(220,38,38,.08);border:1px solid #dc2626;border-radius:6px;color:#fecaca;font-size:13px;line-height:1.5;"></div>
+                            <div id="mdBinDiskWarn" style="display:none;margin-top:1em;padding:.75em 1em;background:rgba(220,38,38,.08);border:1px solid #dc2626;border-radius:6px;color:var(--md-text-danger-pale);font-size:13px;line-height:1.5;"></div>
                         </section>
 
                         <section id="mdSet-protection" class="mdSetCard mdSetCard--safety mdSetCard--collapsible mdSetCard--full">

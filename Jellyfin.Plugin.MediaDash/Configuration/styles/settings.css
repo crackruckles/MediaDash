@@ -104,7 +104,7 @@
 }
 #MediaDashConfigPage .mdHistFilter.mdHistFilterActive {
     background: var(--md-hist-accent, #00a4dc) !important;
-    color: #fff !important;
+    color: #111823 !important;
     border-color: transparent !important;
 }
 #MediaDashConfigPage .mdHistCount { font-weight: 700; margin-left: .3em; }

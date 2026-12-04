@@ -194,7 +194,7 @@
                     renderFileList(d);
                 }, function (xhr) {
                     if (request !== fileRequest) return;
-                    listEl.innerHTML = '<div class="fieldDescription" style="color:#ef4444;">' + (xhr && xhr.status === 403 ? 'That path is outside your library folders.' : 'Could not list this folder.') + '</div>';
+                    listEl.innerHTML = '<div class="fieldDescription" style="color:var(--md-text-danger);">' + (xhr && xhr.status === 403 ? 'That path is outside your library folders.' : 'Could not list this folder.') + '</div>';
                 });
             }
 
@@ -444,7 +444,7 @@
                     renderPicker(d);
                 }, function () {
                     if (request !== pickerRequest || !picker.open) return;
-                    listEl.innerHTML = '<div class="fieldDescription" style="color:#ef4444;padding:.6em .8em;">Could not list this folder.</div>';
+                    listEl.innerHTML = '<div class="fieldDescription" style="color:var(--md-text-danger);padding:.6em .8em;">Could not list this folder.</div>';
                     // Accept stays disabled — no valid destination to accept to.
                 });
             }
@@ -466,7 +466,7 @@
                 dirs.forEach(function (e) {
                     var target = d.IsRoot ? e.Name : joinPath(d.Path, e.Name);
                     html += '<div class="mdPickerRow" data-target="' + deps.esc(target) + '">' +
-                        '<span class="material-icons" style="color:#f59e0b;">folder</span>' +
+                        '<span class="material-icons" style="color:var(--md-text-warn);">folder</span>' +
                         '<span>' + deps.esc(e.Name) + '</span>' +
                         '</div>';
                 });
