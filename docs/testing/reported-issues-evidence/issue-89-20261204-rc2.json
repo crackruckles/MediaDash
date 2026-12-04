@@ -1,0 +1,46 @@
+{
+  "caseId": "issue-89",
+  "sourceDigest": "c8fb9e5b81cc96f4bbe3906d92c53973df263f870b039ca14950d6654356b541",
+  "candidateCommit": "80a579b3a30f68556b837c397dc83c6a23e153a0",
+  "pluginDllSha256": "89bca9f77c103dbb00b7d0805b513ca0ca793173244ef83d028c96ba4864cb09",
+  "environment": "Disposable Windows Server 2025 with Jellyfin 12.4 and its bundled FFmpeg, under dedicated local service account; authenticated SMB 3.1.1 to a disposable Samba 4.22.11 synthetic-only export.",
+  "checks": [
+    {
+      "name": "Both ReportedUncAcceptanceTests passed under the same dedicated Windows identity as Jellyfin, including real writable-share capacity and unchanged-byte readback.",
+      "passed": true,
+      "skipped": false
+    },
+    {
+      "name": "Live Jellyfin indexed disposable media via UNC and re-encoded the 2160p H.264 fixture to 1080p HEVC with retained audio and subtitles; full audio/video decode succeeded.",
+      "passed": true,
+      "skipped": false
+    },
+    {
+      "name": "The re-encode recycled original matched its pre-fix SHA-256; Recycle Bin restore produced a byte-identical copy at the collision-safe -restored path. Separate Playability History restore also verified exact-path replacement and byte identity.",
+      "passed": true,
+      "skipped": false
+    },
+    {
+      "name": "Under a bounded reported SMB capacity, the Windows service identity measured 1047552 available bytes. Re-encode preflight needed about 43.3 MB and refused; the input hash was unchanged and no partial output was left.",
+      "passed": true,
+      "skipped": false
+    },
+    {
+      "name": "Default off-share recycle location safely refused both fixes and kept the originals unchanged; setting a writable recycle directory on the same share allowed the workflow.",
+      "passed": true,
+      "skipped": false
+    }
+  ],
+  "limitations": [
+    "Configured same-share writable recycle path is required in this setup. Default NetworkService could not authenticate to this standalone share; a dedicated local service account was used.",
+    "Samba reported a bounded capacity; no physical disk was filled and no vendor-specific per-user quota was certified.",
+    "This validates the isolated Windows/Samba configuration, not the reporter exact account, appliance or production setup."
+  ],
+  "rawArtifactSha256": {
+    "unc-acceptance.trx": "42d82872f0387956aaef5ac2f3d53090d427b544679a631e85c750609cf5adb0",
+    "hashes-and-candidate.txt": "8355d1ebc3816fcde67dfda2a3d0ecb9fc377f86724bd6d395e6f0cf342363c0",
+    "diagnostics-unc89.json": "f411850c388cd9d0fe1fc01fbddfac487bcba5e1d190f307f3fe954c55ad2460",
+    "history-unc89.json": "560d9b3e16d8db8069f15c22eb1aa6e4df144472f6ed5ac31ef30ae950fb3bd1",
+    "space.out": "1d8580b55ef3f5871f6d7670277fee95bc6aa33a04728bb0f7044807e48ad7ce"
+  }
+}
