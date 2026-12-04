@@ -165,6 +165,13 @@
     z-index: 9999; align-items: center; justify-content: center;
     animation: mdFadeIn .18s ease;
 }
+#MediaDashConfigPage .mdDialogActions .raised:not(.button-submit) {
+    background: var(--md-inner) !important;
+    color: var(--md-ink) !important;
+}
+#MediaDashConfigPage .mdDialogActions .raised:not(.button-submit):not(:disabled):hover {
+    background: var(--md-panel-hover) !important;
+}
 #MediaDashConfigPage .mdDialogActions .button-submit {
     background: var(--md-primary) !important;
     color: var(--md-primary-ink) !important;
