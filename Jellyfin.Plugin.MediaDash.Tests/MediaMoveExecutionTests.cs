@@ -870,6 +870,37 @@ public sealed class MediaMoveExecutionTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task WindowsMoveIntoRecentlyVacatedNameKeepsTheApprovedCreationTime()
+    {
+        if (!OperatingSystem.IsWindows() || new DriveInfo(Path.GetPathRoot(Movies)!).DriveFormat != "NTFS")
+        {
+            return;
+        }
+
+        var source = Write(Path.Combine(Movies, "selected.opaque"), "approved bytes");
+        var target = Write(Path.Combine(Tv, "same-as-deleted.opaque"), "old destination bytes");
+        var creation = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetCreationTimeUtc(source, creation);
+        File.SetCreationTimeUtc(target, creation.AddYears(1));
+        var approvedMetadata = MediaMoveMetadata.Capture(source, directory: false);
+        File.Delete(target);
+
+        var plan = await _planner.BuildExplicitAsync([(source, target)], _items, _config, CancellationToken.None);
+        var result = await _service.ExecuteExplicitAsync(plan, plan.Fingerprint, null, CancellationToken.None);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(creation, File.GetCreationTimeUtc(target));
+        Assert.Equal(approvedMetadata, MediaMoveMetadata.Capture(target, directory: false));
+        Assert.False(File.Exists(source));
+        Assert.Equal("approved bytes", File.ReadAllText(target));
+
+        var undo = await _service.UndoAsync(result.MoveOperationId!, null, CancellationToken.None);
+        Assert.True(undo.Success, undo.Message);
+        Assert.Equal(approvedMetadata, MediaMoveMetadata.Capture(source, directory: false));
+        Assert.Equal("approved bytes", File.ReadAllText(source));
+        Assert.False(File.Exists(target));
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

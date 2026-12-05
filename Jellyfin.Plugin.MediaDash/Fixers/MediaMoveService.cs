@@ -413,7 +413,7 @@ public sealed class MediaMoveService
                 MediaMoveSnapshot.VerifyInventory(publishSource, publishInventory, true, cancellationToken);
                 MediaMoveSnapshot.ValidateAncestors(entry.Destination);
                 RequireMovableSystemEntries(publishSource, entry.IsDirectory, cancellationToken);
-                MediaMoveSafety.RenameNoCopy(publishSource, entry.Destination, entry.IsDirectory);
+                MediaMoveSafety.RenameJournaledPayload(publishSource, entry.Destination, entry.IsDirectory);
                 Checkpoint?.Invoke("Published", index);
                 MediaMoveSnapshot.VerifyInventory(entry.Destination, publishInventory, true, cancellationToken);
                 RequireVacant(entry.Source);
@@ -486,7 +486,7 @@ public sealed class MediaMoveService
                                 SetStep(index, step with { Phase = "RollingBack" });
                                 MediaMoveSnapshot.ValidateAncestors(entry.Source);
                                 RequireMovableSystemEntries(step.Recovery, entry.IsDirectory, CancellationToken.None);
-                                MediaMoveSafety.RenameNoCopy(step.Recovery, entry.Source, entry.IsDirectory);
+                                MediaMoveSafety.RenameJournaledPayload(step.Recovery, entry.Source, entry.IsDirectory);
                                 MediaMoveSnapshot.VerifyInventory(entry.Source, entry.Inventory, true, CancellationToken.None);
                                 SetStep(index, manifest.Steps[index] with { Phase = "RolledBack" });
                             }
@@ -511,7 +511,7 @@ public sealed class MediaMoveService
                         MediaMoveSnapshot.ValidateAncestors(entry.Source);
                         SetStep(index, manifest.Steps[index] with { Phase = "RollingBack" });
                         RequireMovableSystemEntries(entry.Destination, entry.IsDirectory, CancellationToken.None);
-                        MediaMoveSafety.RenameNoCopy(entry.Destination, entry.Source, entry.IsDirectory);
+                        MediaMoveSafety.RenameJournaledPayload(entry.Destination, entry.Source, entry.IsDirectory);
                         MediaMoveSnapshot.VerifyInventory(entry.Source, entry.Inventory, true, CancellationToken.None);
                         SetStep(index, manifest.Steps[index] with { Phase = "RolledBack" });
                     }
@@ -846,7 +846,7 @@ public sealed class MediaMoveService
                         MediaMoveSnapshot.ValidateAncestors(entry.Destination);
                         RequireVacant(entry.Destination);
                         RequireMovableSystemEntries(entry.Source, entry.IsDirectory, CancellationToken.None);
-                        MediaMoveSafety.RenameNoCopy(entry.Source, entry.Destination, entry.IsDirectory);
+                        MediaMoveSafety.RenameJournaledPayload(entry.Source, entry.Destination, entry.IsDirectory);
                         finished++;
                     }
                 }

@@ -96,23 +96,43 @@ internal static class PhysicalFileIdentity
                 return false;
             }
 
-            if (!GetFileInformationByHandle(handle, out var info))
-            {
-                return false;
-            }
-
-            var fileId = ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow;
-            value = new Value(
-                volume: info.VolumeSerialNumber,
-                fileId: fileId,
-                linkCount: info.NumberOfLinks,
-                isReparsePoint: (info.FileAttributes & FileAttributeReparsePoint) != 0);
-            return true;
+            return TryReadWindowsHandle(handle, out value);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             return false;
         }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static SafeFileHandle OpenWindowsTimeHandle(string path)
+    {
+        const uint readAndWriteAttributes = 0x180;
+        return CreateFile(
+            path,
+            readAndWriteAttributes,
+            FileShareRead | FileShareWrite | FileShareDelete,
+            IntPtr.Zero,
+            OpenExisting,
+            FileFlagBackupSemantics | FileFlagOpenReparsePoint,
+            IntPtr.Zero);
+    }
+
+    internal static bool TryReadWindowsHandle(SafeFileHandle handle, out Value value)
+    {
+        value = default;
+        if (!GetFileInformationByHandle(handle, out var info))
+        {
+            return false;
+        }
+
+        var fileId = ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow;
+        value = new Value(
+            volume: info.VolumeSerialNumber,
+            fileId: fileId,
+            linkCount: info.NumberOfLinks,
+            isReparsePoint: (info.FileAttributes & FileAttributeReparsePoint) != 0);
+        return true;
     }
 
     private static bool TryReadUnix(string path, out Value value)

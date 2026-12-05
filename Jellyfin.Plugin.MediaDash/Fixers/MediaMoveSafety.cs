@@ -56,6 +56,49 @@ internal static class MediaMoveSafety
         throw new IOException("Not moved: the destination folder could not be created (something else may have created it at the same moment). Run a scan to get an up-to-date plan, then approve it again.", new Win32Exception(Marshal.GetLastWin32Error()));
     }
 
+    internal static void RenameJournaledPayload(string source, string target, bool directory)
+    {
+        var drive = Path.GetPathRoot(source);
+        if (!OperatingSystem.IsWindows() || string.IsNullOrEmpty(drive)
+            || drive.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            RenameNoCopy(source, target, directory);
+            return;
+        }
+
+        var localDrive = new DriveInfo(drive);
+        if (localDrive.DriveType is not (DriveType.Fixed or DriveType.Removable)
+            || !string.Equals(localDrive.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
+        {
+            RenameNoCopy(source, target, directory);
+            return;
+        }
+
+        // NTFS may reuse the timestamp of a recently removed destination name.
+        // Keep an attribute-only handle to the original object so we never set a
+        // timestamp on a replacement found by destination name.
+        using var handle = PhysicalFileIdentity.OpenWindowsTimeHandle(source);
+        if (handle.IsInvalid
+            || !PhysicalFileIdentity.TryReadWindowsHandle(handle, out var expected)
+            || expected.IsReparsePoint || expected.FileId == 0
+            || !PhysicalFileIdentity.TryRead(source, out var before) || before != expected)
+        {
+            throw new IOException("Not moved: MediaDash could not verify the original file and preserve its creation time.");
+        }
+
+        var creation = File.GetCreationTimeUtc(handle);
+        RenameNoCopy(source, target, directory);
+        if (!PhysicalFileIdentity.TryRead(target, out var after) || after != expected)
+        {
+            throw new IOException("The move needs review: the destination does not resolve to the original file. Preserve both recorded paths.");
+        }
+
+        if (File.GetCreationTimeUtc(handle) != creation)
+        {
+            File.SetCreationTimeUtc(handle, creation);
+        }
+    }
+
     internal static void RenameNoCopy(string source, string target, bool directory)
     {
         if (OperatingSystem.IsWindows())
