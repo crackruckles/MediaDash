@@ -493,7 +493,7 @@ public class MediaDashController : ControllerBase
             return Conflict("Approve is only legal from Detected. Refresh the Issues tab to see its current status.");
         }
 
-        var blocked = GetFixBlockedReason(Plugin.Instance?.Configuration ?? new PluginConfiguration(), issue);
+        var blocked = GetApprovalBlockedReason(Plugin.Instance?.Configuration ?? new PluginConfiguration(), issue, enabledLocations: null, new FolderApprovalInspection(HttpContext?.RequestAborted ?? default));
         if (blocked is not null)
         {
             return Conflict(blocked);
@@ -946,12 +946,10 @@ public class MediaDashController : ControllerBase
         // the truth about what's actually queued to run.
         var enabledLocations = _libraryGuard?.GetEnabledLibraryLocations(config.EnabledLibraries);
         var candidates = _issues.GetIssues(type, IssueStatus.Detected);
-        var ids = candidates
-            .Where(issue => GetFixBlockedReason(config, issue, enabledLocations) is null)
-            .Select(issue => issue.Id).ToList();
-        if (type is not null && ids.Count == 0 && candidates.Count > 0)
+        var ids = FilterApprovalCandidates(config, candidates, enabledLocations, out var firstRefusal);
+        if (type is not null && ids.Count == 0 && firstRefusal is not null)
         {
-            return Conflict(GetFixBlockedReason(config, candidates[0], enabledLocations));
+            return Conflict(firstRefusal);
         }
 
         var autoQueuedIds = _issues.BulkUpdateOpenIssueStatus(ids, IssueStatus.Queued);
@@ -1042,10 +1040,10 @@ public class MediaDashController : ControllerBase
             var requested = request.Ids.ToHashSet();
             var candidates = _issues.GetIssues(status: IssueStatus.Detected).Where(i => requested.Contains(i.Id)).ToList();
             var enabledLocations = _libraryGuard?.GetEnabledLibraryLocations(config.EnabledLibraries);
-            ids = candidates.Where(i => GetFixBlockedReason(config, i, enabledLocations) is null).Select(i => i.Id).ToList();
-            if (ids.Count == 0 && candidates.Count > 0)
+            ids = FilterApprovalCandidates(config, candidates, enabledLocations, out var firstRefusal);
+            if (ids.Count == 0 && firstRefusal is not null)
             {
-                return Conflict(GetFixBlockedReason(config, candidates[0], enabledLocations));
+                return Conflict(firstRefusal);
             }
         }
 
@@ -1059,13 +1057,48 @@ public class MediaDashController : ControllerBase
         return transitioned.Count;
     }
 
-    private string? GetFixBlockedReason(
+    private List<long> FilterApprovalCandidates(
+        PluginConfiguration config,
+        IReadOnlyList<Issue> candidates,
+        IReadOnlyList<string>? enabledLocations,
+        out string? firstRefusal)
+    {
+        var inspection = new FolderApprovalInspection(HttpContext?.RequestAborted ?? default);
+        var ids = new List<long>();
+        firstRefusal = null;
+        foreach (var issue in candidates)
+        {
+            var blocked = GetApprovalBlockedReason(config, issue, enabledLocations, inspection);
+            if (blocked is null)
+            {
+                ids.Add(issue.Id);
+            }
+            else
+            {
+                firstRefusal ??= blocked;
+            }
+        }
+
+        return ids;
+    }
+
+    private string? GetApprovalBlockedReason(
         PluginConfiguration config,
         Issue issue,
-        IReadOnlyList<string>? enabledLocations = null,
-        Dictionary<IssueType, string?>? typeReasons = null,
-        Func<string, IssueType, bool>? protectionCheck = null)
-        => GetFixBlockedReason(config, issue, out _, enabledLocations, typeReasons, protectionCheck);
+        IReadOnlyList<string>? enabledLocations,
+        FolderApprovalInspection inspection)
+    {
+        var blocked = GetFixBlockedReason(config, issue, out _, enabledLocations);
+        if (blocked is not null || issue.Type != IssueType.OrphanedDebris)
+        {
+            return blocked;
+        }
+
+        return OrphanCleanupFixer.ReadKind(issue.DetailsJson) is OrphanCleanupScanner.KindEmptyFolder
+            or OrphanCleanupScanner.KindOrphanTrickplay or OrphanCleanupScanner.KindOrphanMetadata or OrphanCleanupScanner.KindGroupedLeftover
+            ? inspection.GetBlockReason(issue.Path)
+            : null;
+    }
 
     private string? GetFixBlockedReason(
         PluginConfiguration config,
@@ -2608,5 +2641,40 @@ public class MediaDashController : ControllerBase
     private IScheduledTaskWorker? GetScanTask()
     {
         return _taskManager.ScheduledTasks.FirstOrDefault(w => w.ScheduledTask is ScanTask);
+    }
+
+    // Only inspect when writing approvals. Never perform recursive I/O while listing issues or
+    // while a database write transaction is held. The fixer still rechecks before disposal.
+    private sealed class FolderApprovalInspection(CancellationToken cancellationToken)
+    {
+        private readonly Dictionary<string, string?> _read = new(StringComparer.Ordinal);
+        private int _remaining = 4096;
+
+        internal string? GetBlockReason(string path)
+        {
+            if (_read.TryGetValue(path, out var reason))
+            {
+                return reason;
+            }
+
+            var folderRemaining = 2048;
+            var result = TakeEntry()
+                ? SystemFolderFilter.HasProtectedEntriesForApproval(path, () => folderRemaining-- > 0 && TakeEntry(), cancellationToken)
+                : (bool?)null;
+            reason = result switch
+            {
+                false => null,
+                true => "This folder contains protected entries. Leave it in place and review its contents.",
+                _ => "The folder could not be fully inspected. It was not queued. Review the folder before approving cleanup.",
+            };
+            _read.Add(path, reason);
+            return reason;
+        }
+
+        private bool TakeEntry()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return _remaining-- > 0;
+        }
     }
 }

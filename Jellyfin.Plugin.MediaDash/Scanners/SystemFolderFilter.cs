@@ -92,9 +92,10 @@ internal static class SystemFolderFilter
     /// <param name="ignoreInaccessible">Whether inaccessible entries may be skipped.</param>
     /// <param name="preserveIgnore">Whether the explicit Jellyfin exclusion marker can travel intact.</param>
     /// <param name="includeUnknownHidden">Whether to check unknown dot names for suspicious files.</param>
+    /// <param name="takeEntry">Optional bounded inspection budget, including pruned entries.</param>
     /// <param name="cancellationToken">Cancels the walk.</param>
     /// <returns>Entries that are visible for this walk.</returns>
-    internal static IEnumerable<FileSystemInfo> EnumerateEntries(string root, bool destructiveInspection, bool ignoreInaccessible = false, bool preserveIgnore = false, bool includeUnknownHidden = false, CancellationToken cancellationToken = default)
+    internal static IEnumerable<FileSystemInfo> EnumerateEntries(string root, bool destructiveInspection, bool ignoreInaccessible = false, bool preserveIgnore = false, bool includeUnknownHidden = false, Func<bool>? takeEntry = null, CancellationToken cancellationToken = default)
     {
         var pending = new Stack<(DirectoryInfo Directory, bool InRegenerable)>();
         var start = new DirectoryInfo(root);
@@ -125,6 +126,11 @@ internal static class SystemFolderFilter
             foreach (var entry in current.Directory.EnumerateFileSystemInfos("*", options))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (takeEntry is not null && !takeEntry())
+                {
+                    throw new IOException("Folder inspection budget reached.");
+                }
+
                 if (mounts?.Contains(entry.FullName) == true)
                 {
                     // A separately configured library may scan this as its own root, but a
@@ -180,6 +186,36 @@ internal static class SystemFolderFilter
         }
     }
 
+    // Null means the full tree could not be proven safe.
+    internal static bool? HasProtectedEntriesForApproval(string directory, Func<bool> takeEntry, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!Directory.Exists(directory))
+            {
+                return null;
+            }
+
+            Fixers.MediaMoveSnapshot.ValidateAncestors(directory);
+            if (EnumerateEntries(directory, destructiveInspection: true, takeEntry: takeEntry, cancellationToken: cancellationToken)
+                .Any(entry => IsProtectedEntry(entry) || (entry is DirectoryInfo && HasDotIgnore(entry.FullName))))
+            {
+                return true;
+            }
+
+            return OperatingSystem.IsLinux() && LinuxMountBoundaries.BlocksRecursiveAction(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
+                LinuxMountBoundaries.ReadCurrent(),
+                includeDirectoryMount: true)
+                ? null
+                : false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Fails closed on protected content or failed inspection.</summary>
     /// <param name="directory">Directory to inspect.</param>
     /// <param name="cancellationToken">Cancels the inspection.</param>
@@ -196,7 +232,7 @@ internal static class SystemFolderFilter
     {
         try
         {
-            return EnumerateEntries(directory, true, false, preserveIgnore, false, cancellationToken)
+            return EnumerateEntries(directory, true, false, preserveIgnore, false, cancellationToken: cancellationToken)
                 .Any(entry => IsProtectedEntry(entry, preserveIgnore) || (!preserveIgnore && entry is DirectoryInfo && HasDotIgnore(entry.FullName)))
                 || (OperatingSystem.IsLinux() && LinuxMountBoundaries.BlocksRecursiveAction(
                     Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),

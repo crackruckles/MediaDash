@@ -121,6 +121,77 @@ public sealed class FixApprovalTests : IDisposable
         Assert.Equal(IssueStatus.Detected, _db.GetIssueStatus(issue.Id));
     }
 
+    [Theory]
+    [InlineData("single", false)]
+    [InlineData("bulk", false)]
+    [InlineData("all", false)]
+    [InlineData("single", true)]
+    public void OrphanFolderApprovalChecksCurrentTree(string via, bool missing)
+    {
+        const IssueType Type = IssueType.OrphanedDebris;
+        var changed = Directory.CreateDirectory(Path.Combine(_root, "Changed")).FullName;
+        var safe = Directory.CreateDirectory(Path.Combine(_root, "Safe")).FullName;
+        Directory.CreateDirectory(Path.Combine(changed, "@eaDir"));
+        Directory.CreateDirectory(Path.Combine(safe, "@eaDir"));
+        File.WriteAllText(Path.Combine(safe, "@eaDir", "SYNOPHOTO_THUMB_XL.jpg"), "cache");
+        _db.Issues.ReplaceDetectedIssues(Type, new[] { changed, safe }.Select(path => new Issue
+        {
+            Type = Type, Path = path, DetailsJson = "{\"kind\":\"EmptyFolder\"}", DetectedAtUtc = DateTime.UtcNow,
+        }).ToList());
+        if (missing)
+        {
+            Directory.Delete(changed, recursive: true);
+        }
+        else
+        {
+            var payload = Directory.CreateDirectory(Path.Combine(changed, "@eaDir", "#recycle"));
+            File.WriteAllText(Path.Combine(payload.FullName, "retained.txt"), "keep me");
+        }
+
+        var issues = _db.Issues.GetIssues(Type);
+        var stale = issues.Single(i => i.Path == changed);
+        var safeRow = issues.Single(i => i.Path == safe);
+        switch (via)
+        {
+            case "single":
+                var reason = Assert.IsType<string>(Assert.IsType<ConflictObjectResult>(_controller.ApproveIssue(stale.Id)).Value);
+                Assert.Contains(missing ? "could not be fully inspected" : "protected entries", reason);
+                Assert.IsType<NoContentResult>(_controller.ApproveIssue(safeRow.Id));
+                break;
+            case "bulk":
+                Assert.Equal(1, _controller.BulkUpdateIssues(new BulkIssueRequest { Action = "Approve", Ids = [stale.Id, safeRow.Id] }).Value);
+                break;
+            default:
+                Assert.Equal(1, _controller.ApproveAll(Type).Value);
+                break;
+        }
+
+        Assert.Equal(IssueStatus.Detected, _db.GetIssueStatus(stale.Id));
+        Assert.Equal(IssueStatus.Queued, _db.GetIssueStatus(safeRow.Id));
+        if (!missing)
+        {
+            Assert.Equal("keep me", File.ReadAllText(Path.Combine(changed, "@eaDir", "#recycle", "retained.txt")));
+        }
+    }
+
+    [Fact]
+    public void OrphanFolderApprovalBoundsInspectionInsideRegenerableCache()
+    {
+        var path = Directory.CreateDirectory(Path.Combine(_root, "LargeCache")).FullName;
+        var cache = Directory.CreateDirectory(Path.Combine(path, "@eaDir"));
+        for (var i = 0; i < 4100; i++)
+        {
+            File.WriteAllText(Path.Combine(cache.FullName, i + ".jpg"), string.Empty);
+        }
+
+        _db.Issues.ReplaceDetectedIssues(IssueType.OrphanedDebris,
+            [new Issue { Type = IssueType.OrphanedDebris, Path = path, DetailsJson = "{\"kind\":\"EmptyFolder\"}", DetectedAtUtc = DateTime.UtcNow }]);
+        var issue = Assert.Single(_db.Issues.GetIssues(IssueType.OrphanedDebris));
+        Assert.Contains("could not be fully inspected", Assert.IsType<string>(Assert.IsType<ConflictObjectResult>(_controller.ApproveIssue(issue.Id)).Value));
+        Assert.Equal(IssueStatus.Detected, _db.GetIssueStatus(issue.Id));
+    }
+
+
     private Issue Seed(IssueType type, string details = "{}")
     {
         _db.Issues.ReplaceDetectedIssues(type, [new Issue { Type = type, Path = Path.Combine(_root, type + ".mkv"), DetailsJson = details, DetectedAtUtc = DateTime.UtcNow }]);
