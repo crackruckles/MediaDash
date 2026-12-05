@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -25,6 +25,18 @@ namespace Jellyfin.Plugin.MediaDash.Data;
 /// </remarks>
 public sealed class IssueStore
 {
+    // SQLite can otherwise start by scanning the entire history table. Keep open issues
+    // outermost, match a fixed issue by type/path, then seek only its eligible attempts.
+    internal const string RecurrenceSql = """
+        SELECT o.id, o.type, o.path, f.id, h.fixed_at_utc, h.action, h.success
+        FROM issues o
+        CROSS JOIN issues f ON f.type = o.type AND f.path = o.path AND f.status = @fixed AND f.id <> o.id
+        CROSS JOIN history h ON h.issue_id = f.id AND h.dry_run = 0 AND h.restored = 0
+        WHERE o.status IN (@detected, @queued) AND o.path IS NOT NULL AND o.path <> ''
+          AND h.fixed_at_utc <= o.detected_at_utc
+        ORDER BY o.id, h.fixed_at_utc DESC, h.id DESC
+        """;
+
     private readonly MediaDashConnectionFactory _connectionFactory;
 
     /// <summary>Initializes a new instance of the <see cref="IssueStore"/> class.</summary>
@@ -384,18 +396,7 @@ public sealed class IssueStore
         cancellationToken.ThrowIfCancellationRequested();
         using var connection = _connectionFactory.Open();
         using var cmd = connection.CreateCommand();
-        // Fixes are matched to the open row by (type, path) through idx_issues_type_path, then to
-        // their history rows through idx_history_issue_id_dry_run. A history row written after the
-        // open row was detected can't be what it came back from, so it is excluded.
-        cmd.CommandText = """
-            SELECT o.id, o.type, o.path, f.id, h.fixed_at_utc, h.action, h.success
-            FROM issues o
-            JOIN issues f ON f.type = o.type AND f.path = o.path AND f.status = @fixed AND f.id <> o.id
-            JOIN history h ON h.issue_id = f.id AND h.dry_run = 0 AND h.restored = 0
-            WHERE o.status IN (@detected, @queued) AND o.path IS NOT NULL AND o.path <> ''
-              AND h.fixed_at_utc <= o.detected_at_utc
-            ORDER BY o.id, h.fixed_at_utc DESC, h.id DESC
-            """;
+        cmd.CommandText = RecurrenceSql;
         cmd.Parameters.AddWithValue("@fixed", (int)IssueStatus.Fixed);
         cmd.Parameters.AddWithValue("@detected", (int)IssueStatus.Detected);
         cmd.Parameters.AddWithValue("@queued", (int)IssueStatus.Queued);

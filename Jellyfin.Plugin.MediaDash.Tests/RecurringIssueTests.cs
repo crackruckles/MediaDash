@@ -131,6 +131,30 @@ public sealed class RecurringIssueTests : IDisposable
     }
 
     [Fact]
+    public void RecurrencePlanSeeksHistoryByMatchedFixedIssue()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+#pragma warning disable CA2100 // Only the constant production query is used.
+        command.CommandText = "EXPLAIN QUERY PLAN " + IssueStore.RecurrenceSql;
+#pragma warning restore CA2100
+        command.Parameters.AddWithValue("@fixed", (int)IssueStatus.Fixed);
+        command.Parameters.AddWithValue("@detected", (int)IssueStatus.Detected);
+        command.Parameters.AddWithValue("@queued", (int)IssueStatus.Queued);
+
+        using var reader = command.ExecuteReader();
+        var plan = new System.Collections.Generic.List<string>();
+        while (reader.Read())
+        {
+            plan.Add(reader.GetString(3));
+        }
+
+        Assert.DoesNotContain(plan, detail => detail.StartsWith("SCAN h", StringComparison.Ordinal));
+        Assert.Contains(plan, detail => detail.StartsWith("SEARCH h", StringComparison.Ordinal)
+            && detail.Contains("issue_id=?", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void CancelledLookupThrows()
     {
         Assert.Throws<OperationCanceledException>(() => _db.Issues.GetRecurrences(new CancellationToken(canceled: true)));
