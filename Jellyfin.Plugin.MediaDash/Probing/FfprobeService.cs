@@ -630,7 +630,7 @@ public sealed class FfprobeService
             var stderr = await stderrTask.ConfigureAwait(false);
             var diagnostics = DecodeDiagnostics(stderr);
 
-            if (IsInfrastructureError(diagnostics))
+            if (HasDecodeInfrastructureError(diagnostics))
             {
                 throw new InvalidOperationException("The decode check could not run safely: " + diagnostics);
             }
@@ -744,6 +744,29 @@ public sealed class FfprobeService
         }
 
         return found ? false : null;
+    }
+
+    internal static bool HasDecodeInfrastructureError(string diagnostics)
+    {
+        if (!IsInfrastructureError(diagnostics))
+        {
+            return false;
+        }
+
+        // FFmpeg 7.1 can report AAC syntax damage as EPERM when submitting a packet.
+        // Do not let that one decoder message mask measured corruption, and do not
+        // excuse EPERM from input, output, or any other infrastructure operation.
+        const string syntaxError = @"^\[aac @ (?:0x)?[0-9a-fA-F]+\] \[error\] invalid band type$";
+        const string packetPermission = @"^\[aist#\d+:\d+/aac @ (?:0x)?[0-9a-fA-F]+\] \[dec:aac @ (?:0x)?[0-9a-fA-F]+\] \[error\] Error submitting packet to decoder: Operation not permitted$";
+        var lines = diagnostics.Split('\n');
+        var hasAacSyntaxError = lines.Any(line => Regex.IsMatch(line, syntaxError, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)));
+        if (!hasAacSyntaxError)
+        {
+            return true;
+        }
+
+        return lines.Any(line => IsInfrastructureError(line)
+            && !Regex.IsMatch(line, packetPermission, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)));
     }
 
     // Storage/decoder failures cannot establish corruption and must not become cached findings.

@@ -27,6 +27,38 @@ public sealed class FfprobeTruncationMarkerTests
         Assert.Equal(error, FfprobeService.DecodeDiagnostics(log));
     }
 
+
+    private const string AacPacketPermission = "[aist#0:1/aac @ 0000027837cf1a40] [dec:aac @ 000002783a12be00] [error] Error submitting packet to decoder: Operation not permitted";
+    private const string AacSyntaxError = "[aac @ 0000027837dac480] [error] invalid band type";
+
+    [Fact]
+    public void AacPacketPermissionWithCodecErrorIsNotAStorageFailure()
+    {
+        Assert.False(FfprobeService.HasDecodeInfrastructureError(AacSyntaxError + "\n" + AacPacketPermission));
+    }
+
+    [Theory]
+    [InlineData("[in#0/mov,mp4 @ 0x12] [error] Error opening input: Operation not permitted")]
+    [InlineData("[in#0/mov,mp4 @ 0x12] [error] Input/output error")]
+    [InlineData("[dec:aac @ 0x12] [error] Decoding requested, but no decoder found")]
+    public void AacPacketMessageNeverHidesSeparateInfrastructureFailure(string failure)
+    {
+        Assert.True(FfprobeService.HasDecodeInfrastructureError(AacSyntaxError + "\n" + AacPacketPermission + "\n" + failure));
+    }
+
+    [Fact]
+    public void PacketPermissionWithoutCorroboratingCodecErrorStaysIndeterminate()
+    {
+        Assert.True(FfprobeService.HasDecodeInfrastructureError(AacPacketPermission));
+    }
+
+    [Fact]
+    public void NonAacPacketPermissionDoesNotUseTheAacException()
+    {
+        Assert.True(FfprobeService.HasDecodeInfrastructureError(
+            AacSyntaxError + "\n" + AacPacketPermission.Replace("/aac", "/h264").Replace("dec:aac", "dec:h264")));
+    }
+
     // Verbatim ffmpeg stderr on a truncated MKV. Reproduced against a real fixture:
     //   ffmpeg -xerror -v error -i truncated.mkv -t 30 -f null -
     // exits 0 but emits this line, hiding the truncation from the shallow decode check.
