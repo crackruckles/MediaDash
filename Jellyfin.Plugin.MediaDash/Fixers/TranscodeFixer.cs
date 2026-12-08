@@ -250,7 +250,7 @@ public sealed class TranscodeFixer : IFixer
                 hwEncoder is null ? null : async () =>
                 {
                     var hwArgs = BuildArgs(issue.Path, tempPath, probe, video, config, needsDownscale, targetContainer, hwEncoder, vaapiDevice, hasApprovedAudioCompanion, hasApprovedSubtitleCompanion, item);
-                    return await _ffmpeg.RunAsync(hwArgs, TranscodeTimeout, cancellationToken, progress, durationSeconds).ConfigureAwait(false);
+                    return await _ffmpeg.RunAsync(hwArgs, TranscodeTimeout, cancellationToken, progress, durationSeconds, recoveryInputPath: issue.Path, recoveryOutputPath: tempPath).ConfigureAwait(false);
                 },
                 async () =>
                 {
@@ -261,7 +261,7 @@ public sealed class TranscodeFixer : IFixer
                     }
 
                     var swArgs = BuildArgs(issue.Path, tempPath, probe, video, config, needsDownscale, targetContainer, null, null, hasApprovedAudioCompanion, hasApprovedSubtitleCompanion, item);
-                    return await _ffmpeg.RunAsync(swArgs, TranscodeTimeout, cancellationToken, progress, durationSeconds).ConfigureAwait(false);
+                    return await _ffmpeg.RunAsync(swArgs, TranscodeTimeout, cancellationToken, progress, durationSeconds, recoveryInputPath: issue.Path, recoveryOutputPath: tempPath).ConfigureAwait(false);
                 },
                 () => config.AllowSoftwareEncodingFallback && _configProvider.GetSnapshot().AllowSoftwareEncodingFallback).ConfigureAwait(false);
 
@@ -475,6 +475,11 @@ public sealed class TranscodeFixer : IFixer
         if (hardwareFailure is null)
         {
             return (null, false);
+        }
+
+        if (hardwareFailure == FfmpegExecutor.RecoveryRefused)
+        {
+            return (hardwareFailure, false);
         }
 
         if (!allowFallback())

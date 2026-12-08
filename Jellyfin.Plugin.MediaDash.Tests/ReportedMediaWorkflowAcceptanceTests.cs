@@ -420,6 +420,62 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Short title")]
+    [InlineData("A deliberately much longer synthetic title to relocate the HEVC decoder configuration")]
+    public async Task Issue97_ReactiveRecoveryKeepsRetainedPacketsAndRestoresOriginal(string title)
+    {
+        var subtitlePath = Path.Combine(_root, "owned.srt");
+        File.WriteAllText(subtitlePath, "1\n00:00:00,000 --> 00:00:01,000\nOwned subtitle\n");
+        await Run("-v", "error", "-f", "lavfi", "-i", "testsrc2=s=96x64:r=8:d=2",
+            "-f", "lavfi", "-i", "sine=frequency=400:duration=2", "-f", "lavfi", "-i", "sine=frequency=800:duration=2",
+            "-i", subtitlePath, "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s",
+            "-c:v", "libx265", "-x265-params", "pools=none:frame-threads=1:log-level=error", "-c:a", "aac", "-c:s", "srt",
+            "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=spa", "-metadata:s:s:0", "language=spa",
+            "-metadata", "title=" + title, "-write_crc32", "0", "-f", "matroska", _item.Path);
+
+        var tool = Path.Combine(Path.GetDirectoryName(_ffmpeg)!, "ffprobe" + Path.GetExtension(_ffmpeg));
+        var dump = await RunProgram(tool, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=extradata", "-show_data", "-of", "default=nw=1", _item.Path);
+        var firstRow = Assert.Single(dump.Split('\n'), l => l.StartsWith("00000000: ", StringComparison.Ordinal));
+        var marker = Convert.FromHexString(firstRow[10..49].Replace(" ", "", StringComparison.Ordinal));
+        var bytes = File.ReadAllBytes(_item.Path);
+        var offset = bytes.AsSpan().IndexOf(marker);
+        Assert.True(offset >= 0 && marker[0] == 1 && bytes.AsSpan(offset + 1).IndexOf(marker) < 0);
+        bytes[offset] = 0;
+        File.WriteAllBytes(_item.Path, bytes);
+        var original = Hash(_item.Path);
+        var unused = Path.Combine(_root, "negative-control.mkv");
+        string[] remux = ["-i", _item.Path, "-map", "0", "-map", "-0:1", "-c", "copy", "-f", "matroska", unused];
+        var baselineError = await _ffmpegExecutor.RunAsync(remux, TimeSpan.FromSeconds(30), default, recordDiagnosticOnFailure: false);
+        Assert.Contains("Could not write header", baselineError, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(original, Hash(_item.Path));
+
+        Task<string> Packets(string stream) => RunProgram(tool, "-v", "error", "-select_streams", stream,
+            "-show_packets", "-show_entries", "packet=data_hash", "-show_data_hash", "sha256", "-of", "csv=p=0", _item.Path);
+        var video = await Packets("v:0");
+        var audio = await Packets("a:1");
+        var subs = await Packets("s:0");
+        Assert.NotEmpty(video);
+        Assert.NotEmpty(audio);
+        Assert.NotEmpty(subs);
+
+        var issue = await DetectAndQueue();
+        var result = await Execute(issue);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(FixOutcome.Applied, result.Outcome);
+        Assert.Equal(original, Hash(result.RecyclePath!));
+        Assert.Equal(video, await Packets("v:0"));
+        Assert.Equal(audio, await Packets("a:0"));
+        Assert.Equal(subs, await Packets("s:0"));
+        await Decode(_item.Path);
+        var history = Assert.Single(_db.History.GetHistory());
+        var restore = new RestoreService(_db, _db.History, _db.RestoreOps, _bin, _guard, _monitor, NullLogger<RestoreService>.Instance, _protection);
+        Assert.True(restore.RestoreFromHistory(history.Id, true).Success);
+        Assert.Equal(original, Hash(_item.Path));
+        _output.WriteLine($"Synthetic #97 version byte at {offset}; strict decode, retained packets and exact restore verified.");
+    }
+
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Issue94RecoverableMp3GlitchDoesNotRequireRepair(bool coverArt)

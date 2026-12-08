@@ -1,6 +1,11 @@
 {
   "versions": [
     {
+      "id": "v-1-0-8-3",
+      "name": "1.0.8.3 - earlier development changes, unreleased",
+      "order": 13
+    },
+    {
       "id": "v-1-0-7-8",
       "name": "1.0.7.8 - existing pending bundle (transition exception)",
       "order": 0
@@ -67,6 +72,16 @@
     }
   ],
   "items": [
+    {
+      "id": "i-1084-hevc-header",
+      "title": "Verify reactive FFmpeg recovery for malformed HEVC configuration (#97)",
+      "notes": "The 1.0.8.4 track-only bitstream workaround (c8e040f, 1cf6bc9) is not cherry-picked. On eligible staged remux, re-encode and interleave rewrite operations, diagnose only after an FFmpeg header-write invalid-data exit. Require a structurally valid Matroska HEVC record except for version 0; revalidate and patch only a private copy, retry once, strictly decode the staged AV, and retain normal stream/duration/policy and verified replacement gates. No write to the source on failure; CRC-protected, ambiguous and unknown layouts are intentionally left alone. Original reporter sample verified separately at offset 4375 on FFmpeg 7.1.5; no offset baked into code. Two synthetic Windows Jellyfin-FFmpeg 8.1.3 workflows passed real cleanup, retained packet hashes, strict decode, and byte-exact restore. Fresh exact-candidate host/ABI matrix remains required before release.",
+      "kind": "bug",
+      "versionId": "v-1-0-8-3",
+      "createdAt": "2026-12-03T03:27:33.267Z",
+      "updatedAt": "2026-12-08T23:48:00.000Z",
+      "completedAt": null
+    },
     {
       "id": "i-175-01",
       "title": "Fix window (schedule fixes to specific hours)",

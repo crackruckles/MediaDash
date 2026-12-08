@@ -451,11 +451,11 @@ public sealed class TrackFixer : IFixer
                 // Blu-ray remux is expected and the retry usually finishes it. Only the retry's failure
                 // (a genuine 5-hour miss) surfaces to the Errors tab. Track.RemuxRetry itself was removed —
                 // a happy-path recovery event was noise in Errors, not signal.
-                var error = await _ffmpeg.RunAsync(args, RemuxTimeout, cancellationToken, recordDiagnosticOnTimeout: false).ConfigureAwait(false);
+                var error = await _ffmpeg.RunAsync(args, RemuxTimeout, cancellationToken, recordDiagnosticOnTimeout: false, recoveryInputPath: issue.Path, recoveryOutputPath: tempPath).ConfigureAwait(false);
                 if (error is not null && FfmpegExecutor.IsTimeoutError(error))
                 {
                     _logger.LogInformation("Track remux hit the {InitialTimeout} limit on '{Path}'; retrying with {RetryTimeout}.", RemuxTimeout, issue.Path, RemuxRetryTimeout);
-                    error = await _ffmpeg.RunAsync(args, RemuxRetryTimeout, cancellationToken).ConfigureAwait(false);
+                    error = await _ffmpeg.RunAsync(args, RemuxRetryTimeout, cancellationToken, recoveryInputPath: issue.Path, recoveryOutputPath: tempPath).ConfigureAwait(false);
                 }
 
                 if (error is not null)

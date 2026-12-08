@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.MediaDash.Configuration;
@@ -9,6 +10,18 @@ namespace Jellyfin.Plugin.MediaDash.Tests;
 
 public sealed class MediaToolCapabilityTests
 {
+    [Fact]
+    public async Task RejectedRecoveryDoesNotFallThroughToSoftwareEncoding()
+    {
+        var result = await TranscodeFixer.RunEncodingPolicyAsync(
+            true,
+            () => Task.FromResult<string?>(FfmpegExecutor.RecoveryRefused),
+            () => throw new InvalidOperationException("Must not replace failed recovery with another encode."),
+            () => true);
+        Assert.Equal(FfmpegExecutor.RecoveryRefused, result.Error);
+        Assert.False(result.UsedFallback);
+    }
+
     [Fact]
     public async Task HardwareFailureDoesNotRunSoftwareByDefault()
     {

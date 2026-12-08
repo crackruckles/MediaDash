@@ -17,6 +17,7 @@ namespace Jellyfin.Plugin.MediaDash.Fixers;
 /// </summary>
 public sealed class FfmpegExecutor
 {
+    internal const string RecoveryRefused = "The attempted FFmpeg recovery did not produce a verified output.";
     private const string OutTimeKey = "out_time_us=";
 
     private static readonly string[] ProgressKeys =
@@ -49,6 +50,7 @@ public sealed class FfmpegExecutor
 
     private readonly IMediaEncoder _mediaEncoder;
     private readonly ILogger<FfmpegExecutor> _logger;
+    private readonly FfmpegFailureRecovery _failureRecovery;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FfmpegExecutor"/> class.
@@ -59,6 +61,7 @@ public sealed class FfmpegExecutor
     {
         _mediaEncoder = mediaEncoder;
         _logger = logger;
+        _failureRecovery = new FfmpegFailureRecovery(logger, [new MatroskaHevcVersionRepair()]);
     }
 
     /// <summary>
@@ -71,6 +74,8 @@ public sealed class FfmpegExecutor
     /// <param name="totalDurationSeconds">The expected total duration of the output; used to convert ffmpeg's out_time_us into a fraction. Set to 0 to skip progress plumbing.</param>
     /// <param name="recordDiagnosticOnTimeout">When false, a wall-clock timeout returns the error string but does NOT surface an Ffmpeg.Timeout to the Errors tab. Used by callers that retry with a longer window (TrackFixer): only the retry's failure should show up, otherwise every successful large-file remux leaves a stale "timeout" in the Errors tab.</param>
     /// <param name="recordDiagnosticOnFailure">When false, an ffmpeg exit-code failure returns the stderr tail but does NOT surface an Ffmpeg.Error to the Errors tab. Used by fall-through pipelines (PlayabilityFixer's repair ladder) where each rung is EXPECTED to fail on files it can't handle — the next rung takes over. The final outcome (rescue vs delete) is what the user should see, not each rung's probe result.</param>
+    /// <param name="recoveryInputPath">Opt-in input for one reactive repair retry. Only use for a staged output with caller verification and commit.</param>
+    /// <param name="recoveryOutputPath">Caller-owned output sidecar which still goes through normal verification and replacement.</param>
     /// <returns>The last portion of stderr on failure, or null on success.</returns>
     public async Task<string?> RunAsync(
         IReadOnlyList<string> args,
@@ -79,12 +84,64 @@ public sealed class FfmpegExecutor
         IProgress<double>? progress = null,
         double totalDurationSeconds = 0,
         bool recordDiagnosticOnTimeout = true,
-        bool recordDiagnosticOnFailure = true)
+        bool recordDiagnosticOnFailure = true,
+        string? recoveryInputPath = null,
+        string? recoveryOutputPath = null)
+    {
+        var attempt = await RunOnceAsync(args, timeout, progress, totalDurationSeconds, recordDiagnosticOnTimeout, cancellationToken).ConfigureAwait(false);
+        if (!attempt.FailedExit || attempt.Error is not string error)
+        {
+            return attempt.Error;
+        }
+
+        if (recoveryInputPath is not null && recoveryOutputPath is not null)
+        {
+            var recovered = await _failureRecovery.TryRetryAsync(
+                recoveryInputPath,
+                recoveryOutputPath,
+                args,
+                error,
+                async retryArgs => (await RunOnceAsync(retryArgs, timeout, progress, totalDurationSeconds, false, cancellationToken).ConfigureAwait(false)).Error,
+                async stagedPath =>
+                {
+                    // Bounded strict decode of recovered output only; callers also verify stream
+                    // inventory, duration and current policy before any replacement.
+                    var validationTimeout = timeout < TimeSpan.FromMinutes(30) ? timeout : TimeSpan.FromMinutes(30);
+                    string[] decode = ["-xerror", "-i", stagedPath, "-map", "0:v", "-map", "0:a?", "-f", "null", "-"];
+                    return (await RunOnceAsync(decode, validationTimeout, null, 0, false, cancellationToken).ConfigureAwait(false)).Error;
+                },
+                cancellationToken).ConfigureAwait(false);
+            if (recovered == true)
+            {
+                return null;
+            }
+
+            if (recovered == false)
+            {
+                error = RecoveryRefused;
+            }
+        }
+
+        if (recordDiagnosticOnFailure && !IsCorruptSourceError(error))
+        {
+            Api.Diagnostics.Record("Ffmpeg.Error", "ffmpeg could not process the file" + FindInputHint(args) + ". The original file was left unchanged. If this keeps happening for the same file, it may be damaged: check that it plays, or dismiss the issue. ffmpeg reported: " + TrimForDiagnostic(error));
+        }
+
+        return error;
+    }
+
+    private async Task<(string? Error, bool FailedExit)> RunOnceAsync(
+        IReadOnlyList<string> args,
+        TimeSpan timeout,
+        IProgress<double>? progress,
+        double totalDurationSeconds,
+        bool recordDiagnosticOnTimeout,
+        CancellationToken cancellationToken)
     {
         var encoderPath = _mediaEncoder.EncoderPath;
         if (string.IsNullOrEmpty(encoderPath))
         {
-            return "The server has no ffmpeg configured.";
+            return ("The server has no ffmpeg configured.", false);
         }
 
         var media = await Probing.MediaProcess.AcquireAsync(cancellationToken).ConfigureAwait(false);
@@ -170,20 +227,10 @@ public sealed class FfmpegExecutor
             {
                 var tail = stderrTail.ToString();
                 var msg = string.IsNullOrWhiteSpace(tail) ? $"ffmpeg exited with code {process.ExitCode}" : tail;
-                // Corrupt-source failures are a dead end for encode/remux — always suppress the raw
-                // "Ffmpeg.Error" diagnostic (independent of recordDiagnosticOnFailure). The caller
-                // still receives the stderr string and shapes a FixResult.Fail message pointing at
-                // the Playability repair ladder, so the user gets an actionable next step via History
-                // instead of a raw stderr dump on the Errors tab.
-                if (recordDiagnosticOnFailure && !IsCorruptSourceError(msg))
-                {
-                    Api.Diagnostics.Record("Ffmpeg.Error", "ffmpeg could not process the file" + FindInputHint(args) + ". The original file was left unchanged. If this keeps happening for the same file, it may be damaged: check that it plays, or dismiss the issue. ffmpeg reported: " + TrimForDiagnostic(msg));
-                }
-
-                return msg;
+                return (msg, true);
             }
 
-            return null;
+            return (null, false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -193,7 +240,7 @@ public sealed class FfmpegExecutor
                 Api.Diagnostics.Record("Ffmpeg.Timeout", "ffmpeg took longer than the " + timeout + " limit" + FindInputHint(args) + " and was stopped. The original file was left unchanged. Very large files or slow disks can need longer; the track fixer already retries once with a 5-hour limit.");
             }
 
-            return msg;
+            return (msg, false);
         }
         catch (OperationCanceledException)
         {
@@ -203,7 +250,7 @@ public sealed class FfmpegExecutor
         {
             _logger.LogError(ex, "Failed to run ffmpeg at {Path}", encoderPath);
             Api.Diagnostics.Record("Ffmpeg.RunFailed", "MediaDash could not run ffmpeg at '" + encoderPath + "', so no re-encode fixes can run. Check the FFmpeg path in Jellyfin's transcoding settings and that the file exists and can be run. Details: " + ex.Message);
-            return ex.Message;
+            return (ex.Message, false);
         }
     }
 

@@ -368,7 +368,7 @@ public sealed class PlayabilityFixer : IFixer
             // audio can sit on hundreds of MB. ponytail: live with it, revisit if we hit an OOM report.
             var args = BuildInterleaveRepairArgs(issue.Path, tempPath, ext);
 
-            var error = await _ffmpeg.RunAsync(args, RepairRungTimeout, cancellationToken).ConfigureAwait(false);
+            var error = await _ffmpeg.RunAsync(args, RepairRungTimeout, cancellationToken, recoveryInputPath: issue.Path, recoveryOutputPath: tempPath).ConfigureAwait(false);
             var verifyError = error ?? await VerifyRepairedAsync(probe, issue.Path, tempPath, cancellationToken).ConfigureAwait(false);
             if (verifyError is null)
             {
