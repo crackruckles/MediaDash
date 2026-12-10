@@ -213,7 +213,9 @@
         rescanApproveDone: 'Approved {0} issue(s) after the fresh scan. Anything still blocked is listed with its reason.',
         approveAllNote: 'Queues eligible issues in this filtered list. Blocked, already queued, and needs-review issues are excluded.',
         clearAll: 'Clear all {0} shown',
-        clearAllConfirm: 'Clear {0} unapproved findings? They can appear again on the next scan. Files and queued fixes are not changed.',
+        clearAllConfirm: 'Clear {0} findings? They can appear again on the next scan. No media files will be changed.',
+        clearAllQueuedConfirm: 'Clear {0} findings and cancel {1} queued fixes? Findings can appear again on the next scan. No media files will be changed.',
+        clearAllPartial: 'Cleared {0} of {1} findings. The other findings changed after you reviewed them.',
         clearAllNothing: 'No issues to clear.',
         approved: 'Approved — will be handled by the next fix run.',
         dismissed: 'Ignored — this file won’t be reported again.',
@@ -444,6 +446,7 @@
                 doRecycle: 'Move the file to the recycle bin on the next fix run.', doPermanent: 'Permanently delete the file on the next fix run.',
                 added: 'Added', lastPlayed: 'Last played', neverPlayed: 'Never played', unknownDate: 'Unknown',
                 episodes: 'Episodes', episodeCount: 'Stale episodes: {0}', removeEpisodes: 'Remove {0}', ignoreEpisodes: 'Ignore {0}',
+                queuedEpisodes: 'Queued for removal: {0}', noEpisodesToRemove: 'No additional episodes can be queued. Expand for details.',
                 confirmRemoveEpisodes: 'Queue removal for {0} eligible stale episodes shown for {1}? MediaDash will use your stale content settings.',
                 confirmIgnoreEpisodes: 'Ignore the {0} stale episodes shown for {1}? This also cancels any queued removals for these episodes.',
                 partialEpisodes: 'Updated {0} of {1} episodes. The rest were already changed or are blocked.'

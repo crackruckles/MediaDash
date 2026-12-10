@@ -19,4 +19,7 @@ public sealed class BulkIssueRequest
 
     /// <summary>Gets or sets the series ID for an explicit stale-episode group action.</summary>
     public System.Guid? StaleSeriesId { get; set; }
+
+    /// <summary>Gets or sets the queued IDs explicitly confirmed for cancellation in a Clear action.</summary>
+    public IReadOnlyList<long>? QueuedIds { get; set; }
 }

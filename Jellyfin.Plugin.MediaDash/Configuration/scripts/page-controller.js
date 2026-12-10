@@ -230,14 +230,14 @@
 
             // Bulk issue status change — used by "approve all filtered", "clear all", and the
             // context menu bulk-ignore actions.
-            function bulkIssueAction(ids, action, staleSeriesId) {
-                if (!ids || !ids.length) return Promise.resolve(0);
+            function bulkIssueAction(ids, action, staleSeriesId, queuedIds) {
+                if ((!ids || !ids.length) && !(queuedIds && queuedIds.length)) return Promise.resolve(0);
                 function send(batch) {
                     return api.ajax({ type: 'POST', url: ApiClient.getUrl('MediaDash/Issues/Bulk'),
-                        data: JSON.stringify({ Ids: batch, Action: action, StaleSeriesId: staleSeriesId }), contentType: 'application/json', dataType: 'json' });
+                        data: JSON.stringify({ Ids: batch, Action: action, StaleSeriesId: staleSeriesId, QueuedIds: queuedIds }), contentType: 'application/json', dataType: 'json' });
                 }
                 // The server validates the entire reviewed show selection before making changes.
-                if (staleSeriesId) return send(ids);
+                if (staleSeriesId || action === 'Clear') return send(ids);
                 var count = 0;
                 var request = Promise.resolve();
                 for (var offset = 0; offset < ids.length; offset += 500) {
@@ -1219,15 +1219,19 @@
                     view.querySelector('#mdIssuePagePrev').addEventListener('click', function () { issuesTab.prevPage(); });
                     view.querySelector('#mdIssuePageNext').addEventListener('click', function () { issuesTab.nextPage(); });
                     view.querySelector('#mdClearAllIssues').addEventListener('click', function () {
-                        var ids = issuesTab.showingIgnored() ? issuesTab.filteredIds() : issuesTab.clearableIds();
-                        if (!ids.length) return;
-                        if (issuesTab.showingIgnored()) {
-                            if (!window.confirm(fmt(STR.unignoreAllConfirm || 'Unignore {0} issue(s)?', ids.length))) return;
-                            bulkIssueAction(ids, 'Revert').then(function () { issuesTab.activate(); refresh(true); }).catch(function (err) { Dashboard.alert({ title: STR.issueActionFailed, message: errorMessage(err) }); });
-                        } else {
-                            if (!window.confirm(fmt(STR.clearAllConfirm, ids.length))) return;
-                            bulkIssueAction(ids, 'Clear').then(function () { issuesTab.activate(); refresh(true); }).catch(function (err) { Dashboard.alert({ title: STR.issueActionFailed, message: errorMessage(err) }); });
-                        }
+                        var ignored = issuesTab.showingIgnored();
+                        var ids = ignored ? issuesTab.filteredIds() : issuesTab.clearableIds();
+                        var queued = ignored ? [] : issuesTab.clearableIds('Queued');
+                        var count = ids.length + queued.length;
+                        if (!count) return;
+                        var message = ignored ? fmt(STR.unignoreAllConfirm, count) : fmt(
+                            queued.length ? STR.clearAllQueuedConfirm : STR.clearAllConfirm, count, queued.length);
+                        if (!window.confirm(message)) return;
+                        bulkIssueAction(ids, ignored ? 'Revert' : 'Clear', undefined, queued).then(function (changed) {
+                            if (!ignored && changed < count) Dashboard.alert({ message: fmt(STR.clearAllPartial, changed, count) });
+                            issuesTab.activate(true);
+                            refresh(true);
+                        }).catch(function (err) { Dashboard.alert({ title: STR.issueActionFailed, message: errorMessage(err) }); });
                     });
                     view.querySelector('#mdToggleIgnored').addEventListener('click', function () {
                         issuesTab.toggleShowIgnored();

@@ -323,6 +323,30 @@ public sealed class FixApprovalTests : IDisposable
         Assert.Equal(IssueStatus.Detected, Seed(IssueType.Quality).Status);
     }
 
+    [Theory]
+    [InlineData("Scan")]
+    [InlineData("Fix")]
+    public void ClearCanCancelExplicitQueuedFindingsOnlyWhenIdle(string role)
+    {
+        var queued = Seed(IssueType.Stale);
+        var newlyQueued = Seed(IssueType.Quality);
+        var ignored = Seed(IssueType.Playability);
+        _db.Issues.BulkUpdateOpenIssueStatus([queued.Id, newlyQueued.Id], IssueStatus.Queued);
+        _db.Issues.BulkUpdateOpenIssueStatus([ignored.Id], IssueStatus.Dismissed);
+        var request = new BulkIssueRequest { Action = "Clear", Ids = [newlyQueued.Id], QueuedIds = [queued.Id, ignored.Id] };
+        var active = Enum.Parse<RunRole>(role);
+        Assert.True(_state.TryBegin(active));
+        Assert.IsType<ConflictObjectResult>(_controller.BulkUpdateIssues(request).Result);
+        Assert.Equal(IssueStatus.Queued, _db.Issues.GetIssue(queued.Id)!.Status);
+
+        var idleController = new MediaDashController(_db, _db.Issues, _db.History, null!, null!, null!, null!, null!,
+            [], [], null!, null!, new RunState(), null!, null!, null!);
+        Assert.Equal(1, idleController.BulkUpdateIssues(request).Value);
+        Assert.Null(_db.Issues.GetIssue(queued.Id));
+        Assert.Equal(IssueStatus.Queued, _db.Issues.GetIssue(newlyQueued.Id)!.Status);
+        Assert.Equal(IssueStatus.Dismissed, _db.Issues.GetIssue(ignored.Id)!.Status);
+    }
+
     [Fact]
     public void BlockedLegacyTypeApprovalExplainsWhy()
     {

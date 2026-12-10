@@ -1002,16 +1002,27 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public ActionResult<int> BulkUpdateIssues([FromBody] BulkIssueRequest request)
     {
-        if (request?.Ids is null || request.Ids.Count == 0)
+        if (request?.Ids is null)
         {
             return BadRequest("Ids required.");
         }
 
-        // Sanity cap on the request array so an absurd payload can't allocate GB of list memory before
-        // the DB layer chunks it. 50k covers every plausible real-world "approve all shown" use case.
-        if (request.Ids.Count > 50_000)
+        var clearing = string.Equals(request.Action, "Clear", StringComparison.OrdinalIgnoreCase);
+        var queuedIds = request.QueuedIds ?? [];
+        if (queuedIds.Count > 0 && (!clearing || request.StaleSeriesId.HasValue))
+        {
+            return BadRequest("Queued IDs are only valid for Clear.");
+        }
+
+        // Bound the combined selection; do not let the same ID opt into both statuses.
+        if ((long)request.Ids.Count + queuedIds.Count > 50_000)
         {
             return BadRequest("Too many IDs (max 50000 per request).");
+        }
+
+        if (request.Ids.Count == 0 && queuedIds.Count == 0)
+        {
+            return BadRequest("Ids required.");
         }
 
         if (request.StaleSeriesId is { } seriesId)
@@ -1019,9 +1030,16 @@ public class MediaDashController : ControllerBase
             return UpdateStaleSeriesIssues(seriesId, request.Ids, request.Action);
         }
 
-        if (string.Equals(request.Action, "Clear", StringComparison.OrdinalIgnoreCase))
+        if (clearing)
         {
-            return _issues.ClearDetectedIssues(request.Ids);
+            if (request.Ids.Intersect(queuedIds).Any())
+            {
+                return BadRequest("An issue cannot be both detected and queued.");
+            }
+
+            return _runState.TryClearFindings(() => _issues.ClearFindings(request.Ids, queuedIds), out var count)
+                ? count
+                : Conflict("Wait for the current MediaDash scan or fix run to finish, then try Clear all again.");
         }
 
         // Revert (bulk un-ignore) only affects Dismissed rows.

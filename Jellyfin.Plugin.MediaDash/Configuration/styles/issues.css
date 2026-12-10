@@ -239,6 +239,7 @@
 
 /* ── Phase B: Approve/dismiss issue action buttons ── */
 #MediaDashConfigPage .mdIssueCard .mdApprove,
+#MediaDashConfigPage .mdStaleShowButtons .mdStaleRemove,
 #MediaDashConfigPage .mdIssueCard .mdIssueRescan {
     background: var(--md-primary) !important;
     color: var(--md-primary-ink) !important;
@@ -249,7 +250,8 @@
     min-height: 40px;
 }
 #MediaDashConfigPage .mdIssueCard .mdIssueRescan { font: 700 13px Figtree, sans-serif !important; }
-#MediaDashConfigPage .mdIssueCard .mdDismiss {
+#MediaDashConfigPage .mdIssueCard .mdDismiss,
+#MediaDashConfigPage .mdStaleShowButtons .mdStaleIgnore {
     background: transparent !important;
     border: 1px solid var(--md-border-btn) !important;
     color: var(--md-body) !important;
@@ -257,7 +259,9 @@
     padding: 8px 16px !important;
     min-height: 40px;
 }
-#MediaDashConfigPage .mdIssueCard .mdDismiss:hover {
+#MediaDashConfigPage .mdStaleShowButtons .mdStaleRemove:disabled { opacity: .55; cursor: not-allowed; }
+#MediaDashConfigPage .mdIssueCard .mdDismiss:hover,
+#MediaDashConfigPage .mdStaleShowButtons .mdStaleIgnore:hover {
     background: var(--md-panel-hover) !important;
     color: var(--md-ink) !important;
 }

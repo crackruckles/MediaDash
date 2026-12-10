@@ -106,6 +106,7 @@
         // UI-04: showingDismissed can flip while the fetch is in flight; the response is then
         // rendered against the wrong view. Capture the requested view and re-fetch on mismatch.
         var loadingToken = null;
+        var loadRevision = 0;
         var loadingView = false;
         // Separate open-issues count so the tab badge keeps showing open work after the user
         // opens the Ignored view (UI-17). Only an open-view fetch updates it.
@@ -207,12 +208,16 @@
         function staleShowHtml(show, isOpen) {
             var labels = strings.types.Stale;
             var removeCount = show.episodes.filter(canApproveDetected).length;
+            var queuedCount = show.episodes.filter(function (episode) { return episode.Status === 'Queued'; }).length;
             var id = esc(show.seriesId);
             var actions = showingDismissed ? '' : '<div class="mdStaleShowButtons">' +
-                (removeCount ? '<button is="emby-button" type="button" class="raised" data-stale-action="Approve" data-series="' + id + '">' + esc(fmt(labels.removeEpisodes, removeCount)) + '</button>' : '') +
-                '<button is="emby-button" type="button" class="raised" data-stale-action="Dismiss" data-series="' + id + '">' + esc(fmt(labels.ignoreEpisodes, show.episodes.length)) + '</button></div>';
+                '<button is="emby-button" type="button" class="raised button-submit mdStaleRemove" data-stale-action="Approve" data-series="' + id + '"' +
+                (removeCount ? '' : ' disabled title="' + esc(labels.noEpisodesToRemove) + '"') + '>' +
+                esc(removeCount ? fmt(labels.removeEpisodes, removeCount) : labels.action) + '</button>' +
+                '<button is="emby-button" type="button" class="raised mdStaleIgnore" data-stale-action="Dismiss" data-series="' + id + '">' + esc(fmt(labels.ignoreEpisodes, show.episodes.length)) + '</button></div>';
             return '<section class="mdCard mdStaleShow"><div class="mdStaleShowHeader"><div><strong>' + esc(show.name) + '</strong>' +
-                '<div class="fieldDescription">' + esc(fmt(labels.episodeCount, show.episodes.length)) + '</div></div>' + actions + '</div>' +
+                '<div class="fieldDescription">' + esc(fmt(labels.episodeCount, show.episodes.length)) +
+                (queuedCount ? ' · ' + esc(fmt(labels.queuedEpisodes, queuedCount)) : '') + '</div></div>' + actions + '</div>' +
                 '<details data-stale-show="' + id + '"' + (isOpen ? ' open' : '') + '><summary>' + esc(labels.episodes) + '</summary>' +
                 '<div class="mdStaleEpisodeList"></div></details></section>';
         }
@@ -285,7 +290,7 @@
             });
             lastFilteredIssues = list;
             var approvableCount = list.filter(canBulkApprove).length;
-            var clearableCount = showingDismissed ? list.length : list.filter(function (issue) { return issue.Status === 'Detected'; }).length;
+            var clearableCount = list.length;
             var rows = groupStaleEpisodes(list);
 
             // Paginate cards rather than splitting a show's episodes across pages.
@@ -844,7 +849,7 @@
             renderFiltered();
         }
 
-        function activate() {
+        function activate(force) {
             // UI-03: pagehide invalidates lifetime and the wrapped api() returns a never-settling
             // promise; the .then/.catch below never run and `loading` sticks true across pageshow,
             // silently blocking every subsequent load until a full page reload. If the recorded
@@ -853,7 +858,8 @@
             if (loading && loadingToken !== null && loadingToken !== lifetime.current()) {
                 loading = false;
             }
-            if (loading) return;
+            if (loading && force !== true) return;
+            var requestRevision = ++loadRevision;
             // Capture the view mode so a late-arriving response for the previous view (open vs
             // ignored) can be discarded instead of rendered under the new UI (UI-04).
             var requestedView = showingDismissed;
@@ -866,6 +872,7 @@
             var url = requestedView ? 'Issues?status=Dismissed' : 'Issues?openOnly=true';
             api(url)
                 .then(function (list) {
+                    if (requestRevision !== loadRevision) return;
                     loading = false;
                     if (requestedView !== showingDismissed) {
                         // The user toggled the view while this fetch was outstanding — the response
@@ -879,6 +886,7 @@
                     renderIssues(list);
                 })
                 .catch(function () {
+                    if (requestRevision !== loadRevision) return;
                     loading = false;
                     if (requestedView !== showingDismissed) {
                         activate();
@@ -943,7 +951,7 @@
                 return lastFilteredIssues.filter(needsRescan).map(function (i) { return i.Type; })
                     .filter(function (type, index, all) { return all.indexOf(type) === index; });
             },
-            clearableIds: function () { return lastFilteredIssues.filter(function (issue) { return issue.Status === 'Detected'; }).map(function (issue) { return issue.Id; }); },
+            clearableIds: function (status) { return lastFilteredIssues.filter(function (issue) { return issue.Status === (status || 'Detected'); }).map(function (issue) { return issue.Id; }); },
             filteredIds: function (approvableOnly) { return lastFilteredIssues.filter(function (i) { return !approvableOnly || canBulkApprove(i); }).map(function (i) { return i.Id; }); },
             installContextMenu: installIssueContextMenu
         };

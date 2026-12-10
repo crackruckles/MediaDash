@@ -28,7 +28,7 @@ The Jellyfin plugin catalog also shows the changelog for each version — open *
 ## 1.0.8.3 (unreleased candidate)
 
 - Stale content cards in Issues show when the file was added and last played. **Remove** queues individual items using your disposal settings; **Ignore this** leaves them alone. TV episodes are grouped by show; expand to act on one episode, or confirm a group action for the shown episodes. Stale content is never queued automatically or through general Approve all.
-- **Clear all** resets unapproved findings without ignoring them, changing files, or altering queued fixes.
+- **Clear all** resets the filtered findings without ignoring them or changing files. It explicitly confirms cancellation of any queued fixes in the selection.
 - When FFmpeg cannot write a new file because an MKV has a malformed HEVC configuration version, MediaDash can repair a temporary copy and retry once. The original is kept unless the result decodes and passes the existing replacement checks. (#97)
 
 - Report a truncated single-stream MP3 as partially repaired when a clean remux preserves all surviving audio without re-encoding. Show the missing duration and retain the original in the recycle bin for restore.

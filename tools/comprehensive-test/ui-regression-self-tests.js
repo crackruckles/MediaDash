@@ -254,6 +254,23 @@ test('Stale episodes group by Jellyfin series ID without mixing identically name
     assert.deepEqual(Array.from(e.tab.clearableIds()), [1, 2, 4]);
 });
 
+test('A queued-only show explains why Remove is disabled and keeps the two themed controls', async () => {
+    const e = issuesEnvironment();
+    const seriesId = 'd'.repeat(32);
+    e.tab.activate();
+    e.pending[0].resolve([{ Id: 9, Type: 'Stale', Status: 'Queued', StaleSeriesId: seriesId, StaleSeriesName: 'Queued show' }]);
+    await new Promise(setImmediate);
+    const markup = e.node('#mdIssueList').innerHTML;
+    assert.match(markup, /Queued for removal: 1/);
+    assert.match(markup, /button-submit mdStaleRemove[^>]* disabled[^>]*>Remove<\/button>/);
+    assert.match(markup, /raised mdStaleIgnore[^>]*>Ignore 1<\/button>/);
+    assert.equal(e.node('#mdClearAllIssues').style.display, '');
+    assert.deepEqual(Array.from(e.tab.clearableIds('Queued')), [9]);
+    const css = fs.readFileSync(path.join(config, 'styles', 'issues.css'), 'utf8');
+    assert.match(css, /\.mdIssueCard \.mdApprove,\s*#MediaDashConfigPage \.mdStaleShowButtons \.mdStaleRemove,/);
+    assert.match(css, /\.mdIssueCard \.mdDismiss,\s*#MediaDashConfigPage \.mdStaleShowButtons \.mdStaleIgnore/);
+});
+
 test('A 335-episode show stays one card and filtering narrows group approval', async () => {
     const e = issuesEnvironment();
     const seriesId = 'c'.repeat(32);
@@ -280,26 +297,44 @@ test('A 335-episode show stays one card and filtering narrows group approval', a
     assert.deepEqual(e.groupRequests, [{ ids: [335], action: 'Approve', seriesId }]);
 });
 
-test('Clear all posts Clear for detected findings and leaves the Ignore list action separate', async () => {
+test('A post-clear reload ignores older issue data still in flight', async () => {
+    const e = issuesEnvironment();
+    e.tab.activate();
+    e.tab.activate(true);
+    assert.equal(e.pending.length, 2);
+    e.pending[1].resolve([]);
+    await new Promise(setImmediate);
+    e.pending[0].resolve([{ Id: 1, Type: 'Stale', Status: 'Detected', FileName: 'cleared.mkv' }]);
+    await new Promise(setImmediate);
+    assert.doesNotMatch(e.node('#mdIssueList').innerHTML, /cleared\.mkv/);
+    assert.equal(e.tab.clearableIds().length, 0);
+});
+
+test('Clear all includes queued fixes only after the confirmation names them', async () => {
     const code = source('page-controller.js');
     const start = code.indexOf("view.querySelector('#mdClearAllIssues').addEventListener");
     const end = code.indexOf("view.querySelector('#mdToggleIgnored').addEventListener", start);
     const calls = [];
-    let onClick, ignored = false;
+    let onClick, ignored = false, confirmed = false;
+    const prompts = [];
     const ctx = {
         view: { querySelector: () => ({ addEventListener: (_, handler) => { onClick = handler; } }) },
-        issuesTab: { showingIgnored: () => ignored, clearableIds: () => [1], filteredIds: () => [2, 3], activate() {} },
-        window: { confirm: () => true },
-        STR: { clearAllConfirm: 'Clear {0}?', unignoreAllConfirm: 'Unignore {0}?' },
-        fmt: (s, n) => s.replace('{0}', n), refresh() {},
-        bulkIssueAction(ids, action) { calls.push({ ids, action }); return Promise.resolve(ids.length); }
+        issuesTab: { showingIgnored: () => ignored, clearableIds: status => status === 'Queued' ? [9, 10] : [], filteredIds: () => [2, 3], activate() {} },
+        window: { confirm: msg => { prompts.push(msg); return confirmed; } },
+        STR: { clearAllQueuedConfirm: 'Clear {0} and cancel {1} queued?', unignoreAllConfirm: 'Unignore {0}?' },
+        fmt: (s, n, q) => s.replace('{0}', n).replace('{1}', q), refresh() {},
+        bulkIssueAction(ids, action, series, queued) { calls.push({ ids: Array.from(ids), action, queued: Array.from(queued) }); return Promise.resolve(ids.length + queued.length); }
     };
     vm.runInNewContext(code.slice(start, end), ctx);
+    onClick();
+    assert.equal(prompts[0], 'Clear 2 and cancel 2 queued?');
+    assert.deepEqual(calls, []);
+    confirmed = true;
     onClick();
     ignored = true;
     onClick();
     await new Promise(setImmediate);
-    assert.deepEqual(calls, [{ ids: [1], action: 'Clear' }, { ids: [2, 3], action: 'Revert' }]);
+    assert.deepEqual(calls, [{ ids: [], action: 'Clear', queued: [9, 10] }, { ids: [2, 3], action: 'Revert', queued: [] }]);
 });
 
 test('Legacy move findings offer a scan instead of settings or approval', async () => {

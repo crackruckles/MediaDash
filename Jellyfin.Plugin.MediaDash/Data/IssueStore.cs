@@ -357,21 +357,22 @@ public sealed class IssueStore
         return total;
     }
 
-    /// <summary>Forget only the selected Detected findings; a later scan may rediscover them.</summary>
-    /// <param name="ids">The issue ids to clear.</param>
+    /// <summary>Forget findings only if they still have the status the user confirmed.</summary>
+    /// <param name="detectedIds">Reviewed findings awaiting a decision.</param>
+    /// <param name="queuedIds">Reviewed queued fixes explicitly confirmed for cancellation.</param>
     /// <returns>The number of findings cleared.</returns>
-    public int ClearDetectedIssues(IReadOnlyList<long> ids)
+    public int ClearFindings(IReadOnlyList<long> detectedIds, IReadOnlyList<long> queuedIds)
     {
-        if (ids.Count == 0)
-        {
-            return 0;
-        }
-
         using var connection = _connectionFactory.Open();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "DELETE FROM issues WHERE status = @detected AND id IN (SELECT value FROM json_each(@ids))";
+        cmd.CommandText = """
+            DELETE FROM issues WHERE (status = @detected AND id IN (SELECT value FROM json_each(@ids)))
+                OR (status = @queued AND id IN (SELECT value FROM json_each(@queuedIds)))
+            """;
         cmd.Parameters.AddWithValue("@detected", (int)IssueStatus.Detected);
-        cmd.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(ids));
+        cmd.Parameters.AddWithValue("@queued", (int)IssueStatus.Queued);
+        cmd.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(detectedIds));
+        cmd.Parameters.AddWithValue("@queuedIds", JsonSerializer.Serialize(queuedIds));
         return cmd.ExecuteNonQuery();
     }
 

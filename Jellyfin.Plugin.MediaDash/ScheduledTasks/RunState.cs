@@ -68,6 +68,25 @@ public sealed class RunState
         }
     }
 
+    /// <summary>Clears confirmed findings only while neither scanning nor fixing can claim them.</summary>
+    /// <param name="clear">A single synchronous database command.</param>
+    /// <param name="count">The number of cleared findings.</param>
+    /// <returns>True if the command ran.</returns>
+    internal bool TryClearFindings(Func<int> clear, out int count)
+    {
+        lock (_sync)
+        {
+            if (_scan.IsRunning || _fix.IsRunning)
+            {
+                count = 0;
+                return false;
+            }
+
+            count = clear();
+            return true;
+        }
+    }
+
     /// <summary>Tries to enter the role slot. Returns false when the slot is already running.</summary>
     /// <param name="role">Which slot to enter.</param>
     /// <returns>True when the caller may proceed with the run; false when the slot is busy.</returns>
