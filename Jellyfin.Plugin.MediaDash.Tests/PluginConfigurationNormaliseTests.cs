@@ -32,6 +32,13 @@ public class PluginConfigurationNormaliseTests
     }
 
     [Fact]
+    public void EffectiveStaleModeRequiresApprovalEvenBeforeNormalisation()
+    {
+        var cfg = new PluginConfiguration { StaleFixMode = FixMode.Automatic };
+        Assert.Equal(FixMode.ManualApprove, cfg.GetFixMode(Data.IssueType.Stale));
+    }
+
+    [Fact]
     public void NormaliseFixModes_ClampsStaleAutomaticToManualApprove()
     {
         var cfg = new PluginConfiguration { StaleFixMode = FixMode.Automatic };

@@ -135,9 +135,14 @@
                   "Stale":  {
                                 "title":  "Ungenutzte Inhalte",
                                 "hint":  "Seit langer Zeit von niemandem abgespielt.",
-                                "action":  "Prüfen",
-                                "actionHint":  "Vorerst nur Erkennung — MediaDash listet auf, Sie entscheiden über Löschen oder Behalten.",
-                                "approveAll":  "Alle {0} angezeigten ungenutzten Inhalte prüfen"
+                                "action":  "Entfernen",
+                                "actionHint":  "Diese Datei für den nächsten Korrekturlauf gemäß den Einstellungen für ungenutzte Inhalte vormerken.",
+                                "doRecycle":  "Datei beim nächsten Korrekturlauf in den Papierkorb verschieben.",
+                                "doPermanent":  "Datei beim nächsten Korrekturlauf endgültig löschen.",
+                                "added":  "Hinzugefügt",
+                                "lastPlayed":  "Zuletzt abgespielt",
+                                "neverPlayed":  "Nie abgespielt",
+                                "unknownDate":  "Unbekannt"
                             },
                   "MalwareRisk":  {
                                       "title":  "Verdächtige ausführbare Dateien",

@@ -135,9 +135,14 @@
                   "Stale":  {
                                 "title":  "Contenido obsoleto",
                                 "hint":  "Nadie lo ha reproducido en mucho tiempo.",
-                                "action":  "Revisar",
-                                "actionHint":  "Solo detección por ahora — MediaDash muestra la lista, tú decides si eliminar o conservar.",
-                                "approveAll":  "Revisar los {0} elementos obsoletos mostrados"
+                                "action":  "Quitar",
+                                "actionHint":  "Pone el archivo en cola para quitarlo en la próxima ronda según los ajustes de contenido obsoleto.",
+                                "doRecycle":  "Mueve el archivo a la papelera en la próxima ronda.",
+                                "doPermanent":  "Elimina el archivo de forma permanente en la próxima ronda.",
+                                "added":  "Añadido",
+                                "lastPlayed":  "Última reproducción",
+                                "neverPlayed":  "Nunca reproducido",
+                                "unknownDate":  "Desconocido"
                             },
                   "MalwareRisk":  {
                                       "title":  "Ejecutables sospechosos",

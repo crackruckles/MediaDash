@@ -135,9 +135,14 @@
                   "Stale":  {
                                 "title":  "闲置内容",
                                 "hint":  "长时间没人观看。",
-                                "action":  "查看",
-                                "actionHint":  "目前仅为检测 — MediaDash 列出条目,由你决定删除或保留。",
-                                "approveAll":  "查看显示的全部 {0} 项闲置内容"
+                                "action":  "移除",
+                                "actionHint":  "按闲置内容设置将此文件加入队列，在下次修复时移除。",
+                                "doRecycle":  "下次修复时将文件移到回收站。",
+                                "doPermanent":  "下次修复时永久删除文件。",
+                                "added":  "添加日期",
+                                "lastPlayed":  "上次播放",
+                                "neverPlayed":  "从未播放",
+                                "unknownDate":  "未知"
                             },
                   "MalwareRisk":  {
                                       "title":  "可疑可执行文件",

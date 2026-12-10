@@ -135,9 +135,14 @@
                   "Stale":  {
                                 "title":  "Contenuti stagnanti",
                                 "hint":  "Nessuno lo riproduce da molto tempo.",
-                                "action":  "Rivedi",
-                                "actionHint":  "Solo rilevamento per ora — MediaDash mostra l\u0027elenco, tu decidi se eliminare o mantenere.",
-                                "approveAll":  "Rivedi tutti i {0} elementi stagnanti mostrati"
+                                "action":  "Rimuovi",
+                                "actionHint":  "Mette il file in coda per la rimozione alla prossima esecuzione, secondo le impostazioni dei contenuti stagnanti.",
+                                "doRecycle":  "Sposta il file nel cestino alla prossima esecuzione.",
+                                "doPermanent":  "Elimina definitivamente il file alla prossima esecuzione.",
+                                "added":  "Aggiunto",
+                                "lastPlayed":  "Ultima riproduzione",
+                                "neverPlayed":  "Mai riprodotto",
+                                "unknownDate":  "Sconosciuto"
                             },
                   "MalwareRisk":  {
                                       "title":  "Eseguibili sospetti",

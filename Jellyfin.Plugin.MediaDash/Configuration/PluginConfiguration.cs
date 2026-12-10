@@ -932,7 +932,7 @@ public class PluginConfiguration : BasePluginConfiguration
             Data.IssueType.Playability => PlayabilityFixMode,
             Data.IssueType.Misplaced => MisplacedFixMode,
             Data.IssueType.MissingSubtitles => MissingSubtitlesFixMode,
-            Data.IssueType.Stale => StaleFixMode,
+            Data.IssueType.Stale => StaleFixMode == FixMode.Automatic ? FixMode.ManualApprove : StaleFixMode,
             Data.IssueType.MalwareRisk => SuspiciousFileFixMode,
             Data.IssueType.LargeTrickplay => TrickplayFixMode,
             Data.IssueType.SubtitleFonts => SubtitleFontFixMode,

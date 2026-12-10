@@ -247,7 +247,7 @@
                 FailedTranscode: 'Recent Jellyfin transcode attempts that exited with an error (non-zero ffmpeg exit or a "Conversion failed" tail in the log). The fixer re-encodes with a stricter / safer profile.',
                 SubtitleLanguage: 'Embedded subtitle tracks whose language is NOT in your allowed-languages list. The fixer remuxes the file without them (one ffmpeg pass, original recycled) and can also trim unused embedded fonts from .ass sidecars.',
                 AudioLanguage: 'Embedded audio tracks whose language is NOT in your allowed-languages list. The fixer remuxes the file without them (one ffmpeg pass, original recycled).',
-                Stale: 'Content nobody has played in your configured threshold days (default 365). Detect-only by default; no automatic deletion — this scanner is here to surface what you might want to prune, not to prune it.',
+                Stale: 'Content nobody has played in your configured threshold days (default 365). Only items you mark Remove in Issues are eligible for removal.',
                 Misplaced: 'A movie sitting in a TV library folder, or a TV episode sitting in a Movies library folder. The fixer moves the file to the correct library, preserving timestamps so Recently Added stays honest.',
                 Ungrouped: 'Loose media files or oddly-named folders that should sit under a per-title (or per-franchise) parent folder. The fixer creates the correct folder and moves files in — handles year-suffixed reboots and franchise disambiguation.',
                 MissingSubtitles: 'Files with no subtitle track in any of your kept languages. The fixer downloads a matching subtitle via the subtitle providers configured in Jellyfin.',
@@ -320,7 +320,7 @@
                 var tooltip = duplicateAutoDisabled
                     ? ' title="Automatic mode is temporarily disabled while duplicate detection is being reworked and isn\'t reliable enough for hands-off auto-delete. Use Ask me first."'
                     : (autoSuppressed
-                        ? ' title="Stale is approval-only — each row needs an explicit Approve on the Issues tab before the file is deleted. Automatic is deliberately not offered."'
+                        ? ' title="Stale content is never removed automatically. Choose Remove on each item in Issues to queue it."'
                         : '');
                 return '<div class="mdTaskModes" role="radiogroup"' + tooltip + '>' + opts.map(function (o) {
                     var i = o.l.indexOf(' — ');
@@ -824,7 +824,7 @@
                             '<div id="mdStaleExcludedLibs" class="mdFieldHint">Loading libraries…</div>' +
                         '</div>' +
                         '</div>' +
-                        '<span class="mdFieldHint">Approval-only — Automatic is deliberately not offered. Each stale item needs an explicit Approve on the Issues tab before the file is deleted.</span>';
+                        '<span class="mdFieldHint">Stale content is never removed automatically. Choose Remove on each item in Issues to queue it for the next fix run.</span>';
                 }
                 if (key === 'FormatCompatibility') {
                     return '<div class="mdFieldGrid mdFieldGrid-2">' +

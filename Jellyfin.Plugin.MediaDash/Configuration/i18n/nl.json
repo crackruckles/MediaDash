@@ -135,9 +135,14 @@
                   "Stale":  {
                                 "title":  "Verouderde inhoud",
                                 "hint":  "Al lange tijd door niemand afgespeeld.",
-                                "action":  "Bekijken",
-                                "actionHint":  "Voorlopig alleen detectie — MediaDash toont de lijst, jij beslist verwijderen of behouden.",
-                                "approveAll":  "Bekijk alle {0} verouderde items"
+                                "action":  "Verwijderen",
+                                "actionHint":  "Zet het bestand klaar voor verwijdering bij de volgende herstelronde, volgens je instellingen voor verouderde inhoud.",
+                                "doRecycle":  "Verplaatst het bestand bij de volgende herstelronde naar de prullenbak.",
+                                "doPermanent":  "Verwijdert het bestand definitief bij de volgende herstelronde.",
+                                "added":  "Toegevoegd",
+                                "lastPlayed":  "Laatst afgespeeld",
+                                "neverPlayed":  "Nooit afgespeeld",
+                                "unknownDate":  "Onbekend"
                             },
                   "MalwareRisk":  {
                                       "title":  "Verdachte uitvoerbare bestanden",

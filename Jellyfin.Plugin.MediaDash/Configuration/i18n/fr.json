@@ -135,9 +135,14 @@
                   "Stale":  {
                                 "title":  "Contenu obsolète",
                                 "hint":  "Personne ne l\u0027a lu depuis longtemps.",
-                                "action":  "Vérifier",
-                                "actionHint":  "Détection seulement pour l\u0027instant — MediaDash affiche la liste, vous décidez de supprimer ou conserver.",
-                                "approveAll":  "Vérifier les {0} éléments obsolètes affichés"
+                                "action":  "Retirer",
+                                "actionHint":  "Programme le retrait du fichier lors de la prochaine exécution, selon vos paramètres de contenu obsolète.",
+                                "doRecycle":  "Place le fichier dans la corbeille lors de la prochaine exécution.",
+                                "doPermanent":  "Supprime définitivement le fichier lors de la prochaine exécution.",
+                                "added":  "Ajouté",
+                                "lastPlayed":  "Dernière lecture",
+                                "neverPlayed":  "Jamais lu",
+                                "unknownDate":  "Inconnu"
                             },
                   "MalwareRisk":  {
                                       "title":  "Exécutables suspects",

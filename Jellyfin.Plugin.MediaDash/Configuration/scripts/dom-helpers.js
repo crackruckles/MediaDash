@@ -440,7 +440,9 @@
             },
             Stale: {
                 title: 'Stale content', hint: 'Nobody has played it in a long time.', color: '#64748b', icon: 'hourglass_bottom',
-                action: 'Review', actionHint: 'Detect-only for now — MediaDash surfaces the list, you decide whether to delete or keep.', approveAll: 'Review all {0} stale items shown'
+                action: 'Remove', actionHint: 'Queue this file for removal on the next fix run, using your Stale content settings.',
+                doRecycle: 'Move the file to the recycle bin on the next fix run.', doPermanent: 'Permanently delete the file on the next fix run.',
+                added: 'Added', lastPlayed: 'Last played', neverPlayed: 'Never played', unknownDate: 'Unknown'
             },
             MalwareRisk: {
                 title: 'Suspicious executables', hint: 'Programs or scripts sitting in a media folder — almost always malware from a pirated release.', color: '#dc2626', icon: 'gpp_bad',

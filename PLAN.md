@@ -49,7 +49,7 @@ Jellyfin.Plugin.MediaDash/
 │   ├── AudioLanguageScanner.cs
 │   ├── MediaSorterScanner.cs        # movies in TV folder / vice versa
 │   ├── MissingSubtitleScanner.cs    # no subs in any wanted language
-│   └── StaleContentScanner.cs       # unwatched past a threshold (detect-only)
+│   └── StaleContentScanner.cs       # unwatched past a threshold (individual approval only)
 ├── Fixers/
 │   ├── IFixer.cs
 │   ├── DuplicateFixer.cs            # delete/trash losing copy
@@ -81,7 +81,7 @@ Each scanner emits `Issue` rows: `{id, type, itemId, path, details(json), sugges
 5. **AudioLanguageScanner** — flags files with audio tracks outside the allowed list. Never suggests removing the ONLY audio track, and never removes the last allowed track even if it means keeping a disallowed one (safety invariant).
 6. **MediaSorterScanner** — a movie physically located under a TV library, or a TV episode under a Movies library. Uses Jellyfin's own classification (`BaseItemKind`) or a filename-heuristic fallback (`SxxExx` / `NxN` patterns) per user choice.
 7. **MissingSubtitleScanner** — Video items with no subtitle track (embedded or external) in any wanted language. Only runs when at least one subtitle language is configured; only meaningfully fixable when the admin has set up a subtitle provider in Jellyfin.
-8. **StaleContentScanner** — media that has been on the server past `StaleThresholdDays` (default 365) AND has no play record within that window across any user account. Both conditions must hold, so freshly-imported items aren't flagged immediately. Detect-only: MediaDash doesn't ship a stale-content fixer because pruning old-but-unwatched media is a subjective call. `SizeSavings` is populated so the Overview "Space you could reclaim" total reflects the stale bytes.
+8. **StaleContentScanner** — media that has been on the server past `StaleThresholdDays` (default 365) AND has no play record within that window across any user account. Both conditions must hold, so freshly-imported items aren't flagged immediately. Issues shows the date added and the latest known play across all users (or Never played). Stale removal is never auto-queued or bulk-approved: choose **Remove** on an individual item to queue it for the next fix run. The fixer rechecks eligibility and follows the configured disposal method and dry-run setting. `SizeSavings` is populated so the Overview "Space you could reclaim" total reflects the stale bytes.
 
 Scan results are incremental: `FfprobeService` caches probe output keyed on `(path, size, mtimeUtc)` so unchanged files are skipped on re-scan.
 

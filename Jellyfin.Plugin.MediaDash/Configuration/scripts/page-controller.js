@@ -538,6 +538,7 @@
                 AudioLanguage: 'AudioDisposal',
                 MalwareRisk: 'SuspiciousFileDisposal',
                 CorruptNfo: 'NfoDisposal',
+                Stale: 'StaleDisposal',
                 HeavyTranscode: 'HeavyTranscodeDisposal',
                 FailedTranscode: 'FailedTranscodeDisposal',
                 EmbeddedCoverArt: 'EmbeddedCoverDisposal',

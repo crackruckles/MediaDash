@@ -1068,7 +1068,9 @@ public class MediaDashController : ControllerBase
         firstRefusal = null;
         foreach (var issue in candidates)
         {
-            var blocked = GetApprovalBlockedReason(config, issue, enabledLocations, inspection);
+            var blocked = issue.Type == IssueType.Stale
+                ? "Use Remove on each stale item in the Issues tab to approve it individually."
+                : GetApprovalBlockedReason(config, issue, enabledLocations, inspection);
             if (blocked is null)
             {
                 ids.Add(issue.Id);

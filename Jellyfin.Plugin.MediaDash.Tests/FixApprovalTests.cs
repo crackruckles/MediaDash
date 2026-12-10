@@ -250,6 +250,19 @@ public sealed class FixApprovalTests : IDisposable
     }
 
     [Fact]
+    public void StaleRemovalRequiresIndividualApproval()
+    {
+        _config.StaleFixMode = FixMode.ManualApprove;
+        var stale = Seed(IssueType.Stale);
+        Assert.Equal(0, _controller.ApproveAll().Value);
+        Assert.IsType<ConflictObjectResult>(_controller.ApproveAll(IssueType.Stale).Result);
+        Assert.IsType<ConflictObjectResult>(_controller.BulkUpdateIssues(new BulkIssueRequest { Action = "Approve", Ids = [stale.Id] }).Result);
+        Assert.Equal(IssueStatus.Detected, _db.Issues.GetIssue(stale.Id)!.Status);
+        Assert.IsType<NoContentResult>(_controller.ApproveIssue(stale.Id));
+        Assert.Equal(IssueStatus.Queued, _db.Issues.GetIssue(stale.Id)!.Status);
+    }
+
+    [Fact]
     public void BlockedLegacyTypeApprovalExplainsWhy()
     {
         _config.TranscodeFixMode = FixMode.Off;

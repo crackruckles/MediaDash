@@ -17,8 +17,7 @@ namespace Jellyfin.Plugin.MediaDash.Scanners;
 /// <summary>
 /// Flags media that has sat unwatched on the server longer than the configured threshold — either
 /// nobody has ever played it (and it was added more than threshold days ago), or the most recent
-/// play across every user account is older than the threshold. Detect-only: MediaDash doesn't ship
-/// a stale-content fixer, because deciding what to do with old-but-unwatched media is subjective.
+/// play across every user account is older than the threshold. Removals require per-item approval.
 /// </summary>
 /// <remarks>
 /// The <c>User</c> entity moved namespaces between Jellyfin 10.11 (<c>Jellyfin.Data.Entities</c>) and 12.0

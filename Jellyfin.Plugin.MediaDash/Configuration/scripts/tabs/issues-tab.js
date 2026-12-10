@@ -176,8 +176,24 @@
         }
 
         function canBulkApprove(issue) {
-            return issue.Status === 'Detected' && !issue.FixBlockedReason &&
+            return issue.Type !== 'Stale' && issue.Status === 'Detected' && !issue.FixBlockedReason &&
                 !(issue.Warnings || []).some(function (w) { return w.Blocking; });
+        }
+
+        function staleDatesHtml(issue, labels) {
+            var details;
+            try { details = JSON.parse(issue.DetailsJson || '{}'); } catch (_) { /* Older or malformed findings may not carry dates. */ }
+            details = details || {};
+            function dateOrUnknown(value) {
+                if (typeof value !== 'string' || !value) return labels.unknownDate;
+                var date = new Date(value);
+                return isNaN(date.getTime()) ? labels.unknownDate
+                    : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+            }
+            var lastPlayed = details.neverPlayed === true && details.lastPlayedUtc == null
+                ? labels.neverPlayed : dateOrUnknown(details.lastPlayedUtc);
+            return '<div class="fieldDescription"><strong>' + esc(labels.added) + ':</strong> ' + esc(dateOrUnknown(details.addedUtc)) +
+                ' · <strong>' + esc(labels.lastPlayed) + ':</strong> ' + esc(lastPlayed) + '</div>';
         }
 
         function renderFiltered() {
@@ -212,7 +228,8 @@
                     if (i.Type === 'Ungrouped' || i.Type === 'Misplaced') {
                         try { var movePlan = JSON.parse(i.DetailsJson || '{}').movePlan; moveFingerprint = movePlan && movePlan.fingerprint || ''; } catch (_) { /* Malformed plans remain blocked by the server. */ }
                     }
-                    return i.Id + ':' + i.Status + ':' + i.RepairFailed + ':' + (i.FixBlockedReason || '') + ':' + JSON.stringify(i.Warnings) + ':' + moveFingerprint + ':' + f;
+                    var staleFingerprint = i.Type === 'Stale' ? JSON.stringify([i.DetailsJson, getIssueDisposal(i.Type), getDryRun()]) : '';
+                    return i.Id + ':' + i.Status + ':' + i.RepairFailed + ':' + (i.FixBlockedReason || '') + ':' + JSON.stringify(i.Warnings) + ':' + moveFingerprint + ':' + staleFingerprint + ':' + f;
                 }).join(',');
             if (el.getAttribute('data-fingerprint') === fingerprint) return;
             el.setAttribute('data-fingerprint', fingerprint);
@@ -402,6 +419,7 @@
                                 warningBadge +
                             '</div>' +
                             pathBlock +
+                            (i.Type === 'Stale' ? staleDatesHtml(i, t) : '') +
                             '<div class="mdIssueHint">' + esc(isMissingArtwork ? strings.missingArtworkHint : i.SuggestedFix) +
                                 (i.SizeSavings > 0 ? ' <span class="mdIssueSavings">(' + esc(bytes(i.SizeSavings)) + ')</span>' : '') +
                             '</div>' +

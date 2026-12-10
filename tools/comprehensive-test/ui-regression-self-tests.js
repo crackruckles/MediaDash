@@ -40,13 +40,13 @@ test('Fix order dialog keeps repairs before filename changes and folder moves, i
     assert.doesNotMatch(rows[3], /mdFixOrderDown" disabled/);
 });
 
-function issuesEnvironment(rescan = () => {}) {
-    const nodes = new Map(), pending = [];
+function issuesEnvironment(rescan = () => {}, configCache = null) {
+    const nodes = new Map(), pending = [], posted = [];
     const node = selector => {
         if (!nodes.has(selector)) nodes.set(selector, Object.assign(element(), {
             style: {}, dataset: {}, value: '', textContent: '', innerHTML: '', disabled: false,
             classList: { add() {}, remove() {} }, querySelector: node,
-            querySelectorAll: selector => selector === '.mdIssueRescan' ? [node(selector)] : [],
+            querySelectorAll: selector => selector === '.mdIssueRescan' || (selector === '.mdApprove' && nodes.get('#mdIssueList').innerHTML.includes(' mdApprove"')) ? [node(selector)] : [],
             getAttribute(key) { return this[key]; }, setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; }
         }));
         return nodes.get(selector);
@@ -55,14 +55,20 @@ function issuesEnvironment(rescan = () => {}) {
     vm.runInNewContext(source('dom-helpers.js'), ctx);
     ctx.window.MediaDash.esc = String;
     vm.runInNewContext(source('tabs/issues-tab.js'), ctx);
+    const controller = source('page-controller.js');
+    const configStart = controller.indexOf('var ISSUE_DISPOSAL_KEY');
+    const configEnd = controller.indexOf('// `scope`:', configStart);
+    ctx.configCache = configCache;
+    vm.runInNewContext(controller.slice(configStart, configEnd), ctx);
     const tab = ctx.window.MediaDash.createIssuesTab({
         root: { querySelector: node, querySelectorAll: () => [] },
         api: url => new Promise((resolve, reject) => pending.push({ url, resolve, reject })),
-        strings: ctx.window.MediaDash.STR,
+        post: url => { posted.push(url); return new Promise(() => {}); },
+        strings: ctx.window.MediaDash.STR, getIssueDisposal: ctx.getIssueDisposal, getDryRun: ctx.getDryRun,
         lifetime: { current: () => 1 }, fmt: ctx.window.MediaDash.fmt, bytes: ctx.window.MediaDash.bytes,
         fileExtOf: () => 'mkv', mediaCategoryOf: () => 'video', updateTabBadge() {}, rescan
     });
-    return { tab, node, pending };
+    return { tab, node, pending, posted };
 }
 
 test('Active scan fast polling avoids database and recycle queries between cold refreshes', () => {
@@ -133,6 +139,53 @@ test('Blocked detected and queued issues explain settings instead of promising a
     e.tab.activate(); e.pending[2].resolve([{ ...issue, FixBlockedReason: null }]); await new Promise(setImmediate);
     assert.match(e.node('#mdIssueList').innerHTML, /class="[^"]*mdApprove/);
     assert.deepEqual(Array.from(e.tab.filteredIds(true)), [1]);
+});
+
+test('Stale issues show Remove and Ignore, with the configured disposal and no bulk approval', async () => {
+    for (const [config, hint] of [
+        [{ StaleDisposal: 'RecycleBin' }, /move.*recycle bin/i],
+        [{ StaleDisposal: 'Permanent' }, /permanently delete/i],
+        [{ StaleDisposal: 'Permanent', DryRun: true }, /Dry-run: logged to History only/i]
+    ]) {
+        const e = issuesEnvironment(undefined, config);
+        e.tab.activate();
+        e.pending[0].resolve([{ Id: 57, Type: 'Stale', Status: 'Detected', Path: '/owned/film.mkv', FileName: 'film.mkv', DetailsJson: '{}' }]);
+        await new Promise(setImmediate);
+        const markup = e.node('#mdIssueList').innerHTML;
+        assert.match(markup, /mdApprove[^>]*><span>Remove<\/span>/);
+        assert.match(markup, /mdDismiss[^>]*><span>Ignore this<\/span>/);
+        assert.match(markup, hint);
+        assert.equal(e.tab.filteredIds(true).length, 0);
+        assert.equal(e.node('#mdApproveAll').style.display, 'none');
+        assert.deepEqual(e.posted, []);
+        e.node('.mdApprove').setAttribute('data-id', '57');
+        e.node('.mdApprove').fire('click');
+        assert.deepEqual(e.posted, ['Issues/57/Approve']);
+    }
+});
+
+test('Stale cards show the added date and latest play, and distinguish never played from missing data', async () => {
+    const e = issuesEnvironment();
+    const addedUtc = '2026-03-01T12:00:00.000Z';
+    const lastPlayedUtc = '2026-04-02T12:00:00.000Z';
+    const display = utc => new Date(utc).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    const base = { Type: 'Stale', Status: 'Detected', Path: '/owned/film.mkv', FileName: 'film.mkv' };
+    e.tab.activate();
+    e.pending[0].resolve([
+        { ...base, Id: 1, DetailsJson: JSON.stringify({ addedUtc, lastPlayedUtc, neverPlayed: false }) },
+        { ...base, Id: 2, DetailsJson: JSON.stringify({ addedUtc, lastPlayedUtc: null, neverPlayed: true }) },
+        { ...base, Id: 3, DetailsJson: JSON.stringify({ addedUtc: '<bad>', lastPlayedUtc: null }) },
+        { ...base, Id: 4, DetailsJson: '{bad-json' }
+    ]);
+    await new Promise(setImmediate);
+    const [played, never, missing, malformed] = e.node('#mdIssueList').innerHTML.split('<div class="mdCard').slice(1);
+    assert(played.includes('Added:') && played.includes(display(addedUtc)));
+    assert(played.includes('Last played:') && played.includes(display(lastPlayedUtc)));
+    assert.match(never, /Never played/);
+    for (const card of [missing, malformed]) {
+        assert.equal((card.match(/Unknown/g) || []).length, 2);
+        assert.doesNotMatch(card, /Never played|Invalid Date|<bad>/);
+    }
 });
 
 test('Legacy move findings offer a scan instead of settings or approval', async () => {
