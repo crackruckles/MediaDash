@@ -142,7 +142,14 @@
                                 "added":  "Toegevoegd",
                                 "lastPlayed":  "Laatst afgespeeld",
                                 "neverPlayed":  "Nooit afgespeeld",
-                                "unknownDate":  "Onbekend"
+                                "unknownDate":  "Onbekend",
+                                "episodes":  "Afleveringen",
+                                "episodeCount":  "Verouderde afleveringen: {0}",
+                                "removeEpisodes":  "{0} verwijderen",
+                                "ignoreEpisodes":  "{0} negeren",
+                                "confirmRemoveEpisodes":  "Verwijdering inplannen voor {0} geschikte afleveringen van {1}? De instellingen voor verouderde inhoud gelden.",
+                                "confirmIgnoreEpisodes":  "De {0} getoonde afleveringen van {1} negeren? Geplande verwijdering van deze afleveringen wordt geannuleerd.",
+                                "partialEpisodes":  "{0} van {1} afleveringen bijgewerkt. De overige zijn al gewijzigd of geblokkeerd."
                             },
                   "MalwareRisk":  {
                                       "title":  "Verdachte uitvoerbare bestanden",

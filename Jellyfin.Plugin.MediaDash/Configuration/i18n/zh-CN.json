@@ -142,7 +142,14 @@
                                 "added":  "添加日期",
                                 "lastPlayed":  "上次播放",
                                 "neverPlayed":  "从未播放",
-                                "unknownDate":  "未知"
+                                "unknownDate":  "未知",
+                                "episodes":  "剧集",
+                                "episodeCount":  "闲置剧集：{0}",
+                                "removeEpisodes":  "移除 {0} 集",
+                                "ignoreEpisodes":  "忽略 {0} 集",
+                                "confirmRemoveEpisodes":  "将《{1}》中符合条件的 {0} 集加入移除队列？将应用闲置内容设置。",
+                                "confirmIgnoreEpisodes":  "忽略《{1}》中显示的 {0} 集？已排队移除的这些剧集也将取消移除。",
+                                "partialEpisodes":  "已更新 {0}/{1} 集。其余剧集已更改或受到限制。"
                             },
                   "MalwareRisk":  {
                                       "title":  "可疑可执行文件",

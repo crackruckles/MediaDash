@@ -41,17 +41,24 @@ test('Fix order dialog keeps repairs before filename changes and folder moves, i
 });
 
 function issuesEnvironment(rescan = () => {}, configCache = null) {
-    const nodes = new Map(), pending = [], posted = [];
+    const nodes = new Map(), pending = [], posted = [], groupRequests = [], confirmations = [];
+    const groups = [];
+    let confirmed = false;
     const node = selector => {
         if (!nodes.has(selector)) nodes.set(selector, Object.assign(element(), {
             style: {}, dataset: {}, value: '', textContent: '', innerHTML: '', disabled: false,
             classList: { add() {}, remove() {} }, querySelector: node,
-            querySelectorAll: selector => selector === '.mdIssueRescan' || (selector === '.mdApprove' && nodes.get('#mdIssueList').innerHTML.includes(' mdApprove"')) ? [node(selector)] : [],
+            querySelectorAll: selector => {
+                if (selector === 'details[data-stale-show]') return groups.map(group => group.details);
+                if (selector === '[data-stale-action]') return groups.flatMap(group => group.buttons);
+                if (selector === '.mdIssueRescan' || (selector === '.mdApprove' && (nodes.get('#mdIssueList').innerHTML || '').includes(' mdApprove"'))) return [node(selector)];
+                return [];
+            },
             getAttribute(key) { return this[key]; }, setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; }
         }));
         return nodes.get(selector);
     };
-    const ctx = { window: { MediaDash: { esc: String } } };
+    const ctx = { window: { MediaDash: { esc: String }, confirm(message) { confirmations.push(message); return confirmed; } } };
     vm.runInNewContext(source('dom-helpers.js'), ctx);
     ctx.window.MediaDash.esc = String;
     vm.runInNewContext(source('tabs/issues-tab.js'), ctx);
@@ -64,11 +71,24 @@ function issuesEnvironment(rescan = () => {}, configCache = null) {
         root: { querySelector: node, querySelectorAll: () => [] },
         api: url => new Promise((resolve, reject) => pending.push({ url, resolve, reject })),
         post: url => { posted.push(url); return new Promise(() => {}); },
+        bulkIssueAction(ids, action, seriesId) { groupRequests.push({ ids: Array.from(ids), action, seriesId }); return new Promise(() => {}); },
         strings: ctx.window.MediaDash.STR, getIssueDisposal: ctx.getIssueDisposal, getDryRun: ctx.getDryRun,
         lifetime: { current: () => 1 }, fmt: ctx.window.MediaDash.fmt, bytes: ctx.window.MediaDash.bytes,
         fileExtOf: () => 'mkv', mediaCategoryOf: () => 'video', updateTabBadge() {}, rescan
     });
-    return { tab, node, pending, posted };
+    function group(id) {
+        const content = { innerHTML: '', querySelectorAll: () => [] };
+        const details = Object.assign(element(), { open: false,
+            getAttribute: () => id, querySelector: () => content });
+        const buttons = ['Approve', 'Dismiss'].map(action => Object.assign(element(), {
+            disabled: false, getAttribute: key => key === 'data-series' ? id : action,
+            closest: () => ({ querySelectorAll: () => buttons })
+        }));
+        const group = { content, details, buttons };
+        groups.push(group);
+        return group;
+    }
+    return { tab, node, pending, posted, group, groupRequests, confirmations, confirm: () => { confirmed = true; } };
 }
 
 test('Active scan fast polling avoids database and recycle queries between cold refreshes', () => {
@@ -186,6 +206,100 @@ test('Stale cards show the added date and latest play, and distinguish never pla
         assert.equal((card.match(/Unknown/g) || []).length, 2);
         assert.doesNotMatch(card, /Never played|Invalid Date|<bad>/);
     }
+});
+
+test('Stale episodes group by Jellyfin series ID without mixing identically named shows', async () => {
+    const e = issuesEnvironment(undefined, { StaleDisposal: 'RecycleBin' });
+    const episode = (id, seriesId, name, status = 'Detected') => ({
+        Id: id, Type: 'Stale', Status: status, StaleSeriesId: seriesId, StaleSeriesName: 'Same & Show',
+        FileName: name, Path: '/owned/' + name, DetailsJson: '{"neverPlayed":true}'
+    });
+    const first = 'a'.repeat(32), second = 'b'.repeat(32);
+    const groupA = e.group(first), groupB = e.group(second);
+    e.tab.activate();
+    e.pending[0].resolve([
+        episode(1, first, 'one.mkv'), episode(2, second, 'other.mkv'),
+        episode(3, first, 'three.mkv', 'Queued'),
+        { Id: 4, Type: 'Stale', Status: 'Detected', FileName: 'film.mkv', Path: '/owned/film.mkv' }
+    ]);
+    await new Promise(setImmediate);
+    const [outside, showA, showB] = e.node('#mdIssueList').innerHTML.split('<section class="mdCard mdStaleShow">');
+    assert.doesNotMatch(outside, /one\.mkv/);
+    assert.match(showA, /Stale episodes: 2/);
+    assert.match(showA, /Remove 1/);
+    assert.match(showA, /Ignore 2/);
+    assert.match(showA, /<details[^>]*><summary>Episodes<\/summary>/);
+    assert.doesNotMatch(showA, /one\.mkv/);
+    assert.doesNotMatch(showB, /other\.mkv/);
+    groupA.details.open = true;
+    groupA.details.fire('toggle');
+    const expanded = groupA.content.innerHTML;
+    assert.match(expanded, /one\.mkv/);
+    assert.match(expanded, /three\.mkv/);
+    assert.match(expanded, /Never played/);
+    assert.match(expanded, /data-issue="1"[\s\S]*?mdApprove/);
+    assert.doesNotMatch(expanded, /other\.mkv|film\.mkv/);
+    assert.equal(groupB.content.innerHTML, '');
+    groupA.buttons[0].fire('click');
+    assert.match(e.confirmations[0], /1 eligible.*Same & Show/);
+    assert.deepEqual(e.groupRequests, []);
+    e.confirm();
+    groupA.buttons[0].fire('click');
+    groupB.buttons[1].fire('click');
+    assert.deepEqual(e.groupRequests, [
+        { ids: [1], action: 'Approve', seriesId: first },
+        { ids: [2], action: 'Dismiss', seriesId: second }
+    ]);
+    assert.equal(e.tab.filteredIds(true).length, 0);
+    assert.deepEqual(Array.from(e.tab.clearableIds()), [1, 2, 4]);
+});
+
+test('A 335-episode show stays one card and filtering narrows group approval', async () => {
+    const e = issuesEnvironment();
+    const seriesId = 'c'.repeat(32);
+    const show = e.group(seriesId);
+    const episodes = Array.from({ length: 335 }, (_, index) => ({
+        Id: index + 1, Type: 'Stale', Status: 'Detected', StaleSeriesId: seriesId, StaleSeriesName: 'Long Show',
+        FileName: 'episode-' + (index + 1) + '.mkv', Path: '/owned/episodes/' + (index + 1) + '.mkv'
+    }));
+    e.tab.activate();
+    e.pending[0].resolve(episodes);
+    await new Promise(setImmediate);
+    const list = e.node('#mdIssueList');
+    assert.equal((list.innerHTML.match(/<section class="mdCard mdStaleShow">/g) || []).length, 1);
+    assert.match(list.innerHTML, /Remove 335/);
+    assert.equal(e.node('#mdIssuePager').style.display, 'none');
+    assert(!list.innerHTML.includes('episode-335.mkv'));
+    show.buttons.forEach(button => button.handlers.clear());
+    show.details.handlers.clear();
+    e.node('#mdIssueFilter').value = 'episode-335.mkv';
+    e.tab.render();
+    assert.match(list.innerHTML, /Remove 1/);
+    e.confirm();
+    show.buttons[0].fire('click');
+    assert.deepEqual(e.groupRequests, [{ ids: [335], action: 'Approve', seriesId }]);
+});
+
+test('Clear all posts Clear for detected findings and leaves the Ignore list action separate', async () => {
+    const code = source('page-controller.js');
+    const start = code.indexOf("view.querySelector('#mdClearAllIssues').addEventListener");
+    const end = code.indexOf("view.querySelector('#mdToggleIgnored').addEventListener", start);
+    const calls = [];
+    let onClick, ignored = false;
+    const ctx = {
+        view: { querySelector: () => ({ addEventListener: (_, handler) => { onClick = handler; } }) },
+        issuesTab: { showingIgnored: () => ignored, clearableIds: () => [1], filteredIds: () => [2, 3], activate() {} },
+        window: { confirm: () => true },
+        STR: { clearAllConfirm: 'Clear {0}?', unignoreAllConfirm: 'Unignore {0}?' },
+        fmt: (s, n) => s.replace('{0}', n), refresh() {},
+        bulkIssueAction(ids, action) { calls.push({ ids, action }); return Promise.resolve(ids.length); }
+    };
+    vm.runInNewContext(code.slice(start, end), ctx);
+    onClick();
+    ignored = true;
+    onClick();
+    await new Promise(setImmediate);
+    assert.deepEqual(calls, [{ ids: [1], action: 'Clear' }, { ids: [2, 3], action: 'Revert' }]);
 });
 
 test('Legacy move findings offer a scan instead of settings or approval', async () => {

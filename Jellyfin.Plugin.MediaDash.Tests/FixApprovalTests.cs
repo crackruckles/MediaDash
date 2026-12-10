@@ -12,6 +12,8 @@ using Jellyfin.Plugin.MediaDash.Configuration;
 using Jellyfin.Plugin.MediaDash.Data;
 using Jellyfin.Plugin.MediaDash.Fixers;
 using Jellyfin.Plugin.MediaDash.ScheduledTasks;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Tasks;
@@ -260,6 +262,65 @@ public sealed class FixApprovalTests : IDisposable
         Assert.Equal(IssueStatus.Detected, _db.Issues.GetIssue(stale.Id)!.Status);
         Assert.IsType<NoContentResult>(_controller.ApproveIssue(stale.Id));
         Assert.Equal(IssueStatus.Queued, _db.Issues.GetIssue(stale.Id)!.Status);
+    }
+
+    [Fact]
+    public void StaleShowApprovalTargetsOnlyReviewedEpisodesAndLeavesBlockedRowsAlone()
+    {
+        _config.StaleFixMode = FixMode.ManualApprove;
+        var firstSeries = Guid.NewGuid();
+        var secondSeries = Guid.NewGuid();
+        Episode EpisodeFor(Guid seriesId, string name) => new() { Id = Guid.NewGuid(), SeriesId = seriesId, SeriesName = "Same Name", Path = Path.Combine(_root, name + ".mkv") };
+        var selected = EpisodeFor(firstSeries, "selected");
+        var unselected = EpisodeFor(firstSeries, "unselected");
+        var blocked = EpisodeFor(firstSeries, "blocked");
+        var different = EpisodeFor(secondSeries, "different");
+        BaseItem[] items = [selected, unselected, blocked, different];
+        _db.Issues.ReplaceDetectedIssues(IssueType.Stale, items.Select(item => new Issue
+        {
+            ItemId = item.Id, Path = item.Path, Type = IssueType.Stale,
+            DetailsJson = item == blocked ? "{\"warnings\":[{\"blocking\":true}]}" : "{}",
+        }).ToArray());
+        var rows = _db.Issues.GetIssues(IssueType.Stale).ToDictionary(i => i.ItemId);
+        var library = DispatchProxy.Create<ILibraryManager, OriginalLanguageFlowTests.CallProxy>();
+        ((OriginalLanguageFlowTests.CallProxy)(object)library).Call = (method, _) => method.Name == "GetItemList" ? items : null;
+        var controller = new MediaDashController(_db, _db.Issues, _db.History, null!, null!, null!, library, null!,
+            [], [], null!, null!, _state, null!, null!, null!);
+
+        var listed = Assert.IsAssignableFrom<IReadOnlyList<IssueDto>>(Assert.IsType<OkObjectResult>(controller.GetIssues(openOnly: true).Result).Value);
+        Assert.Equal(firstSeries, listed.Single(i => i.ItemId == selected.Id).StaleSeriesId);
+        Assert.Equal(secondSeries, listed.Single(i => i.ItemId == different.Id).StaleSeriesId);
+        long Id(BaseItem item) => rows[item.Id].Id;
+        IssueStatus Status(BaseItem item) => _db.Issues.GetIssue(Id(item))!.Status;
+
+        var conflict = controller.BulkUpdateIssues(new BulkIssueRequest { Action = "Approve", StaleSeriesId = firstSeries, Ids = [Id(selected), Id(different)] });
+        Assert.IsType<ConflictObjectResult>(conflict.Result);
+        Assert.Equal(IssueStatus.Detected, Status(selected));
+        Assert.Equal(1, controller.BulkUpdateIssues(new BulkIssueRequest { Action = "Approve", StaleSeriesId = firstSeries, Ids = [Id(selected), Id(blocked)] }).Value);
+        Assert.Equal(IssueStatus.Queued, Status(selected));
+        Assert.Equal(IssueStatus.Detected, Status(unselected));
+        Assert.Equal(IssueStatus.Detected, Status(blocked));
+        Assert.Equal(IssueStatus.Detected, Status(different));
+        Assert.Equal(2, controller.BulkUpdateIssues(new BulkIssueRequest { Action = "Dismiss", StaleSeriesId = firstSeries, Ids = [Id(selected), Id(blocked)] }).Value);
+        Assert.Equal(IssueStatus.Dismissed, Status(selected));
+        Assert.Equal(IssueStatus.Dismissed, Status(blocked));
+        Assert.Equal(IssueStatus.Detected, Status(unselected));
+    }
+
+    [Fact]
+    public void ClearForgetFindingsWithoutIgnoringOrCancellingTheQueue()
+    {
+        var detected = Seed(IssueType.Quality);
+        var queued = Seed(IssueType.AudioLanguage);
+        var ignored = Seed(IssueType.Playability);
+        _db.Issues.BulkUpdateOpenIssueStatus([queued.Id], IssueStatus.Queued);
+        _db.Issues.BulkUpdateOpenIssueStatus([ignored.Id], IssueStatus.Dismissed);
+        var request = new BulkIssueRequest { Action = "Clear", Ids = [detected.Id, queued.Id, ignored.Id] };
+        Assert.Equal(1, _controller.BulkUpdateIssues(request).Value);
+        Assert.Null(_db.Issues.GetIssue(detected.Id));
+        Assert.Equal(IssueStatus.Queued, _db.Issues.GetIssue(queued.Id)!.Status);
+        Assert.Equal(IssueStatus.Dismissed, _db.Issues.GetIssue(ignored.Id)!.Status);
+        Assert.Equal(IssueStatus.Detected, Seed(IssueType.Quality).Status);
     }
 
     [Fact]

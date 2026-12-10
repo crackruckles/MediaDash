@@ -357,6 +357,24 @@ public sealed class IssueStore
         return total;
     }
 
+    /// <summary>Forget only the selected Detected findings; a later scan may rediscover them.</summary>
+    /// <param name="ids">The issue ids to clear.</param>
+    /// <returns>The number of findings cleared.</returns>
+    public int ClearDetectedIssues(IReadOnlyList<long> ids)
+    {
+        if (ids.Count == 0)
+        {
+            return 0;
+        }
+
+        using var connection = _connectionFactory.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "DELETE FROM issues WHERE status = @detected AND id IN (SELECT value FROM json_each(@ids))";
+        cmd.Parameters.AddWithValue("@detected", (int)IssueStatus.Detected);
+        cmd.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(ids));
+        return cmd.ExecuteNonQuery();
+    }
+
     /// <summary>Gets issues, optionally filtered by type and status.</summary>
     /// <param name="type">Filter by issue type, or null for all types.</param>
     /// <param name="status">Filter by status, or null for all statuses.</param>

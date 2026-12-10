@@ -142,7 +142,14 @@
                                 "added":  "Ajouté",
                                 "lastPlayed":  "Dernière lecture",
                                 "neverPlayed":  "Jamais lu",
-                                "unknownDate":  "Inconnu"
+                                "unknownDate":  "Inconnu",
+                                "episodes":  "Épisodes",
+                                "episodeCount":  "Épisodes obsolètes : {0}",
+                                "removeEpisodes":  "Retirer {0}",
+                                "ignoreEpisodes":  "Ignorer {0}",
+                                "confirmRemoveEpisodes":  "Programmer le retrait des {0} épisodes admissibles de {1} ? Les paramètres de contenu obsolète s’appliquent.",
+                                "confirmIgnoreEpisodes":  "Ignorer les {0} épisodes affichés de {1} ? Le retrait déjà programmé de ces épisodes sera annulé.",
+                                "partialEpisodes":  "{0} épisodes sur {1} ont été mis à jour. Les autres ont déjà changé ou sont bloqués."
                             },
                   "MalwareRisk":  {
                                       "title":  "Exécutables suspects",

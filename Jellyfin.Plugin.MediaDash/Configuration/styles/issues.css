@@ -123,6 +123,11 @@
 /* ── Phase B: Issues cards ────────────────────────────────────
    18px radius, 4px LEFT edge accent, 22px 26px padding, layout: 40px accent-tinted
    icon disc | body (filename + chips + mono path + hint + meta) | actions column. */
+#MediaDashConfigPage .mdStaleShow { padding: 14px; }
+#MediaDashConfigPage .mdStaleShowHeader,
+#MediaDashConfigPage .mdStaleShowButtons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#MediaDashConfigPage .mdStaleShowHeader { justify-content: space-between; }
+#MediaDashConfigPage .mdStaleShow summary { cursor: pointer; margin-block: 8px; }
 #MediaDashConfigPage .mdIssueCard {
     position: relative;
     background: var(--md-panel);

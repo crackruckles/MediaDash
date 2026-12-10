@@ -142,7 +142,14 @@
                                 "added":  "Hinzugefügt",
                                 "lastPlayed":  "Zuletzt abgespielt",
                                 "neverPlayed":  "Nie abgespielt",
-                                "unknownDate":  "Unbekannt"
+                                "unknownDate":  "Unbekannt",
+                                "episodes":  "Episoden",
+                                "episodeCount":  "Ungenutzte Episoden: {0}",
+                                "removeEpisodes":  "{0} entfernen",
+                                "ignoreEpisodes":  "{0} ignorieren",
+                                "confirmRemoveEpisodes":  "{0} angezeigte Episoden von {1} zur Entfernung vormerken? Die Einstellungen für ungenutzte Inhalte gelten.",
+                                "confirmIgnoreEpisodes":  "{0} angezeigte Episoden von {1} ignorieren? Vorgemerkte Entfernungen dieser Episoden werden abgebrochen.",
+                                "partialEpisodes":  "{0} von {1} Episoden aktualisiert. Die übrigen wurden bereits geändert oder sind gesperrt."
                             },
                   "MalwareRisk":  {
                                       "title":  "Verdächtige ausführbare Dateien",

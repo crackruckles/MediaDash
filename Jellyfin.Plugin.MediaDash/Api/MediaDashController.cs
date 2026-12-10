@@ -13,6 +13,8 @@ using Jellyfin.Plugin.MediaDash.Fixers;
 using Jellyfin.Plugin.MediaDash.Scanners;
 using Jellyfin.Plugin.MediaDash.ScheduledTasks;
 using MediaBrowser.Controller;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Subtitles;
 using MediaBrowser.Model.Tasks;
@@ -196,6 +198,7 @@ public class MediaDashController : ControllerBase
             ? _issues.GetRecurrences(cancellationToken)
             : new Dictionary<long, IssueRecurrence>();
         var dtos = new List<IssueDto>(rows.Count);
+        var staleEpisodes = LookupStaleEpisodes(rows, cancellationToken);
         var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
         var enabledLocations = _libraryGuard?.GetEnabledLibraryLocations(config.EnabledLibraries);
         var protectionCheck = _protection?.CreateFixerCheck();
@@ -206,6 +209,12 @@ public class MediaDashController : ControllerBase
         {
             cancellationToken.ThrowIfCancellationRequested();
             var dto = IssueDto.FromIssue(issue);
+            if (MatchStaleEpisode(issue, staleEpisodes) is { } episode && !string.IsNullOrWhiteSpace(episode.SeriesName))
+            {
+                dto.StaleSeriesId = episode.SeriesId;
+                dto.StaleSeriesName = episode.SeriesName;
+            }
+
             dto.FixBlockedReason = GetFixBlockedReason(config, issue, out var requiresRescan, enabledLocations, typeReasons, protectionCheck);
             dto.FixRequiresRescan = requiresRescan;
             dto.CanMoveAnyway = issue.Status == IssueStatus.Detected && IsBlockedOnlyByParkedMove(issue);
@@ -1005,8 +1014,17 @@ public class MediaDashController : ControllerBase
             return BadRequest("Too many IDs (max 50000 per request).");
         }
 
-        // Revert (bulk un-ignore) takes a different path — source status filter is Dismissed, not
-        // Detected/Queued — so branch before the target lookup.
+        if (request.StaleSeriesId is { } seriesId)
+        {
+            return UpdateStaleSeriesIssues(seriesId, request.Ids, request.Action);
+        }
+
+        if (string.Equals(request.Action, "Clear", StringComparison.OrdinalIgnoreCase))
+        {
+            return _issues.ClearDetectedIssues(request.Ids);
+        }
+
+        // Revert (bulk un-ignore) only affects Dismissed rows.
         if (string.Equals(request.Action, "Revert", StringComparison.OrdinalIgnoreCase))
         {
             return _issues.BulkRevertDismissedIssues(request.Ids);
@@ -1023,7 +1041,7 @@ public class MediaDashController : ControllerBase
         }
         else
         {
-            return BadRequest("Action must be 'Approve', 'Dismiss', or 'Revert'.");
+            return BadRequest("Action must be 'Approve', 'Dismiss', 'Clear', or 'Revert'.");
         }
 
         // Guarded transition — only Detected/Queued rows are touched. Prevents a stale client
@@ -1057,6 +1075,70 @@ public class MediaDashController : ControllerBase
         return transitioned.Count;
     }
 
+    private Dictionary<Guid, Episode> LookupStaleEpisodes(IEnumerable<Issue> rows, CancellationToken cancellationToken)
+    {
+        var episodes = new Dictionary<Guid, Episode>();
+        if (_libraryManager is null)
+        {
+            return episodes;
+        }
+
+        foreach (var ids in rows.Where(issue => issue.Type == IssueType.Stale && issue.ItemId != Guid.Empty)
+                     .Select(issue => issue.ItemId).Distinct().Chunk(200))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var episode in _libraryManager.GetItemList(new InternalItemsQuery { ItemIds = ids }).OfType<Episode>())
+            {
+                if (episode.SeriesId != Guid.Empty)
+                {
+                    episodes.TryAdd(episode.Id, episode);
+                }
+            }
+        }
+
+        return episodes;
+    }
+
+    private static Episode? MatchStaleEpisode(Issue issue, Dictionary<Guid, Episode> episodes)
+        => issue.Type == IssueType.Stale
+            && episodes.TryGetValue(issue.ItemId, out var episode)
+            && string.Equals(episode.Path, issue.Path, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+                ? episode : null;
+
+    private ActionResult<int> UpdateStaleSeriesIssues(Guid seriesId, IReadOnlyList<long> issueIds, string action)
+    {
+        var removing = string.Equals(action, "Approve", StringComparison.OrdinalIgnoreCase);
+        if (seriesId == Guid.Empty || (!removing && !string.Equals(action, "Dismiss", StringComparison.OrdinalIgnoreCase)))
+        {
+            return BadRequest("Choose a show and an action: Remove or Ignore.");
+        }
+
+        var requested = issueIds.ToHashSet();
+        var rows = _issues.GetIssues(IssueType.Stale).Where(issue => requested.Contains(issue.Id)).ToArray();
+        var cancellationToken = HttpContext?.RequestAborted ?? default;
+        var episodes = LookupStaleEpisodes(rows, cancellationToken);
+        if (rows.Length != requested.Count || rows.Any(issue => MatchStaleEpisode(issue, episodes)?.SeriesId != seriesId))
+        {
+            return Conflict("The episodes in this selection changed. Refresh Issues and review the show again.");
+        }
+
+        var selected = rows.Where(issue => issue.Status == IssueStatus.Detected || (!removing && issue.Status == IssueStatus.Queued));
+        if (removing)
+        {
+            var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+            var enabledLocations = _libraryGuard?.GetEnabledLibraryLocations(config.EnabledLibraries);
+            var inspection = new FolderApprovalInspection(cancellationToken);
+            selected = selected.Where(issue => !issue.HasBlockingWarnings
+                && GetApprovalBlockedReason(config, issue, enabledLocations, inspection) is null);
+        }
+
+        var ids = selected.Select(issue => issue.Id).ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        var changed = _issues.BulkUpdateOpenIssueStatus(ids, removing ? IssueStatus.Queued : IssueStatus.Dismissed);
+        // A row may gain a blocking warning between the inspection and the state transition.
+        return removing ? changed.Count - _issues.RollbackAutoQueuedBlockingWarnings(changed) : changed.Count;
+    }
+
     private List<long> FilterApprovalCandidates(
         PluginConfiguration config,
         IReadOnlyList<Issue> candidates,
@@ -1069,7 +1151,7 @@ public class MediaDashController : ControllerBase
         foreach (var issue in candidates)
         {
             var blocked = issue.Type == IssueType.Stale
-                ? "Use Remove on each stale item in the Issues tab to approve it individually."
+                ? "Use Remove on a stale item or its show card in the Issues tab."
                 : GetApprovalBlockedReason(config, issue, enabledLocations, inspection);
             if (blocked is null)
             {

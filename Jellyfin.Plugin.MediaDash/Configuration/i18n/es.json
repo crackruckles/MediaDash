@@ -142,7 +142,14 @@
                                 "added":  "Añadido",
                                 "lastPlayed":  "Última reproducción",
                                 "neverPlayed":  "Nunca reproducido",
-                                "unknownDate":  "Desconocido"
+                                "unknownDate":  "Desconocido",
+                                "episodes":  "Episodios",
+                                "episodeCount":  "Episodios obsoletos: {0}",
+                                "removeEpisodes":  "Quitar {0}",
+                                "ignoreEpisodes":  "Ignorar {0}",
+                                "confirmRemoveEpisodes":  "¿Poner en cola la eliminación de {0} episodios aptos de {1}? Se aplican los ajustes de contenido obsoleto.",
+                                "confirmIgnoreEpisodes":  "¿Ignorar los {0} episodios mostrados de {1}? Se cancelará su eliminación si estaba en cola.",
+                                "partialEpisodes":  "Se actualizaron {0} de {1} episodios. El resto ya cambió o está bloqueado."
                             },
                   "MalwareRisk":  {
                                       "title":  "Ejecutables sospechosos",

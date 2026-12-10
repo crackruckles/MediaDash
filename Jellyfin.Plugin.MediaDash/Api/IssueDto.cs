@@ -20,6 +20,12 @@ public sealed class IssueDto
     /// </summary>
     public Guid ItemId { get; set; }
 
+    /// <summary>Gets or sets Jellyfin's verified series ID for a stale TV episode.</summary>
+    public Guid? StaleSeriesId { get; set; }
+
+    /// <summary>Gets or sets the show name for a stale TV episode.</summary>
+    public string? StaleSeriesName { get; set; }
+
     /// <summary>
     /// Gets or sets the issue type name.
     /// </summary>

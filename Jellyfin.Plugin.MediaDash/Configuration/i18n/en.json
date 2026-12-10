@@ -258,7 +258,14 @@
                                 "added":  "Added",
                                 "lastPlayed":  "Last played",
                                 "neverPlayed":  "Never played",
-                                "unknownDate":  "Unknown"
+                                "unknownDate":  "Unknown",
+                                "episodes":  "Episodes",
+                                "episodeCount":  "Stale episodes: {0}",
+                                "removeEpisodes":  "Remove {0}",
+                                "ignoreEpisodes":  "Ignore {0}",
+                                "confirmRemoveEpisodes":  "Queue removal for {0} eligible stale episodes shown for {1}? MediaDash will use your stale content settings.",
+                                "confirmIgnoreEpisodes":  "Ignore the {0} stale episodes shown for {1}? This also cancels any queued removals for these episodes.",
+                                "partialEpisodes":  "Updated {0} of {1} episodes. The rest were already changed or are blocked."
                             },
                   "MalwareRisk":  {
                                       "title":  "Suspicious executables",

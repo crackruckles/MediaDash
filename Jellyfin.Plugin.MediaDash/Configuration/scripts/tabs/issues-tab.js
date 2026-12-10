@@ -35,7 +35,8 @@
             var f = String(textFilter).toLowerCase();
             var fn = (issue.FileName || '').toLowerCase();
             var pth = (issue.Path || '').toLowerCase();
-            if (fn.indexOf(f) < 0 && pth.indexOf(f) < 0) return false;
+            var series = (issue.StaleSeriesName || '').toLowerCase();
+            if (fn.indexOf(f) < 0 && pth.indexOf(f) < 0 && series.indexOf(f) < 0) return false;
         }
         if (langFilter) {
             if (issue.Type !== 'AudioLanguage') return true;
@@ -175,9 +176,85 @@
             sel.innerHTML = html;
         }
 
-        function canBulkApprove(issue) {
-            return issue.Type !== 'Stale' && issue.Status === 'Detected' && !issue.FixBlockedReason &&
+        function canApproveDetected(issue) {
+            return issue.Status === 'Detected' && !issue.FixBlockedReason &&
                 !(issue.Warnings || []).some(function (w) { return w.Blocking; });
+        }
+
+        function canBulkApprove(issue) {
+            return issue.Type !== 'Stale' && canApproveDetected(issue);
+        }
+
+        function groupStaleEpisodes(issues) {
+            var shows = new Map();
+            var rows = [];
+            issues.forEach(function (issue) {
+                if (issue.Type !== 'Stale' || !issue.StaleSeriesId || !issue.StaleSeriesName) {
+                    rows.push(issue);
+                    return;
+                }
+                var show = shows.get(issue.StaleSeriesId);
+                if (!show) {
+                    show = { seriesId: issue.StaleSeriesId, name: issue.StaleSeriesName, episodes: [] };
+                    shows.set(show.seriesId, show);
+                    rows.push(show);
+                }
+                show.episodes.push(issue);
+            });
+            return rows;
+        }
+
+        function staleShowHtml(show, isOpen) {
+            var labels = strings.types.Stale;
+            var removeCount = show.episodes.filter(canApproveDetected).length;
+            var id = esc(show.seriesId);
+            var actions = showingDismissed ? '' : '<div class="mdStaleShowButtons">' +
+                (removeCount ? '<button is="emby-button" type="button" class="raised" data-stale-action="Approve" data-series="' + id + '">' + esc(fmt(labels.removeEpisodes, removeCount)) + '</button>' : '') +
+                '<button is="emby-button" type="button" class="raised" data-stale-action="Dismiss" data-series="' + id + '">' + esc(fmt(labels.ignoreEpisodes, show.episodes.length)) + '</button></div>';
+            return '<section class="mdCard mdStaleShow"><div class="mdStaleShowHeader"><div><strong>' + esc(show.name) + '</strong>' +
+                '<div class="fieldDescription">' + esc(fmt(labels.episodeCount, show.episodes.length)) + '</div></div>' + actions + '</div>' +
+                '<details data-stale-show="' + id + '"' + (isOpen ? ' open' : '') + '><summary>' + esc(labels.episodes) + '</summary>' +
+                '<div class="mdStaleEpisodeList"></div></details></section>';
+        }
+
+        function wireStaleShows(el, rows, renderIssue) {
+            var shows = new Map(rows.filter(function (row) { return row.episodes; }).map(function (row) { return [row.seriesId, row]; }));
+            el.querySelectorAll('details[data-stale-show]').forEach(function (details) {
+                var show = shows.get(details.getAttribute('data-stale-show'));
+                var content = details.querySelector('.mdStaleEpisodeList');
+                function expand() {
+                    if (!details.open || !show || content.firstElementChild) return;
+                    content.innerHTML = show.episodes.map(renderIssue).join('');
+                    wireRowHandlers(content);
+                }
+                details.addEventListener('toggle', expand);
+                expand();
+            });
+            el.querySelectorAll('[data-stale-action]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    var show = shows.get(button.getAttribute('data-series'));
+                    if (!show || button.disabled) return;
+                    var action = button.getAttribute('data-stale-action');
+                    var removing = action === 'Approve';
+                    var ids = (removing ? show.episodes.filter(canApproveDetected) : show.episodes).map(function (issue) { return issue.Id; });
+                    if (!ids.length) return;
+                    var labels = strings.types.Stale;
+                    var message = fmt(removing ? labels.confirmRemoveEpisodes : labels.confirmIgnoreEpisodes, ids.length, show.name);
+                    if (removing && !getDryRun() && getIssueDisposal('Stale') === 'Permanent') message += '\n\n' + labels.doPermanent;
+                    if (!window.confirm(message)) return;
+                    var buttons = button.closest('.mdStaleShowButtons').querySelectorAll('button');
+                    buttons.forEach(function (control) { control.disabled = true; });
+                    bulkIssueAction(ids, action, show.seriesId).then(function (count) {
+                        if (count < ids.length) window.alert(fmt(labels.partialEpisodes, count, ids.length));
+                    }, function (err) {
+                        window.alert(deps.errorMessage(err));
+                    }).then(function () {
+                        buttons.forEach(function (control) { control.disabled = false; });
+                        activate();
+                        refresh(true);
+                    });
+                });
+            });
         }
 
         function staleDatesHtml(issue, labels) {
@@ -208,27 +285,30 @@
             });
             lastFilteredIssues = list;
             var approvableCount = list.filter(canBulkApprove).length;
+            var clearableCount = showingDismissed ? list.length : list.filter(function (issue) { return issue.Status === 'Detected'; }).length;
+            var rows = groupStaleEpisodes(list);
 
-            // Pagination: clamp page after filter changes, then slice.
-            var totalPages = Math.max(1, Math.ceil(list.length / ISSUE_PAGE_SIZE));
+            // Paginate cards rather than splitting a show's episodes across pages.
+            var totalPages = Math.max(1, Math.ceil(rows.length / ISSUE_PAGE_SIZE));
             if (issuePage > totalPages) issuePage = totalPages;
             if (issuePage < 1) issuePage = 1;
             var pageStart = (issuePage - 1) * ISSUE_PAGE_SIZE;
-            var pageSlice = list.slice(pageStart, pageStart + ISSUE_PAGE_SIZE);
+            var pageRows = rows.slice(pageStart, pageStart + ISSUE_PAGE_SIZE);
+            var pageSlice = pageRows.flatMap(function (row) { return row.episodes || [row]; });
 
             // ponytail: skip re-render when the visible list is unchanged. Without this the 3s status poll
             // during a fix run replays mdFade on every card (visible flicker) and swaps click listeners mid-interaction.
             // UI-05: include failure state (success flag + attempt timestamp + list length) so a newly-arrived
             // LastAttemptMessage on an already-queued row forces a re-render, and so a filtered total-count
             // change (bulk ignore of a non-visible page) updates the Approve-all label.
-            var fingerprint = typeFilter + '|' + textFilter + '|' + issueLangFilter + '|' + issuePage + '|' + list.length + '|' + approvableCount + '|' +
+            var fingerprint = typeFilter + '|' + textFilter + '|' + issueLangFilter + '|' + issuePage + '|' + list.length + '|' + approvableCount + '|' + clearableCount + '|' +
                 pageSlice.map(function (i) {
                     var f = i.LastAttemptSuccess === false ? ('F:' + (i.LastAttemptAtUtc || '') + ':' + (i.LastAttemptMessage || '')) : 'O';
                     var moveFingerprint = '';
                     if (i.Type === 'Ungrouped' || i.Type === 'Misplaced') {
                         try { var movePlan = JSON.parse(i.DetailsJson || '{}').movePlan; moveFingerprint = movePlan && movePlan.fingerprint || ''; } catch (_) { /* Malformed plans remain blocked by the server. */ }
                     }
-                    var staleFingerprint = i.Type === 'Stale' ? JSON.stringify([i.DetailsJson, getIssueDisposal(i.Type), getDryRun()]) : '';
+                    var staleFingerprint = i.Type === 'Stale' ? JSON.stringify([i.DetailsJson, i.StaleSeriesId, i.StaleSeriesName, getIssueDisposal(i.Type), getDryRun()]) : '';
                     return i.Id + ':' + i.Status + ':' + i.RepairFailed + ':' + (i.FixBlockedReason || '') + ':' + JSON.stringify(i.Warnings) + ':' + moveFingerprint + ':' + staleFingerprint + ':' + f;
                 }).join(',');
             if (el.getAttribute('data-fingerprint') === fingerprint) return;
@@ -255,7 +335,7 @@
                 rescanBtn.querySelector('.mdRescanApproveAllLabel').textContent = fmt(strings.rescanApproveAll, rescanCount);
             }
 
-            if (list.length > 0) {
+            if (clearableCount > 0) {
                 clearAllBtn.style.display = '';
                 if (showingDismissed) {
                     clearAllBtn.classList.add('mdRevertMode');
@@ -266,7 +346,7 @@
                 } else {
                     clearAllBtn.classList.remove('mdRevertMode');
                     root.querySelector('#mdClearAllIcon').textContent = 'delete_sweep';
-                    root.querySelector('#mdClearAllLabel').textContent = fmt(strings.clearAll || 'Clear all {0} shown', list.length);
+                    root.querySelector('#mdClearAllLabel').textContent = fmt(strings.clearAll, clearableCount);
                 }
             } else {
                 clearAllBtn.style.display = 'none';
@@ -288,8 +368,7 @@
                 pager.style.display = 'none';
             }
 
-            var html = '';
-            pageSlice.forEach(function (i) {
+            function renderIssue(i) {
                 var t = strings.types[i.Type] || { title: i.Type, color: '#888' };
                 var isQueued = i.Status === 'Queued';
                 var statusBadge = isQueued
@@ -406,7 +485,7 @@
                 } else {
                     pathBlock = '<div class="fieldDescription mdIssuePath" data-path="' + esc(i.Path) + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;" title="Click to open this folder in the Files tab">' + esc(i.Path) + '</div>';
                 }
-                html += '<div class="mdCard mdIssueCard mdFade" style="--md-issue-accent:' + t.color + ';' + ((isQueued || isDismissed) ? 'opacity:.72;' : '') + '" data-issue="' + i.Id + '">' +
+                return '<div class="mdCard mdIssueCard mdFade" style="--md-issue-accent:' + t.color + ';' + ((isQueued || isDismissed) ? 'opacity:.72;' : '') + '" data-issue="' + i.Id + '">' +
                     '<div class="mdIssueLayout">' +
                         '<div class="mdIssueDisc"><span class="material-icons">' + esc(t.icon || 'info') + '</span></div>' +
                         '<div class="mdIssueBody">' +
@@ -443,9 +522,15 @@
                         '<div class="fieldDescription mdRowMsg mdIssueRowMsg"></div>' +
                     '</div>' +
                 '</div>';
-            });
-            el.innerHTML = html;
+            }
+            var openShows = new Set(Array.from(el.querySelectorAll('details[data-stale-show][open]'), function (details) {
+                return details.getAttribute('data-stale-show');
+            }));
+            el.innerHTML = pageRows.map(function (row) {
+                return row.episodes ? staleShowHtml(row, openShows.has(row.seriesId)) : renderIssue(row);
+            }).join('');
             wireRowHandlers(el);
+            wireStaleShows(el, pageRows, renderIssue);
         }
 
         // Row-button click handlers get re-attached on every renderFiltered
@@ -623,6 +708,12 @@
                     return;
                 }
 
+                if (issue && issue.StaleSeriesId) {
+                    // Keep the show's Remove count and per-episode actions in sync.
+                    renderFiltered();
+                    refresh(true);
+                    return;
+                }
                 row.querySelector('.mdRowMsg').textContent = doneText;
                 row.style.opacity = '.55';
                 // Replace the action cluster with a single Undo button. Approve users often
@@ -852,6 +943,7 @@
                 return lastFilteredIssues.filter(needsRescan).map(function (i) { return i.Type; })
                     .filter(function (type, index, all) { return all.indexOf(type) === index; });
             },
+            clearableIds: function () { return lastFilteredIssues.filter(function (issue) { return issue.Status === 'Detected'; }).map(function (issue) { return issue.Id; }); },
             filteredIds: function (approvableOnly) { return lastFilteredIssues.filter(function (i) { return !approvableOnly || canBulkApprove(i); }).map(function (i) { return i.Id; }); },
             installContextMenu: installIssueContextMenu
         };

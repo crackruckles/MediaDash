@@ -142,7 +142,14 @@
                                 "added":  "Aggiunto",
                                 "lastPlayed":  "Ultima riproduzione",
                                 "neverPlayed":  "Mai riprodotto",
-                                "unknownDate":  "Sconosciuto"
+                                "unknownDate":  "Sconosciuto",
+                                "episodes":  "Episodi",
+                                "episodeCount":  "Episodi stagnanti: {0}",
+                                "removeEpisodes":  "Rimuovi {0}",
+                                "ignoreEpisodes":  "Ignora {0}",
+                                "confirmRemoveEpisodes":  "Mettere in coda la rimozione di {0} episodi idonei di {1}? Si applicano le impostazioni dei contenuti stagnanti.",
+                                "confirmIgnoreEpisodes":  "Ignorare i {0} episodi mostrati di {1}? Le eventuali rimozioni in coda per questi episodi saranno annullate.",
+                                "partialEpisodes":  "Aggiornati {0} episodi su {1}. Gli altri sono già cambiati o sono bloccati."
                             },
                   "MalwareRisk":  {
                                       "title":  "Eseguibili sospetti",

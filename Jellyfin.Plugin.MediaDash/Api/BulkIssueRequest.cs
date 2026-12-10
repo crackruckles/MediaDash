@@ -16,4 +16,7 @@ public sealed class BulkIssueRequest
     /// Gets or sets the target action ("Approve" queues, "Dismiss" hides).
     /// </summary>
     public string Action { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the series ID for an explicit stale-episode group action.</summary>
+    public System.Guid? StaleSeriesId { get; set; }
 }
