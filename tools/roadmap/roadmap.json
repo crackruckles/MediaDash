@@ -73,6 +73,16 @@
   ],
   "items": [
     {
+      "id": "i-1084-recycle-content-exclusion-106",
+      "title": "Protect recycle-bin copies from scan and fix runs (#106)",
+      "notes": "Release safety gate for 1.0.8.3. https://github.com/crackruckles/MediaDash/issues/106: the reported Jellyfin 12.4 / MediaDash 1.0.8.2 fix log says dry-run False and shows FFmpeg input and temporary output beneath the configured bin. The form says dry-run was on. The log proves attempted processing, not completed replacement or damage. Reporter library topology and outcome remain unknown.\n\nSource review: the released build and current 5989e93 candidate protect auto-managed mount recycle names, but the ordinary-media library/protection gates do not explicitly exclude an arbitrary configured bin. Reuse a shared, boundary-aware exclusion for the effective, default and metadata bins, managed mount bins and any safely verified retained owned roots. Apply it before probing or emitting findings and before queue approval and fixer/sidecar/mover dispatch, rechecking settings for already-queued work. Preserve explicit bin list/restore/retention paths and existing recovery metadata.\n\nExact-build acceptance on disposable fixtures: index a custom bin nested inside a watched library; run scan and fix in both dry-run and live modes, including findings queued before the guard or before a bin-path change. Require no new ordinary findings, no fixer/FFmpeg calls for protected copies and byte-exact unchanged recovery files/manifests; verify neighboring media still scans/fixes and explicit restore still works. Cover sibling prefixes, Windows case/UNC, Linux case sensitivity, alias/mount boundaries and unavailable roots. Private production uses a sibling bin outside configured media libraries; no matching findings were found in the read-only check. Production was not changed.",
+      "kind": "bug",
+      "versionId": "v-1-0-8-3",
+      "createdAt": "2026-12-11T04:04:04.000Z",
+      "updatedAt": "2026-12-11T04:04:04.000Z",
+      "completedAt": null
+    },
+    {
       "id": "i-1084-hevc-header",
       "title": "Verify reactive FFmpeg recovery for malformed HEVC configuration (#97)",
       "notes": "The 1.0.8.4 track-only bitstream workaround (c8e040f, 1cf6bc9) is not cherry-picked. On eligible staged remux, re-encode and interleave rewrite operations, diagnose only after an FFmpeg header-write invalid-data exit. Require a structurally valid Matroska HEVC record except for version 0; revalidate and patch only a private copy, retry once, strictly decode the staged AV, and retain normal stream/duration/policy and verified replacement gates. No write to the source on failure; CRC-protected, ambiguous and unknown layouts are intentionally left alone. Original reporter sample verified separately at offset 4375 on FFmpeg 7.1.5; no offset baked into code. Two synthetic Windows Jellyfin-FFmpeg 8.1.3 workflows passed real cleanup, retained packet hashes, strict decode, and byte-exact restore. Fresh exact-candidate host/ABI matrix remains required before release.",
