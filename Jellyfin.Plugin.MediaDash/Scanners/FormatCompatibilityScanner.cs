@@ -209,7 +209,7 @@ public sealed class FormatCompatibilityScanner : IScanner
                 IEnumerable<string> enumerated;
                 try
                 {
-                    enumerated = SystemFolderFilter.EnumerateEntries(location, false, ignoreInaccessible: true, cancellationToken: cancellationToken).OfType<FileInfo>().Select(file => file.FullName);
+                    enumerated = SystemFolderFilter.EnumerateEntries(location, false, ignoreInaccessible: true, excludeRecovery: _protection is null ? null : _protection.IsRecoveryLocation, cancellationToken: cancellationToken).OfType<FileInfo>().Select(file => file.FullName);
                 }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
                 {
@@ -344,7 +344,7 @@ public sealed class FormatCompatibilityScanner : IScanner
                 IEnumerable<string> dirs;
                 try
                 {
-                    dirs = SystemFolderFilter.EnumerateEntries(location, false, ignoreInaccessible: true, cancellationToken: cancellationToken).OfType<DirectoryInfo>().Select(dir => dir.FullName);
+                    dirs = SystemFolderFilter.EnumerateEntries(location, false, ignoreInaccessible: true, excludeRecovery: _protection is null ? null : _protection.IsRecoveryLocation, cancellationToken: cancellationToken).OfType<DirectoryInfo>().Select(dir => dir.FullName);
                 }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
                 {

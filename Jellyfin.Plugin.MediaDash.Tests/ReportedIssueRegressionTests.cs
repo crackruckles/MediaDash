@@ -85,6 +85,68 @@ public sealed class ReportedIssueRegressionTests : IDisposable
     }
 
     [Fact]
+    public async Task Issue106_CustomBinAndRetainedOwnedBatchAreExcludedWithoutBreakingExplicitRestore()
+    {
+        var library = Library();
+        var paths = Proxy<IApplicationPaths>((method, _) => method.Name == "get_DataPath" ? _root : null);
+        var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History, library);
+        var protection = new ProtectionService(_db.Protection, library, bin);
+        var guard = new LibraryGuard(library, recycleBin: bin);
+
+        _config.RecycleBinPath = Path.Combine(Media, "Recyclebin");
+        Directory.CreateDirectory(_config.RecycleBinPath);
+        var original = Path.Combine(Media, "original.nfo");
+        File.WriteAllText(original, "<unclosed");
+        var recycled = bin.MoveToBin(original);
+        var nearby = Path.Combine(Media, "Recyclebin-adjacent");
+        Directory.CreateDirectory(nearby);
+        var nonBin = Path.Combine(nearby, "sibling.nfo");
+        File.WriteAllText(nonBin, "<unclosed");
+
+        var scanner = new NfoScanner(library, NullLogger<NfoScanner>.Instance, protection);
+        var before = File.ReadAllBytes(recycled);
+        var marker = Path.Combine(Path.GetDirectoryName(recycled)!, RecycleBin.OwnershipMarkerFileName);
+        Assert.True(File.Exists(marker));
+        Assert.True(protection.IsAnyDescendantProtected(Media, IssueType.ManualDelete));
+        Assert.Equal(OperatingSystem.IsWindows(), protection.IsRecoveryLocation(Path.Combine(Media, "recyclebin", "different-case.mkv")));
+        Assert.True(protection.IsRecoveryLocation(Path.Combine(_root, "mediadash", "recycle", "old.mkv")));
+        Assert.True(protection.IsRecoveryLocation(Path.Combine(_root, "mediadash", "metadata-recycle", "old.jpg")));
+        Assert.False(guard.IsInsideLibrary(recycled));
+        Assert.True(guard.IsInsideLibrary(nonBin));
+        Assert.Single(bin.ListContents());
+
+        var allegedIssue = new Issue { Path = recycled, Type = IssueType.AudioLanguage, Status = IssueStatus.Queued };
+        var liveApprovalCheck = protection.CreateFixerCheck();
+        Assert.True(liveApprovalCheck(recycled, allegedIssue.Type));
+        Assert.Empty(protection.FilterEmittable([allegedIssue], allegedIssue.Type));
+        Assert.False(guard.IsIssueInEnabledLocations(allegedIssue, [Media + Path.DirectorySeparatorChar]));
+        var healthyItem = new Video { Path = nonBin };
+        BaseItem[] indexedItems = [healthyItem, new Video { Path = recycled }, new Video { Path = nonBin, LocalAlternateVersions = [recycled] }];
+        Assert.Same(healthyItem, Assert.Single(protection.FilterScannable(indexedItems, IssueType.AudioLanguage)));
+        Assert.Equal(nonBin, Assert.Single(await scanner.ScanAsync([], new Progress<double>(), CancellationToken.None)).Path);
+
+        _config.RecycleBinPath = Path.Combine(Media, "OtherRecyclebin");
+        Directory.CreateDirectory(_config.RecycleBinPath);
+        Assert.True(liveApprovalCheck(Path.Combine(_config.RecycleBinPath, "cached.mkv"), allegedIssue.Type));
+        Assert.True(liveApprovalCheck(recycled, allegedIssue.Type));
+        Assert.Equal(nonBin, Assert.Single(await scanner.ScanAsync([], new Progress<double>(), CancellationToken.None)).Path);
+        Assert.Equal(before, File.ReadAllBytes(recycled));
+        Assert.True(File.Exists(marker));
+
+        var archivedSidecar = recycled + ".mediadash.tmp";
+        var ordinarySidecar = nonBin + ".mediadash.tmp";
+        File.WriteAllText(archivedSidecar, "recovery copy");
+        File.WriteAllText(ordinarySidecar, "expired temp");
+        Assert.Equal(ordinarySidecar, Assert.Single(guard.SweepOrphanSidecars()).Path);
+        Assert.Equal("recovery copy", File.ReadAllText(archivedSidecar));
+
+        // Restore is a separately authorized bin operation. It can still recover the original.
+        bin.Restore(recycled, original);
+        Assert.Equal(before, File.ReadAllBytes(original));
+        Assert.False(File.Exists(recycled));
+    }
+
+    [Fact]
     public async Task Issue99_AutomaticOrphansAreQueuedAndFixedWithoutManualApproval()
     {
         _config.DryRun = false;

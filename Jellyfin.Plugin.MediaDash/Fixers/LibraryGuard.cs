@@ -38,6 +38,7 @@ public sealed class LibraryGuard
     private readonly ITaskManager? _taskManager;
     private readonly TimeProvider _timeProvider;
     private readonly MediaMoveStore? _moves;
+    private readonly RecycleBin? _recycleBin;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LibraryGuard"/> class.
@@ -47,13 +48,15 @@ public sealed class LibraryGuard
     /// <param name="taskManager">Host library-refresh state, when available.</param>
     /// <param name="timeProvider">Clock for validating completed host-scan timestamps.</param>
     /// <param name="moves">Durable move reservations, when available.</param>
-    public LibraryGuard(ILibraryManager libraryManager, IServerApplicationPaths? applicationPaths = null, ITaskManager? taskManager = null, TimeProvider? timeProvider = null, MediaMoveStore? moves = null)
+    /// <param name="recycleBin">Recovery locations excluded from ordinary library work.</param>
+    public LibraryGuard(ILibraryManager libraryManager, IServerApplicationPaths? applicationPaths = null, ITaskManager? taskManager = null, TimeProvider? timeProvider = null, MediaMoveStore? moves = null, RecycleBin? recycleBin = null)
     {
         _libraryManager = libraryManager;
         _applicationPaths = applicationPaths;
         _taskManager = taskManager;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _moves = moves;
+        _recycleBin = recycleBin;
     }
 
     internal bool IsMoveReserved(string path, Guid itemId = default) => _moves is not null && (_moves.HasActiveConflict(path) || _moves.HasActiveItemConflict(itemId));
@@ -64,6 +67,11 @@ public sealed class LibraryGuard
     /// <returns>Whether the resource is in scope.</returns>
     internal bool IsIssueInEnabledLocations(Issue issue, IReadOnlyList<string> locations)
     {
+        if (_recycleBin?.IsRecoveryLocation(issue.Path) == true)
+        {
+            return false;
+        }
+
         if (issue.Type == IssueType.CorruptArtwork)
         {
             return IsArtworkInEnabledLocations(issue.Path, issue.ItemId, locations, requireImage: true);
@@ -254,7 +262,7 @@ public sealed class LibraryGuard
     public bool IsInsideLibrary(string path)
     {
         var fullPath = Path.GetFullPath(path);
-        if (MountedRecycleRoots.Contains(fullPath))
+        if (MountedRecycleRoots.Contains(fullPath) || _recycleBin?.IsRecoveryLocation(fullPath) == true)
         {
             return false;
         }

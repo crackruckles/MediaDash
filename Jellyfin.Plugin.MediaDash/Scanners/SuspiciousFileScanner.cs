@@ -171,7 +171,7 @@ public sealed class SuspiciousFileScanner : IScanner
             var root = roots[i];
             try
             {
-                foreach (var entry in SystemFolderFilter.EnumerateEntries(root, false, includeUnknownHidden: true, cancellationToken: cancellationToken).OfType<FileInfo>())
+                foreach (var entry in SystemFolderFilter.EnumerateEntries(root, false, includeUnknownHidden: true, cancellationToken: cancellationToken, excludeRecovery: _protection is null ? null : _protection.IsRecoveryLocation).OfType<FileInfo>())
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     // Continue inspecting unknown hidden files; only known OS/NAS data is pruned.

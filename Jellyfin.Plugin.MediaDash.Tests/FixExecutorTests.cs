@@ -77,6 +77,54 @@ public sealed class FixExecutorTests : IDisposable
         Assert.True(called);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Issue106_QueuedBeforeBinChangeNeverInvokesFixer(bool dryRun)
+    {
+        var provider = new PluginConfigurationProvider(() => _config);
+        var paths = (MediaBrowser.Common.Configuration.IApplicationPaths)System.Reflection.DispatchProxy.Create(
+            typeof(MediaBrowser.Common.Configuration.IApplicationPaths), typeof(BinPathsProxy));
+        ((BinPathsProxy)(object)paths).Root = Path.GetTempPath();
+        var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History, null, () => _config.RecycleBinPath);
+        var protection = new ProtectionService(_db.Protection, null, bin);
+        var library = Path.Combine(Path.GetTempPath(), "fixture-" + Guid.NewGuid().ToString("N"));
+        var recycle = Path.Combine(library, "Recyclebin");
+        var displaced = Path.Combine(recycle, "archived.mkv");
+        var neighboring = Path.Combine(library, "Recyclebin-live", "neighbor.mkv");
+        var id = SeedQueued(IssueType.AudioLanguage, displaced);
+        var neighborId = SeedQueued(IssueType.SubtitleLanguage, neighboring);
+        _config.DryRun = dryRun;
+        var called = new List<string>();
+        var fixer = new StubFixer(IssueType.AudioLanguage, _ =>
+        {
+            called.Add(displaced);
+            return Task.FromResult(new FixResult { Success = true, Message = "ok" });
+        });
+        var neighborFixer = new StubFixer(IssueType.SubtitleLanguage, _ =>
+        {
+            called.Add(neighboring);
+            return Task.FromResult(new FixResult { Success = true, Message = "ok" });
+        });
+        var executor = new FixExecutor(_db.Issues, [fixer, neighborFixer], provider, TimeProvider.System,
+            protection, NullLogger<FixExecutor>.Instance);
+        var plan = SinglePlan(Load(id));
+
+        _config.RecycleBinPath = recycle;
+        Assert.Null(await executor.ExecuteAsync(plan, true, NullProgress, CancellationToken.None));
+        Assert.Equal(IssueStatus.Queued, Load(id).Status);
+        Assert.NotNull(await executor.ExecuteAsync(SinglePlan(Load(neighborId)), true, NullProgress, CancellationToken.None));
+        Assert.Equal(neighboring, Assert.Single(called));
+    }
+
+    public class BinPathsProxy : System.Reflection.DispatchProxy
+    {
+        internal string Root { get; set; } = string.Empty;
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+            => targetMethod?.Name == "get_DataPath" ? Root : throw new NotSupportedException(targetMethod?.Name);
+    }
+
     private long SeedQueued(IssueType type, string path)
     {
         _db.ReplaceDetectedIssues(type, new[]

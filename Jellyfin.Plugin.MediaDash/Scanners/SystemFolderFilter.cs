@@ -93,12 +93,18 @@ internal static class SystemFolderFilter
     /// <param name="preserveIgnore">Whether the explicit Jellyfin exclusion marker can travel intact.</param>
     /// <param name="includeUnknownHidden">Whether to check unknown dot names for suspicious files.</param>
     /// <param name="takeEntry">Optional bounded inspection budget, including pruned entries.</param>
+    /// <param name="excludeRecovery">Optional boundary check for plugin recovery locations.</param>
     /// <param name="cancellationToken">Cancels the walk.</param>
     /// <returns>Entries that are visible for this walk.</returns>
-    internal static IEnumerable<FileSystemInfo> EnumerateEntries(string root, bool destructiveInspection, bool ignoreInaccessible = false, bool preserveIgnore = false, bool includeUnknownHidden = false, Func<bool>? takeEntry = null, CancellationToken cancellationToken = default)
+    internal static IEnumerable<FileSystemInfo> EnumerateEntries(string root, bool destructiveInspection, bool ignoreInaccessible = false, bool preserveIgnore = false, bool includeUnknownHidden = false, Func<bool>? takeEntry = null, Func<string, bool>? excludeRecovery = null, CancellationToken cancellationToken = default)
     {
         var pending = new Stack<(DirectoryInfo Directory, bool InRegenerable)>();
         var start = new DirectoryInfo(root);
+        if (excludeRecovery?.Invoke(start.FullName) == true)
+        {
+            yield break;
+        }
+
         var mounts = LinuxMountBoundaries.ReadCurrent();
         if (destructiveInspection && OperatingSystem.IsLinux()
             && LinuxMountBoundaries.BlocksRecursiveAction(Path.TrimEndingDirectorySeparator(start.FullName), mounts, includeDirectoryMount: true))
@@ -129,6 +135,11 @@ internal static class SystemFolderFilter
                 if (takeEntry is not null && !takeEntry())
                 {
                     throw new IOException("Folder inspection budget reached.");
+                }
+
+                if (excludeRecovery?.Invoke(entry.FullName) == true)
+                {
+                    continue;
                 }
 
                 if (mounts?.Contains(entry.FullName) == true)

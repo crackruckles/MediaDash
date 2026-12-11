@@ -76,16 +76,10 @@ public sealed class NfoScanner : IScanner
             IEnumerable<string> nfoFiles;
             try
             {
-                // AttributesToSkip = ReparsePoint defends against symlink cycles inside a library root
-                // (`/movies/all -> /movies`) that would otherwise recurse until OOM or process kill.
-                // IgnoreInaccessible so one unreadable subfolder doesn't abort the whole scan mid-walk.
-                var enumOpts = new EnumerationOptions
-                {
-                    RecurseSubdirectories = true,
-                    AttributesToSkip = FileAttributes.ReparsePoint,
-                    IgnoreInaccessible = true
-                };
-                nfoFiles = Directory.EnumerateFiles(root, "*.nfo", enumOpts);
+                nfoFiles = SystemFolderFilter.EnumerateEntries(root, false, ignoreInaccessible: true, excludeRecovery: _protection is null ? null : _protection.IsRecoveryLocation, cancellationToken: cancellationToken)
+                    .OfType<FileInfo>()
+                    .Where(file => string.Equals(file.Extension, ".nfo", OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    .Select(file => file.FullName);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

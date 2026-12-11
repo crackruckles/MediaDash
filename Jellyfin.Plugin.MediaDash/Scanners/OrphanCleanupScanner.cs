@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -301,7 +301,7 @@ public sealed class OrphanCleanupScanner : IScanner
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(folder);
-                if (SystemFolderFilter.IsSystemName(name) || (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+                if (_protection?.IsRecoveryLocation(folder) == true || SystemFolderFilter.IsSystemName(name) || (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
                 {
                     continue;
                 }
@@ -643,7 +643,7 @@ public sealed class OrphanCleanupScanner : IScanner
     {
         foreach (var root in libraryLocations)
         {
-            foreach (var entry in SystemFolderFilter.EnumerateEntries(root, false, ignoreInaccessible: true, cancellationToken: cancellationToken).OfType<FileInfo>())
+            foreach (var entry in SystemFolderFilter.EnumerateEntries(root, false, ignoreInaccessible: true, cancellationToken: cancellationToken, excludeRecovery: protection is null ? null : protection.IsRecoveryLocation).OfType<FileInfo>())
             {
                 var file = entry.FullName;
                 if (reserved?.Invoke(file) == true || protection?.IsScannerBlocked(file, IssueType.OrphanedDebris) == true || protection?.IsAnyDescendantProtected(file, IssueType.OrphanedDebris, scanners: true) == true)
@@ -820,7 +820,7 @@ public sealed class OrphanCleanupScanner : IScanner
     {
         foreach (var root in libraryLocations)
         {
-            foreach (var entry in SystemFolderFilter.EnumerateEntries(root, false, ignoreInaccessible: true, cancellationToken: cancellationToken).OfType<DirectoryInfo>())
+            foreach (var entry in SystemFolderFilter.EnumerateEntries(root, false, ignoreInaccessible: true, cancellationToken: cancellationToken, excludeRecovery: protection is null ? null : protection.IsRecoveryLocation).OfType<DirectoryInfo>())
             {
                 var tp = entry.FullName;
                 if (!IsCompanionFolder(tp) || SystemFolderFilter.ContainsProtectedEntries(tp, cancellationToken))

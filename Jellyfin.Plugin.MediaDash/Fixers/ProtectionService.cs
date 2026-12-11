@@ -29,6 +29,7 @@ public sealed class ProtectionService
 
     private readonly ProtectionStore _store;
     private readonly ILibraryManager? _libraryManager;
+    private readonly RecycleBin? _recycleBin;
     private readonly object _cacheLock = new();
     private IReadOnlyList<ProtectionRule>? _cachedRules;
 
@@ -36,10 +37,12 @@ public sealed class ProtectionService
     /// <param name="store">Persistence for the rules.</param>
     /// <param name="libraryManager">Used to resolve <c>library</c>-kind rules to their virtual-folder paths.
     /// May be null in tests; when null, library-kind rules never match (folder-kind rules still work).</param>
-    public ProtectionService(ProtectionStore store, ILibraryManager? libraryManager)
+    /// <param name="recycleBin">Recovery locations that are never ordinary media.</param>
+    public ProtectionService(ProtectionStore store, ILibraryManager? libraryManager, RecycleBin? recycleBin = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _libraryManager = libraryManager;
+        _recycleBin = recycleBin;
     }
 
     /// <summary>Snapshot of the current ruleset.</summary>
@@ -84,8 +87,7 @@ public sealed class ProtectionService
     {
         var rules = GetRules();
         var libraries = BuildLibraryPathCache();
-        return (path, type) => MountedRecycleRoots.Contains(path)
-            || IsBlockedInternal(path, type, scanners: false, rules, libraries);
+        return (path, type) => IsBlockedInternal(path, type, scanners: false, rules, libraries);
     }
 
     /// <summary>
@@ -106,6 +108,11 @@ public sealed class ProtectionService
         if (string.IsNullOrEmpty(parentPath))
         {
             return false;
+        }
+
+        if (_recycleBin?.ContainsRecoveryRoot(parentPath) == true)
+        {
+            return true;
         }
 
         var rules = GetRules();
@@ -191,8 +198,8 @@ public sealed class ProtectionService
         var rules = GetRules();
         if (rules.Count == 0)
         {
-            return issues.Any(issue => MountedRecycleRoots.Contains(issue.Path))
-                ? issues.Where(issue => !MountedRecycleRoots.Contains(issue.Path)).ToArray() : issues;
+            return issues.Any(issue => IsRecoveryLocation(issue.Path))
+                ? issues.Where(issue => !IsRecoveryLocation(issue.Path)).ToArray() : issues;
         }
 
         var libraryPathMap = BuildLibraryPathCache();
@@ -215,7 +222,7 @@ public sealed class ProtectionService
     public IReadOnlyList<BaseItem> FilterScannable(IReadOnlyList<BaseItem> items, IssueType type)
     {
         var rules = GetRules();
-        if (rules.Count == 0)
+        if (rules.Count == 0 && _recycleBin is null)
         {
             return items;
         }
@@ -231,7 +238,7 @@ public sealed class ProtectionService
             return false;
         }
 
-        if (MountedRecycleRoots.Contains(path))
+        if (IsRecoveryLocation(path))
         {
             return true;
         }
@@ -245,14 +252,17 @@ public sealed class ProtectionService
         return IsBlockedInternal(path, type, scanners, rules, BuildLibraryPathCache());
     }
 
-    private static bool IsBlockedInternal(
+    internal bool IsRecoveryLocation(string path)
+        => MountedRecycleRoots.Contains(path) || _recycleBin?.IsRecoveryLocation(path) == true;
+
+    private bool IsBlockedInternal(
         string path,
         IssueType type,
         bool scanners,
         IReadOnlyList<ProtectionRule> rules,
         Dictionary<string, IReadOnlyList<string>> libraryPathCache)
     {
-        if (MountedRecycleRoots.Contains(path))
+        if (IsRecoveryLocation(path))
         {
             return true;
         }

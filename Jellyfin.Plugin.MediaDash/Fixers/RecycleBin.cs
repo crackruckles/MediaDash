@@ -34,6 +34,7 @@ public sealed class RecycleBin
 
     private static readonly object RenameJournalGate = new();
 
+    private readonly Func<string?> _configuredRoot;
     private readonly string _defaultRoot;
     private readonly string _metadataRoot;
     private readonly string _renameJournalRoot;
@@ -54,7 +55,13 @@ public sealed class RecycleBin
     /// <param name="history">History-table store (05-C.3), queried for the authoritative set of recycle paths (adoption + discovery).</param>
     /// <param name="libraryManager">Library locations used if the mount root is not writable.</param>
     public RecycleBin(IApplicationPaths applicationPaths, ILogger<RecycleBin> logger, HistoryStore history, ILibraryManager? libraryManager = null)
+        : this(applicationPaths, logger, history, libraryManager, () => Plugin.Instance?.Configuration.RecycleBinPath)
     {
+    }
+
+    internal RecycleBin(IApplicationPaths applicationPaths, ILogger<RecycleBin> logger, HistoryStore history, ILibraryManager? libraryManager, Func<string?> configuredRoot)
+    {
+        _configuredRoot = configuredRoot;
         _defaultRoot = Path.Combine(applicationPaths.DataPath, "mediadash", "recycle");
         _metadataRoot = Path.Combine(applicationPaths.DataPath, "mediadash", "metadata-recycle");
         _renameJournalRoot = Path.Combine(applicationPaths.DataPath, "mediadash", RecycleRenameJournal.JournalDirectoryName);
@@ -72,36 +79,43 @@ public sealed class RecycleBin
         });
     }
 
-    private string Root
-    {
-        get
-        {
-            var configured = Plugin.Instance!.Configuration.RecycleBinPath;
-            if (string.IsNullOrWhiteSpace(configured))
-            {
-                return _defaultRoot;
-            }
+    private string Root => ResolveRoot(reportWarnings: true);
 
-            if (IsManagedMetadataBinPath(configured) || MountedRecycleRoots.Contains(configured))
+    private string ResolveRoot(bool reportWarnings)
+    {
+        var configured = _configuredRoot();
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return _defaultRoot;
+        }
+
+        if (IsManagedMetadataBinPath(configured) || MountedRecycleRoots.Contains(configured))
+        {
+            if (reportWarnings)
             {
                 _logger.LogWarning("An automatically managed recycle folder cannot be configured as the media recycle bin.");
-                return _defaultRoot;
             }
 
-            if (IsSystemReservedPath(configured))
+            return _defaultRoot;
+        }
+
+        if (IsSystemReservedPath(configured))
+        {
+            if (reportWarnings)
             {
                 _logger.LogWarning("Configured RecycleBinPath '{Path}' sits under an OS-reserved root; falling back to the default location.", configured);
                 Api.Diagnostics.Record("RecycleBin.ReservedPath", "The recycle bin folder set in Settings ('" + configured + "') is inside a system folder, so MediaDash is using its default location instead. Choose a folder on your media drive in Settings → Recycle bin; next to your library folder is best, because moves there are instant.");
-                return _defaultRoot;
             }
 
-            // Everything else is accepted. Users typically put the bin as a sibling of their media
-            // (e.g. `/mnt/media/.mediadash-recycle` next to `/mnt/media/library-folder/`) so recycles
-            // are same-filesystem renames rather than cross-volume copies — that path is NOT under a
-            // library root but IS the recommended layout. The OS-reserved gate above is the only
-            // hard block; anything else the admin chooses is honoured.
-            return configured;
+            return _defaultRoot;
         }
+
+        // Everything else is accepted. Users typically put the bin as a sibling of their media
+        // (e.g. `/mnt/media/.mediadash-recycle` next to `/mnt/media/library-folder/`) so recycles
+        // are same-filesystem renames rather than cross-volume copies — that path is NOT under a
+        // library root but IS the recommended layout. The OS-reserved gate above is the only
+        // hard block; anything else the admin chooses is honoured.
+        return configured;
     }
 
     private void RenameJournaled(
@@ -399,6 +413,62 @@ public sealed class RecycleBin
     /// <summary>Gets the effective recycle bin root that <see cref="MoveToBin"/> will use.</summary>
     /// <returns>The root path.</returns>
     public string GetEffectiveRoot() => Root;
+
+    // Ordinary media work must never touch recovery copies. The configured bin is not
+    // required to have a special name; previous bins are protected by owned batch markers.
+    // Explicit list, restore and retention use their own authorization, not this predicate.
+    [SuppressMessage(
+        "Security",
+        "CA3003:Review code for file path injection vulnerabilities",
+        Justification = "Read-only existence check for a fixed marker in timestamp-shaped directories; the result can only deny ordinary media work, never grant file access.")]
+    internal bool IsRecoveryLocation(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            if (MountedRecycleRoots.Contains(full)
+                || LibraryGuard.IsUnder(full, _defaultRoot)
+                || LibraryGuard.IsUnder(full, _metadataRoot)
+                || LibraryGuard.IsUnder(full, ResolveRoot(reportWarnings: false)))
+            {
+                return true;
+            }
+
+            for (string? candidate = full; !string.IsNullOrEmpty(candidate); candidate = Path.GetDirectoryName(candidate))
+            {
+                if (IsMediaDashBatchName(candidate) && File.Exists(Path.Combine(candidate, OwnershipMarkerFileName)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    internal bool ContainsRecoveryRoot(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            return LibraryGuard.IsUnder(Path.GetFullPath(ResolveRoot(reportWarnings: false)), full)
+                || LibraryGuard.IsUnder(_defaultRoot, full)
+                || LibraryGuard.IsUnder(_metadataRoot, full);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
 
     internal IEnumerable<string> GetBrowseRoots() => new[] { Root, _metadataRoot }.Concat(_mountedRoots.List())
         .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
