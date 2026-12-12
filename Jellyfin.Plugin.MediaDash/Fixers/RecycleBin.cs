@@ -400,11 +400,7 @@ public sealed class RecycleBin
                 .OrderByDescending(d => d.RootDirectory.FullName.Length)
                 .FirstOrDefault();
         }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return null;
         }

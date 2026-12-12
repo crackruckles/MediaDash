@@ -432,6 +432,34 @@ public sealed class ReportedIssueRegressionTests : IDisposable
     }
 
     [Fact]
+    public void Issue81_OverviewKeepsHealthyLibraryWhenAPathIsMalformed()
+    {
+        var invalidLocation = Media + "\0";
+        var libraryName = "Malformed fixture " + Guid.NewGuid().ToString("N");
+        var broken = new VirtualFolderInfo { Name = libraryName, Locations = [invalidLocation, Media] };
+        var healthy = new VirtualFolderInfo { Name = "Healthy fixture", Locations = [Metadata] };
+        var libraries = Proxy<ILibraryManager>((method, _) => method.Name == "GetVirtualFolders"
+            ? new List<VirtualFolderInfo> { broken, healthy } : null);
+        var app = Proxy<IApplicationPaths>((method, _) => method.Name == "get_DataPath" ? _root : null);
+        var tasks = Proxy<ITaskManager>((method, _) => method.Name == "get_ScheduledTasks" ? Array.Empty<IScheduledTaskWorker>() : null);
+        var bin = new RecycleBin(app, NullLogger<RecycleBin>.Instance, _db.History, libraries);
+        var service = new StatusQueryService(_db, _db.Issues, _db.History, bin, libraries, tasks, new RunState());
+        _config.ShowSystemPerformance = false;
+
+        var status = service.BuildStatus();
+        Assert.Contains(status.Drives, drive => drive.IsLibraryDrive);
+        Assert.Equal(new[] { invalidLocation, Media }, broken.Locations);
+        Assert.Equal(new[] { Metadata }, healthy.Locations);
+        Assert.True(status.TotalDiskBytes > 0);
+
+        _ = service.BuildStatus();
+        var warning = Assert.Single(Diagnostics.Recent(), entry => entry.Source == "Library.InvalidFolderPath"
+            && entry.Message.Contains(libraryName, StringComparison.Ordinal));
+        Assert.Equal(1, warning.Count);
+        Assert.DoesNotContain('\0', warning.Message);
+    }
+
+    [Fact]
     public void Issue81_ProgressPayloadDoesNotRequireDatabaseDriveOrLibraryReads()
     {
         var tasks = Proxy<ITaskManager>((method, _) => method.Name == "get_ScheduledTasks" ? Array.Empty<IScheduledTaskWorker>() : throw new InvalidOperationException(method.Name));
