@@ -40,6 +40,27 @@ public sealed class TranscodeLogScanner : IScanner
         "No such file or directory"
     };
 
+    internal const int ClassificationVersion = 1;
+
+    // Match explicit setup failures, not a codec name or a generic "device" error.
+    private static readonly string[] HardwareSetupMarkers =
+    {
+        "failed to initialize va-api",
+        "failed to initialise va-api",
+        "failed to initialize vaapi",
+        "failed to initialise vaapi",
+        "failed setup for format vaapi: hwaccel initialisation returned error",
+        "failed setup for format vaapi: hwaccel initialization returned error",
+        "no va display found",
+        "no device available for decoder: device type vaapi",
+        "no device available for decoder: device type cuda",
+        "no device available for decoder: device type qsv",
+        "no device available for decoder: device type d3d11va",
+        "error initializing an internal mfx session",
+        "cannot load nvcuda.dll",
+        "cannot load libcuda.so"
+    };
+
     private readonly IApplicationPaths _appPaths;
     private readonly ILibraryManager _libraryManager;
     private readonly ILogger<TranscodeLogScanner> _logger;
@@ -127,6 +148,12 @@ public sealed class TranscodeLogScanner : IScanner
                 perFile[parsed.SourcePath] = agg;
             }
 
+            if (parsed.HardwareSetupFailed)
+            {
+                agg.HardwareSetupFailures++;
+                continue;
+            }
+
             agg.Count++;
             if (parsed.Failed)
             {
@@ -147,6 +174,19 @@ public sealed class TranscodeLogScanner : IScanner
         foreach (var (path, agg) in perFile)
         {
             if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            if (agg.HardwareSetupFailures > 0)
+            {
+                Api.Diagnostics.Record(
+                    "TranscodeLogScanner.HardwareSetup",
+                    "Jellyfin reported a hardware acceleration setup failure for '" + path
+                    + "'. Check Jellyfin's FFmpeg log and hardware acceleration settings. This session was not used to recommend a media re-encode.");
+            }
+
+            if (agg.Count == 0)
             {
                 continue;
             }
@@ -188,6 +228,7 @@ public sealed class TranscodeLogScanner : IScanner
             SuggestedFix = suggestion,
             DetailsJson = JsonSerializer.Serialize(new
             {
+                classificationVersion = ClassificationVersion,
                 sessions = agg.Count,
                 failures = agg.FailedCount,
                 lastSeenUtc = agg.LastSeenUtc,
@@ -259,7 +300,12 @@ public sealed class TranscodeLogScanner : IScanner
                 }
             }
 
-            return new LogSummary(sourcePath, failed);
+            // When the tail contains the whole log, exclude the JSON header so metadata or
+            // filenames containing error text cannot trigger hardware classification.
+            var output = tailOffset == 0 ? tail[(tail.IndexOf('\n', StringComparison.Ordinal) + 1)..] : tail;
+            var hardwareSetupFailed = (failed || !output.Contains("muxing overhead:", StringComparison.OrdinalIgnoreCase))
+                && output.Split('\n').Any(IsHardwareSetupError);
+            return new LogSummary(sourcePath, failed, hardwareSetupFailed);
         }
         catch (IOException)
         {
@@ -316,16 +362,35 @@ public sealed class TranscodeLogScanner : IScanner
         return null;
     }
 
+    private static bool IsHardwareSetupError(string line)
+    {
+        var message = line.TrimStart();
+        while (message.StartsWith('['))
+        {
+            var close = message.IndexOf(']', StringComparison.Ordinal);
+            if (close < 0)
+            {
+                return false;
+            }
+
+            message = message[(close + 1)..].TrimStart();
+        }
+
+        return HardwareSetupMarkers.Any(marker => message.StartsWith(marker, StringComparison.OrdinalIgnoreCase));
+    }
+
     private sealed class Aggregate
     {
         public int Count { get; set; }
 
         public int FailedCount { get; set; }
 
+        public int HardwareSetupFailures { get; set; }
+
         public DateTime LastSeenUtc { get; set; }
 
         public DateTime LastFailureUtc { get; set; }
     }
 
-    private sealed record LogSummary(string SourcePath, bool Failed);
+    private sealed record LogSummary(string SourcePath, bool Failed, bool HardwareSetupFailed);
 }

@@ -123,9 +123,34 @@ public sealed class TranscodeFixer : IFixer
         || type == IssueType.HeavyTranscode
         || type == IssueType.FailedTranscode;
 
+    private static bool HasCurrentLogClassification(string? details)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(details ?? "{}");
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("classificationVersion", out var version)
+                && version.ValueKind == System.Text.Json.JsonValueKind.Number
+                && version.TryGetInt32(out var number)
+                && number == Jellyfin.Plugin.MediaDash.Scanners.TranscodeLogScanner.ClassificationVersion;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <inheritdoc />
     public async Task<FixResult> FixAsync(Issue issue, IProgress<double>? progress, CancellationToken cancellationToken)
     {
+        if (issue.Type is IssueType.FailedTranscode or IssueType.HeavyTranscode
+            && !HasCurrentLogClassification(issue.DetailsJson))
+        {
+            return FixResult.Refused(
+                FixReason.ConsentChanged,
+                "This playback-log finding predates hardware failure checks. The file was left unchanged. Rescan before approving a new re-encode.");
+        }
+
         var config = Plugin.Instance!.Configuration;
         if (!File.Exists(issue.Path))
         {

@@ -20,6 +20,67 @@ namespace Jellyfin.Plugin.MediaDash.Tests;
 [Collection("Diagnostics")]
 public sealed class TranscodeLogScannerTests
 {
+    [Theory]
+    [InlineData(FixMode.ManualApprove, "Failed to initialize VA-API for the hardware decoder.")]
+    [InlineData(FixMode.Automatic, "[vc1 @ 0x123] Failed setup for format vaapi: hwaccel initialisation returned error.")]
+    [InlineData(FixMode.Automatic, "[AVHWDeviceContext @ 0x123] Cannot load libcuda.so.1")]
+    public async Task HardwareSetupFailureIsDiagnosticAndNeverAFixCandidate(FixMode mode, string hardwareError)
+    {
+        var root = Directory.CreateTempSubdirectory("md-hardware-logs-");
+        var previous = Plugin.Instance;
+        try
+        {
+            var config = new PluginConfiguration { HeavyTranscodeFixMode = mode, FailedTranscodeFixMode = mode };
+            var plugin = (Plugin)RuntimeHelpers.GetUninitializedObject(typeof(Plugin));
+            typeof(Plugin).BaseType!.GetField("_configuration", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(plugin, config);
+            typeof(Plugin).GetProperty("Instance")!.SetValue(null, plugin);
+            var paths = DispatchProxy.Create<IApplicationPaths, OriginalLanguageFlowTests.CallProxy>();
+            ((OriginalLanguageFlowTests.CallProxy)(object)paths).Call = (method, _) => method.Name == "get_LogDirectoryPath" ? root.FullName : null;
+            var library = DispatchProxy.Create<ILibraryManager, OriginalLanguageFlowTests.CallProxy>();
+            ((OriginalLanguageFlowTests.CallProxy)(object)library).Call = (_, _) => null;
+            var db = new MediaDashDb(Path.Combine(root.FullName, "test.db"));
+            var scanner = new TranscodeLogScanner(paths, library, NullLogger<TranscodeLogScanner>.Instance, db.History);
+            var media = Path.Combine(root.FullName, "fixture.mkv");
+            File.WriteAllText(media, "owned payload");
+            void WriteLog(string name, string log) => File.WriteAllText(Path.Combine(root.FullName, $"FFmpeg.Transcode-{name}.log"),
+                JsonSerializer.Serialize(new { Path = media }) + "\n\n" + log);
+            Task<System.Collections.Generic.IReadOnlyList<Issue>> Scan() => scanner.ScanAsync([], new Progress<double>(), CancellationToken.None);
+
+            WriteLog("hardware", hardwareError + "\nNo frames encoded.\nConversion failed!");
+            Assert.Empty(await Scan());
+            Assert.Contains(Api.Diagnostics.RecentAll(), entry => entry.Source == "TranscodeLogScanner.HardwareSetup"
+                && entry.Message.Contains(media, StringComparison.Ordinal));
+            Assert.Equal("owned payload", File.ReadAllText(media));
+
+            WriteLog("software", "[h264 @ decoder] Error while decoding stream #0:0: Invalid data found when processing input\nConversion failed!");
+            var issue = Assert.Single(await Scan());
+            Assert.Equal(IssueType.FailedTranscode, issue.Type);
+            using var details = JsonDocument.Parse(issue.DetailsJson);
+            Assert.Equal(TranscodeLogScanner.ClassificationVersion, details.RootElement.GetProperty("classificationVersion").GetInt32());
+            Assert.Equal(1, details.RootElement.GetProperty("sessions").GetInt32());
+            Assert.Equal(1, details.RootElement.GetProperty("failures").GetInt32());
+        }
+        finally
+        {
+            typeof(Plugin).GetProperty("Instance")!.SetValue(null, previous);
+            SqliteConnection.ClearAllPools();
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(IssueType.HeavyTranscode, "{}")]
+    [InlineData(IssueType.FailedTranscode, "{\"sessions\":1,\"failures\":1}")]
+    [InlineData(IssueType.FailedTranscode, "{\"classificationVersion\":\"1\"}")]
+    public async Task OlderLogApprovalsCannotStartATranscode(IssueType type, string details)
+    {
+        var fixer = new Jellyfin.Plugin.MediaDash.Fixers.TranscodeFixer(
+            null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
+        var result = await fixer.FixAsync(new Issue { Type = type, DetailsJson = details }, null, CancellationToken.None);
+        Assert.Equal(Jellyfin.Plugin.MediaDash.Fixers.FixReason.ConsentChanged, result.Reason);
+        Assert.Contains("Rescan", result.Message);
+    }
+
     [Fact]
     public async Task SuccessfulEncodeClearsOlderSessionsAndNewSessionsCanStillReport()
     {

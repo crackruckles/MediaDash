@@ -8,6 +8,8 @@ The Jellyfin plugin catalog also shows the changelog for each version — open *
 
 ### Fixes and improvements
 
+- Known Jellyfin hardware acceleration setup failures are reported in Errors instead of recommending a media re-encode. Older playback-log findings require a fresh scan before they can change a file.
+
 - Overview skips malformed library folder locations, keeps healthy libraries visible, and names affected libraries on the Errors tab. (#81)
 - MediaDash now tests whether it can reach TVDb (api4.thetvdb.com) shortly after Jellyfin starts and before a scan needs it. When it can't, the Overview shows a **MediaDash can't reach TVDb** banner with a **Test again** button, and TVDb is skipped straight away instead of each scan waiting on 30-second timeouts. Media grouping and duplicate detection then match by Jellyfin's ids and file names only and may be less accurate; scans and fixes carry on. TVDb is tested again every 15 minutes. (#81)
 - A scanner or fix whose network call or tool times out now fails on its own and the rest of the scan or fix run continues, and the timeout is listed on the Errors tab (**Scan — a check timed out**, **Fix run — a step timed out**). Previously the timeout was treated as a cancellation, so Jellyfin showed the whole scan as cancelled with no explanation. A timeout outside a single check stops the run as failed (not cancelled) with its own Errors-tab entry. (#81)
