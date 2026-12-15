@@ -133,6 +133,7 @@ icacls C:\mdtest\media /grant '*S-1-5-20:(OI)(CI)M' /T /Q | Out-Null
         AllowedSubtitleLanguages = @('eng')
         StaleFixMode = 1                   # DetectOnly (Stale cannot fix anything)
         StaleThresholdDays = 30
+        ConvertEbooks = $false            # Calibre is not installed on these hosts
         ConvertComics = $true
         ConvertImages = $true
         MoviesTargetPath   = Join-HostPath $t $root 'movies'

@@ -310,8 +310,7 @@ epub "$b/Test Author/Broken Book/Broken Book.epub" "Broken Book" 9780000000031
 f="$b/Test Author/Broken Book/Broken Book.epub"; s=$(wc -c < "$f"); head -c $((s / 2)) "$f" > "$f.tmp" && mv "$f.tmp" "$f"
 expect "books/Test Author/Broken Book/Broken Book.epub" Playability "EPUB zip truncated to 50%"
 mkdir -p "$b/Test Author/Plain Text"; printf 'A plain text book.\n' > "$b/Test Author/Plain Text/Plain Text.txt"
-expect "books/Test Author/Plain Text/Plain Text.txt" FormatCompatibility "plain text needs EPUB conversion"
-fixfails "books/Test Author/Plain Text/Plain Text.txt" FormatCompatibility "converter toggle is disabled" "ebook conversion needs Calibre, which the test hosts do not have"
+expect "books/Test Author/Plain Text/Plain Text.txt" none "control: ebook conversion is disabled; no conversion should be offered"
 # Audiobooks live under Books: MediaDash routes AudioBook items to the Books target, so this is a
 # correctly placed control (a separate Audiobooks library would get every item flagged Misplaced).
 mkdir -p "$b/Test Author/Lost Audiobook"
