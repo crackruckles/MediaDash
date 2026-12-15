@@ -1214,7 +1214,7 @@ public class MediaDashController : ControllerBase
         if (issue.RequiresRescan)
         {
             requiresRescan = true;
-            return "This finding changed after a move. Scan again and review the current finding before approval.";
+            return "This finding is out of date. Scan again and review the current finding before approval.";
         }
 
         if (issue.IsReportOnly)

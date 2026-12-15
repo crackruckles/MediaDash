@@ -25,7 +25,7 @@ public sealed class TranscodeLogScanner : IScanner
     // Peek only the head/tail of each log — headers are always front-loaded JSON, and ffmpeg's
     // exit markers land in the last few KB. Keeps this scanner cheap even when there are
     // thousands of log files.
-    private const int HeaderPeekBytes = 8 * 1024;
+    private const int HeaderPeekBytes = 64 * 1024;
     private const int TailPeekBytes = 4 * 1024;
     private const string LogFilePattern = "FFmpeg.Transcode-*.log";
 
@@ -40,7 +40,7 @@ public sealed class TranscodeLogScanner : IScanner
         "No such file or directory"
     };
 
-    internal const int ClassificationVersion = 1;
+    internal const int ClassificationVersion = 2;
 
     // Match explicit setup failures, not a codec name or a generic "device" error.
     private static readonly string[] HardwareSetupMarkers =
@@ -275,7 +275,7 @@ public sealed class TranscodeLogScanner : IScanner
         {
             using var stream = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var headerBytes = new byte[Math.Min(HeaderPeekBytes, (int)Math.Min(stream.Length, int.MaxValue))];
-            var headerRead = stream.Read(headerBytes, 0, headerBytes.Length);
+            var headerRead = stream.ReadAtLeast(headerBytes, headerBytes.Length, throwOnEndOfStream: false);
             var head = System.Text.Encoding.UTF8.GetString(headerBytes, 0, headerRead);
 
             var sourcePath = ExtractSourcePath(head);
@@ -287,7 +287,7 @@ public sealed class TranscodeLogScanner : IScanner
             var tailBytes = new byte[Math.Min(TailPeekBytes, (int)Math.Min(stream.Length, int.MaxValue))];
             var tailOffset = Math.Max(0, stream.Length - tailBytes.Length);
             stream.Seek(tailOffset, SeekOrigin.Begin);
-            var tailRead = stream.Read(tailBytes, 0, tailBytes.Length);
+            var tailRead = stream.ReadAtLeast(tailBytes, tailBytes.Length, throwOnEndOfStream: false);
             var tail = System.Text.Encoding.UTF8.GetString(tailBytes, 0, tailRead);
 
             var failed = false;
@@ -303,8 +303,10 @@ public sealed class TranscodeLogScanner : IScanner
             // When the tail contains the whole log, exclude the JSON header so metadata or
             // filenames containing error text cannot trigger hardware classification.
             var output = tailOffset == 0 ? tail[(tail.IndexOf('\n', StringComparison.Ordinal) + 1)..] : tail;
+            var headOutput = head[(head.IndexOf('\n', StringComparison.Ordinal) + 1)..];
             var hardwareSetupFailed = (failed || !output.Contains("muxing overhead:", StringComparison.OrdinalIgnoreCase))
-                && output.Split('\n').Any(IsHardwareSetupError);
+                && (headOutput.Split('\n').Any(IsHardwareSetupError)
+                    || (tailOffset != 0 && output.Split('\n').Any(IsHardwareSetupError)));
             return new LogSummary(sourcePath, failed, hardwareSetupFailed);
         }
         catch (IOException)

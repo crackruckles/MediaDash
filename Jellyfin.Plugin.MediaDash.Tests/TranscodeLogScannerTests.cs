@@ -24,7 +24,8 @@ public sealed class TranscodeLogScannerTests
     [InlineData(FixMode.ManualApprove, "Failed to initialize VA-API for the hardware decoder.")]
     [InlineData(FixMode.Automatic, "[vc1 @ 0x123] Failed setup for format vaapi: hwaccel initialisation returned error.")]
     [InlineData(FixMode.Automatic, "[AVHWDeviceContext @ 0x123] Cannot load libcuda.so.1")]
-    public async Task HardwareSetupFailureIsDiagnosticAndNeverAFixCandidate(FixMode mode, string hardwareError)
+    [InlineData(FixMode.Automatic, "[AVHWDeviceContext @ 0x123] Cannot load libcuda.so.1", 12000)]
+    public async Task HardwareSetupFailureIsDiagnosticAndNeverAFixCandidate(FixMode mode, string hardwareError, int padding = 0)
     {
         var root = Directory.CreateTempSubdirectory("md-hardware-logs-");
         var previous = Plugin.Instance;
@@ -46,7 +47,7 @@ public sealed class TranscodeLogScannerTests
                 JsonSerializer.Serialize(new { Path = media }) + "\n\n" + log);
             Task<System.Collections.Generic.IReadOnlyList<Issue>> Scan() => scanner.ScanAsync([], new Progress<double>(), CancellationToken.None);
 
-            WriteLog("hardware", hardwareError + "\nNo frames encoded.\nConversion failed!");
+            WriteLog("hardware", hardwareError + "\n" + new string(' ', padding) + "\nNo frames encoded.\nConversion failed!");
             Assert.Empty(await Scan());
             Assert.Contains(Api.Diagnostics.RecentAll(), entry => entry.Source == "TranscodeLogScanner.HardwareSetup"
                 && entry.Message.Contains(media, StringComparison.Ordinal));
@@ -72,6 +73,7 @@ public sealed class TranscodeLogScannerTests
     [InlineData(IssueType.HeavyTranscode, "{}")]
     [InlineData(IssueType.FailedTranscode, "{\"sessions\":1,\"failures\":1}")]
     [InlineData(IssueType.FailedTranscode, "{\"classificationVersion\":\"1\"}")]
+    [InlineData(IssueType.FailedTranscode, "{\"classificationVersion\":1}")]
     public async Task OlderLogApprovalsCannotStartATranscode(IssueType type, string details)
     {
         var fixer = new Jellyfin.Plugin.MediaDash.Fixers.TranscodeFixer(
@@ -79,6 +81,53 @@ public sealed class TranscodeLogScannerTests
         var result = await fixer.FixAsync(new Issue { Type = type, DetailsJson = details }, null, CancellationToken.None);
         Assert.Equal(Jellyfin.Plugin.MediaDash.Fixers.FixReason.ConsentChanged, result.Reason);
         Assert.Contains("Rescan", result.Message);
+    }
+
+    [Theory]
+    [InlineData(IssueType.Duplicate, "{}")]
+    [InlineData(IssueType.FailedTranscode, "{\"classificationVersion\":1}")]
+    [InlineData(IssueType.HeavyTranscode, "[]")]
+    public void RestartUnqueuesLegacyApprovalAndLetsRescanReplaceIt(IssueType type, string legacyDetails)
+    {
+        var root = Directory.CreateTempSubdirectory("md-legacy-approval-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "test.db");
+            var db = new MediaDashDb(path);
+            var item = new Issue { Type = type, Path = Path.Combine(root.FullName, "film.mkv"), DetailsJson = legacyDetails };
+            db.ReplaceDetectedIssues(type, [item]);
+            var prior = Assert.Single(db.GetIssues(type));
+            db.BulkUpdateOpenIssueStatus([prior.Id], IssueStatus.Queued);
+            Assert.Equal(IssueStatus.Queued, db.GetIssueStatus(prior.Id));
+
+            db = new MediaDashDb(path);
+            var unqueued = Assert.Single(db.GetIssues(type));
+            Assert.Equal(IssueStatus.Detected, unqueued.Status);
+            Assert.True(unqueued.RequiresRescan);
+            Assert.Empty(db.Issues.QueueDetectedIssues(type, requireConsent: true));
+
+            item.DetailsJson = "{\"freshScan\":true}";
+            db.ReplaceDetectedIssues(type, [item]);
+            var refreshed = Assert.Single(db.GetIssues(type));
+            Assert.Equal(IssueStatus.Detected, refreshed.Status);
+            Assert.False(refreshed.RequiresRescan);
+            Assert.Equal(item.DetailsJson, refreshed.DetailsJson);
+
+            if (type != IssueType.Duplicate)
+            {
+                item.DetailsJson = JsonSerializer.Serialize(new { classificationVersion = TranscodeLogScanner.ClassificationVersion });
+                db.ReplaceDetectedIssues(type, [item]);
+                var current = Assert.Single(db.GetIssues(type));
+                db.BulkUpdateOpenIssueStatus([current.Id], IssueStatus.Queued);
+                db = new MediaDashDb(path);
+                Assert.Equal(IssueStatus.Queued, db.GetIssueStatus(current.Id));
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            root.Delete(recursive: true);
+        }
     }
 
     [Fact]

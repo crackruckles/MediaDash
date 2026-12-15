@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.MediaDash.Configuration;
@@ -73,8 +74,7 @@ public sealed class DuplicateFixer : IFixer
                 && kp.ValueKind == JsonValueKind.String)
             {
                 keeperPath = kp.GetString();
-                aliasOnly = details.RootElement.TryGetProperty("kind", out var kindElement) && kindElement.ValueKind == JsonValueKind.String
-                    && kindElement.GetString() == Scanners.DuplicateScanner.KindLibraryAlias;
+                aliasOnly = IsAlias(details.RootElement);
                 observedKeeper = ReadObservedIdentity(details.RootElement, "keeperIdentity");
                 observedLoser = ReadObservedIdentity(details.RootElement, "loserIdentity");
                 keeperStamp = ReadObservedStamp(details.RootElement, "keeper", "keeperLastWriteTicks");
@@ -303,6 +303,22 @@ public sealed class DuplicateFixer : IFixer
             AdditionalRecycled = additionalRecycled
         };
     }
+
+    internal static bool HasScanEvidence(JsonObject details)
+    {
+        var root = JsonSerializer.SerializeToElement(details);
+        return root.TryGetProperty("keeperPath", out var path) && path.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(path.GetString())
+            && ReadObservedIdentity(root, "keeperIdentity") is not null
+            && ReadObservedIdentity(root, "loserIdentity") is not null
+            && (IsAlias(root)
+                || (ReadObservedStamp(root, "keeper", "keeperLastWriteTicks") is not null
+                    && ReadObservedStamp(root, "thisCopy", "loserLastWriteTicks") is not null));
+    }
+
+    private static bool IsAlias(JsonElement details)
+        => details.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String
+            && kind.GetString() == Scanners.DuplicateScanner.KindLibraryAlias;
 
     private static bool MatchesStamp(string path, (long Size, long LastWriteTicks)? expected)
     {

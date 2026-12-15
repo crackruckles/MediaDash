@@ -123,7 +123,7 @@ public sealed class TranscodeFixer : IFixer
         || type == IssueType.HeavyTranscode
         || type == IssueType.FailedTranscode;
 
-    private static bool HasCurrentLogClassification(string? details)
+    internal static bool HasCurrentLogClassification(string? details)
     {
         try
         {
@@ -148,7 +148,7 @@ public sealed class TranscodeFixer : IFixer
         {
             return FixResult.Refused(
                 FixReason.ConsentChanged,
-                "This playback-log finding predates hardware failure checks. The file was left unchanged. Rescan before approving a new re-encode.");
+                "This playback-log finding was made with older hardware failure checks. The file was left unchanged. Rescan before approving a new re-encode.");
         }
 
         var config = Plugin.Instance!.Configuration;

@@ -11,6 +11,7 @@ using Jellyfin.Plugin.MediaDash.Configuration;
 using Jellyfin.Plugin.MediaDash.Data;
 using Jellyfin.Plugin.MediaDash.Fixers;
 using Jellyfin.Plugin.MediaDash.Probing;
+using Jellyfin.Plugin.MediaDash.Scanners;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -99,8 +100,19 @@ public sealed class DuplicateAliasTests : IDisposable
         var keeper = Write(Path.Combine("keeper", "A.mkv"), [1, 2, 3]);
         var loser = Write(Path.Combine("loser", "A.mkv"), [1, 2, 3]);
         var unchanged = Write(Path.Combine("loser", "A.en.srt"), [4, 5, 6]);
-        var changed = Write(Path.Combine("loser", "A.xml"), [7, 8, 9]);
+        var changed = Write(Path.Combine("loser", "A.fr.srt"), [7, 8, 9]);
+        var unrelatedDocument = Write(Path.Combine("loser", "A-notes.docx"), [31, 32]);
+        var unrelatedArchive = Write(Path.Combine("loser", "A.zip"), [33, 34]);
+        var artwork = Write(Path.Combine("loser", "poster.tbn"), [35, 36]);
         var issue = new Issue { Type = IssueType.Duplicate, Path = loser, DetailsJson = BuildDupDetails(keeper, loser) };
+        var legacy = System.Text.Json.Nodes.JsonNode.Parse(issue.DetailsJson)!.AsObject();
+        var companions = legacy["sidecarHashes"]!.AsObject();
+        Assert.False(companions.ContainsKey(Path.GetFileName(unrelatedDocument)));
+        Assert.False(companions.ContainsKey(Path.GetFileName(unrelatedArchive)));
+        // Older approvals may already contain fingerprints for unsupported companions.
+        companions[Path.GetFileName(unrelatedDocument)] = DuplicateSidecars.TryFingerprint(unrelatedDocument);
+        companions[Path.GetFileName(unrelatedArchive)] = DuplicateSidecars.TryFingerprint(unrelatedArchive);
+        issue.DetailsJson = legacy.ToJsonString();
         var timestamp = File.GetLastWriteTimeUtc(changed);
         File.WriteAllBytes(changed, [9, 8, 7]);
         File.SetLastWriteTimeUtc(changed, timestamp);
@@ -113,9 +125,13 @@ public sealed class DuplicateAliasTests : IDisposable
         Assert.Equal(new byte[] { 9, 8, 7 }, File.ReadAllBytes(changed));
         Assert.Equal(new byte[] { 11, 12 }, File.ReadAllBytes(added));
         Assert.False(File.Exists(unchanged));
+        Assert.False(File.Exists(artwork));
+        Assert.Equal(new byte[] { 31, 32 }, File.ReadAllBytes(unrelatedDocument));
+        Assert.Equal(new byte[] { 33, 34 }, File.ReadAllBytes(unrelatedArchive));
         if (disposal == DisposalMethod.RecycleBin)
         {
-            var sidecar = Assert.Single(result.AdditionalRecycled!);
+            Assert.Equal(2, result.AdditionalRecycled!.Count);
+            var sidecar = Assert.Single(result.AdditionalRecycled!, entry => entry.OriginalPath == unchanged);
             Assert.Equal(unchanged, sidecar.OriginalPath);
             Assert.Equal(new byte[] { 4, 5, 6 }, File.ReadAllBytes(sidecar.RecyclePath));
         }

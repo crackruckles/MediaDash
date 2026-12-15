@@ -143,7 +143,7 @@ public sealed class FixExecutor
 
         if (current!.RequiresRescan)
         {
-            TallySilentSkip(silentSkipTally, "finding requires a fresh scan after a move");
+            TallySilentSkip(silentSkipTally, "finding requires a fresh scan");
             return null;
         }
 

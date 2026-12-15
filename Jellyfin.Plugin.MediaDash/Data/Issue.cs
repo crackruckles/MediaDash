@@ -96,7 +96,7 @@ public sealed class Issue
         }
     }
 
-    /// <summary>Gets a value indicating whether a prior move invalidated this finding and requires a fresh scan before consent.</summary>
+    /// <summary>Gets a value indicating whether this finding needs a fresh scan before approval.</summary>
     public bool RequiresRescan
     {
         get

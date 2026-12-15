@@ -16,6 +16,17 @@ internal static class DuplicateSidecars
     private const int MaxCompanions = 16;
     private const int MaxBytes = 2 * 1024 * 1024;
 
+    private static readonly HashSet<string> ArtworkExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".webp", ".tbn"
+    };
+
+    private static readonly HashSet<string> ArtworkNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "poster", "folder", "backdrop", "banner", "logo", "clearart", "clearlogo",
+        "disc", "thumb", "landscape", "characterart", "fanart"
+    };
+
     internal static Dictionary<string, string> Capture(string videoPath, string keeperPath)
     {
         var companions = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -56,10 +67,27 @@ internal static class DuplicateSidecars
     internal static bool IsCompanion(string videoPath, string path)
     {
         var stem = Path.GetFileNameWithoutExtension(videoPath);
-        var name = Path.GetFileName(path);
-        return name.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith(stem + "-", StringComparison.OrdinalIgnoreCase)
-            || DuplicateScanner.IsSidecarPath(path);
+        var name = Path.GetFileNameWithoutExtension(path);
+        var extension = Path.GetExtension(path);
+        var sameStem = string.Equals(name, stem, StringComparison.OrdinalIgnoreCase);
+        if (SubtitleFormats.Extensions.Contains(extension))
+        {
+            return sameStem || name.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (string.Equals(extension, ".nfo", StringComparison.OrdinalIgnoreCase))
+        {
+            return sameStem || string.Equals(name, "movie", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (!ArtworkExtensions.Contains(extension))
+        {
+            return false;
+        }
+
+        return sameStem || ArtworkNames.Contains(name)
+            || (name.StartsWith(stem + "-", StringComparison.OrdinalIgnoreCase)
+                && ArtworkNames.Contains(name[(stem.Length + 1)..]));
     }
 
     internal static string? TryFingerprint(string path)

@@ -60,11 +60,13 @@ public sealed class SecondPassSafetyTests : IDisposable
         var loser = Path.Combine(folder, "movie.mkv");
         var keeper = Path.Combine(_root, "keeper.mkv");
         var protectedSidecar = Path.Combine(folder, "movie.nfo");
-        var ordinarySidecar = Path.Combine(folder, "movie.xml");
+        var ordinarySidecar = Path.Combine(folder, "movie.en.srt");
+        var unrelatedXml = Path.Combine(folder, "movie.xml");
         File.WriteAllText(loser, "duplicate");
         File.WriteAllText(keeper, "keeper");
         File.WriteAllText(protectedSidecar, "protected metadata");
-        File.WriteAllText(ordinarySidecar, "title metadata");
+        File.WriteAllText(ordinarySidecar, "subtitles");
+        File.WriteAllText(unrelatedXml, "unclassified XML document");
         _db.Protection.Add(new ProtectionRule { Kind = "folder", Target = protectedSidecar, ScannersMask = "*", FixersMask = "*" });
         var paths = DispatchProxy.Create<IApplicationPaths, OriginalLanguageFlowTests.CallProxy>();
         ((OriginalLanguageFlowTests.CallProxy)(object)paths).Call = (_, _) => _root;
@@ -88,6 +90,7 @@ public sealed class SecondPassSafetyTests : IDisposable
         Assert.True(result.Success, result.Message);
         Assert.False(File.Exists(loser));
         Assert.False(File.Exists(ordinarySidecar));
+        Assert.Equal("unclassified XML document", File.ReadAllText(unrelatedXml));
         Assert.Equal("keeper", File.ReadAllText(keeper));
         Assert.Equal("protected metadata", File.ReadAllText(protectedSidecar));
         Assert.True(Directory.Exists(folder));

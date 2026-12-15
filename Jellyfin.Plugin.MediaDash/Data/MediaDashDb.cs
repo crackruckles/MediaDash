@@ -182,6 +182,37 @@ public sealed class MediaDashDb
         }
     }
 
+    private void InvalidateLegacyScanApprovals()
+    {
+        foreach (var type in new[] { IssueType.Duplicate, IssueType.HeavyTranscode, IssueType.FailedTranscode })
+        {
+            foreach (var issue in _issues.GetIssues(type, IssueStatus.Queued))
+            {
+                JsonObject details;
+                try
+                {
+                    details = JsonNode.Parse(issue.DetailsJson) as JsonObject ?? new JsonObject { ["legacyDetails"] = issue.DetailsJson };
+                }
+                catch (JsonException)
+                {
+                    details = new JsonObject { ["legacyDetails"] = issue.DetailsJson };
+                }
+
+                if (type == IssueType.Duplicate
+                    ? DuplicateFixer.HasScanEvidence(details)
+                    : TranscodeFixer.HasCurrentLogClassification(issue.DetailsJson))
+                {
+                    continue;
+                }
+
+                details["requiresRescan"] = true;
+                issue.DetailsJson = details.ToJsonString();
+                issue.SuggestedFix = "This older approval is no longer valid. Nothing was changed. Run a new scan before approving a fix.";
+                RecordFixOutcome([], [issue.Id], [IssueStatus.Queued], IssueStatus.Detected, issue);
+            }
+        }
+    }
+
     [MemberNotNull(nameof(_connectionFactory), nameof(_issues), nameof(_history), nameof(_probes), nameof(_diagnostics), nameof(_restoreOps), nameof(_protection), nameof(_moves), nameof(_identities))]
     private void UseDatabase(string path)
     {
@@ -215,6 +246,7 @@ public sealed class MediaDashDb
         _restoreOps.ReconcilePendingRestoresAtStartup();
         _moves.ReconcileAtStartup();
         InvalidateLegacyMoverApprovals();
+        InvalidateLegacyScanApprovals();
 
         // Wire the persistent diagnostics buffer to this DB. Previously the buffer was in-memory
         // only; recorded errors vanished on every plugin reload / update. Attach reloads persisted
