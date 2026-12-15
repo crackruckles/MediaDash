@@ -18,6 +18,7 @@ namespace Jellyfin.Plugin.MediaDash.Fixers;
 public sealed class FfmpegExecutor
 {
     internal const string RecoveryRefused = "The attempted FFmpeg recovery did not produce a verified output.";
+    private const string IncompleteCodecProbe = "Could not find codec parameters";
     private const string OutTimeKey = "out_time_us=";
 
     private static readonly string[] ProgressKeys =
@@ -30,12 +31,11 @@ public sealed class FfmpegExecutor
     // because an output muxer can emit it for an unsupported stream or missing codec parameters.
     // Real-world provenance: reported by users hitting DVR-recorded .mpg with mpeg2video + ac3
     // corruption ("expacc out-of-range", "Invalid frame dimensions 0x0"), plus the well-known
-    // fixture cases (moov atom, EBML header, could not find codec parameters).
+    // fixture cases (missing MOOV and unreadable EBML headers).
     private static readonly string[] CorruptSourceMarkers =
     [
         "Invalid frame dimensions", // mpeg2video demuxer confusion
         "error decoding", // covers audio-block + video-block decode failures
-        "could not find codec parameters", // demuxer can't identify streams
         "moov atom not found", // MP4 header damage / truncation
         "EBML header parsing failed", // MKV header damage
         "expacc", // ac3 bitstream corruption ("expacc N is out-of-range")
@@ -124,7 +124,7 @@ public sealed class FfmpegExecutor
 
         if (recordDiagnosticOnFailure && !IsCorruptSourceError(error))
         {
-            Api.Diagnostics.Record("Ffmpeg.Error", "ffmpeg could not process the file" + FindInputHint(args) + ". The original file was left unchanged. If this keeps happening for the same file, it may be damaged: check that it plays, or dismiss the issue. ffmpeg reported: " + TrimForDiagnostic(error));
+            Api.Diagnostics.Record("Ffmpeg.Error", DescribeFailedAttempt(error) + " FFmpeg details" + FindInputHint(args) + ": " + TrimForDiagnostic(error));
         }
 
         return error;
@@ -160,6 +160,7 @@ public sealed class FfmpegExecutor
         process.StartInfo.UseShellExecute = false;
         process.StartInfo.CreateNoWindow = true;
         process.StartInfo.RedirectStandardError = true;
+        process.StartInfo.ArgumentList.Add("-nostdin");
         process.StartInfo.ArgumentList.Add("-y");
         process.StartInfo.ArgumentList.Add("-v");
         process.StartInfo.ArgumentList.Add("error");
@@ -237,7 +238,7 @@ public sealed class FfmpegExecutor
             var msg = TimeoutError(timeout);
             if (recordDiagnosticOnTimeout)
             {
-                Api.Diagnostics.Record("Ffmpeg.Timeout", "ffmpeg took longer than the " + timeout + " limit" + FindInputHint(args) + " and was stopped. The original file was left unchanged. Very large files or slow disks can need longer; the track fixer already retries once with a 5-hour limit.");
+                Api.Diagnostics.Record("Ffmpeg.Timeout", "ffmpeg took longer than the " + timeout + " limit" + FindInputHint(args) + " and was stopped. The original was not replaced. Check storage speed or try again when the server is less busy.");
             }
 
             return (msg, false);
@@ -285,7 +286,35 @@ public sealed class FfmpegExecutor
         }
 
         return error.Contains("Invalid data found when processing", StringComparison.OrdinalIgnoreCase)
-            && !error.Contains("Could not write header", StringComparison.OrdinalIgnoreCase);
+            && !error.Contains("Could not write header", StringComparison.OrdinalIgnoreCase)
+            && !error.Contains(IncompleteCodecProbe, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static string DescribeFailedAttempt(string error)
+    {
+        const string original = " The original was not replaced.";
+        if (error.Contains("No space left on device", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("There is not enough space", StringComparison.OrdinalIgnoreCase))
+        {
+            return "FFmpeg ran out of space." + original + " Free space on the output drive, then retry.";
+        }
+
+        if (Probing.FfprobeService.HasDecodeInfrastructureError(error))
+        {
+            return "FFmpeg could not access the file, storage, or decoder." + original + " Check the details before retrying.";
+        }
+
+        if (error.Contains("Could not write header", StringComparison.OrdinalIgnoreCase))
+        {
+            return "FFmpeg could not start writing the output file." + original + " Check the output format and its supported tracks.";
+        }
+
+        if (error.Contains(IncompleteCodecProbe, StringComparison.OrdinalIgnoreCase))
+        {
+            return "FFmpeg could not identify all the media tracks." + original + " Try playback in Jellyfin before deciding whether the file needs repair.";
+        }
+
+        return "FFmpeg could not finish processing this file." + original + " The cause was not confirmed; check the details before retrying.";
     }
 
     private static string TimeoutError(TimeSpan timeout) => $"ffmpeg exceeded the {timeout} time limit and was stopped";

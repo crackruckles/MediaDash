@@ -303,6 +303,7 @@ public sealed class PlayabilityScanner : ProbingScannerBase
         // Extension mismatch is a hygiene issue, not a "won't play" case — the file plays fine.
         // Use a rename-focused suggested-fix and stash the target extension so the fixer can act
         // without re-probing.
+        technical = LimitTechnicalDetail(technical);
         var isMismatch = reason == "container-extension-mismatch";
         var detailsJson = isMismatch
             ? JsonSerializer.Serialize(new { reason, detail, technical, rename_to_ext = renameToExt })
@@ -317,6 +318,12 @@ public sealed class PlayabilityScanner : ProbingScannerBase
             SizeSavings = size
         };
     }
+
+    // Bound the issue payload, not the input to classification. Keep early cause and final outcome.
+    internal static string? LimitTechnicalDetail(string? detail)
+        => detail is { Length: > 4096 }
+            ? detail[..2048] + "\n[Additional FFmpeg output omitted]\n" + detail[^1024..]
+            : detail;
 
     // Secondary check for files that passed every other playability gate but hide a seek-time
     // failure: audio stored far from its video. Only runs with Thorough enabled, only on video

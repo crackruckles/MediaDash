@@ -91,6 +91,7 @@ public sealed class FormatCompatibilityScanner : IScanner
         IProgress<double> progress,
         CancellationToken cancellationToken)
     {
+        var config = _configProvider.GetSnapshot();
         var issues = new List<Issue>();
         var now = DateTime.UtcNow;
         var total = items.Count;
@@ -118,7 +119,7 @@ public sealed class FormatCompatibilityScanner : IScanner
             }
 
             var converter = _registry.Get(row.ConverterKey);
-            if (converter is null || !converter.CanConvert(row.Extension))
+            if (converter is null || !FormatCompatibilityFixer.IsKindEnabled(config, converter.Kind) || !converter.CanConvert(row.Extension))
             {
                 continue;
             }
@@ -155,18 +156,20 @@ public sealed class FormatCompatibilityScanner : IScanner
             });
         }
 
-        ScanUnindexedFiles(issues, now, cancellationToken);
-        ScanAudiobookFolders(issues, now, cancellationToken);
+        ScanUnindexedFiles(issues, now, config, cancellationToken);
+        ScanAudiobookFolders(issues, now, config, cancellationToken);
 
         return Task.FromResult<IReadOnlyList<Issue>>(issues);
     }
 
-    private void ScanUnindexedFiles(List<Issue> issues, DateTime now, CancellationToken cancellationToken)
+    private void ScanUnindexedFiles(List<Issue> issues, DateTime now, PluginConfiguration config, CancellationToken cancellationToken)
     {
         // Filesystem sweep for extensions the matrix marks ServerIndexes=false. Jellyfin never
         // creates BaseItems for these, so the BaseItem loop above misses them entirely.
         var unindexedRows = FormatMatrix.All
-            .Where(r => !r.ServerIndexes && r.TargetExtension is not null)
+            .Where(r => !r.ServerIndexes && r.TargetExtension is not null
+                && _registry.Get(r.ConverterKey) is { } converter
+                && FormatCompatibilityFixer.IsKindEnabled(config, converter.Kind))
             .ToList();
         if (unindexedRows.Count == 0)
         {
@@ -177,7 +180,7 @@ public sealed class FormatCompatibilityScanner : IScanner
         // External review #5: honour EnabledLibraries so a user who deselected a library in
         // Settings isn't walked anyway via the unindexed-sweep back door. Empty set is the
         // "scan all" sentinel elsewhere in the plugin, so preserve that semantics.
-        var enabled = _configProvider.GetSnapshot().EnabledLibraries;
+        var enabled = config.EnabledLibraries;
         var hasEnabledFilter = enabled is { Length: > 0 };
         var enabledSet = hasEnabledFilter
             ? new HashSet<string>(enabled!, StringComparer.OrdinalIgnoreCase)
@@ -255,7 +258,7 @@ public sealed class FormatCompatibilityScanner : IScanner
                     }
 
                     var converter = _registry.Get(row.ConverterKey);
-                    if (converter is null || !converter.CanConvert(row.Extension))
+                    if (converter is null || !FormatCompatibilityFixer.IsKindEnabled(config, converter.Kind) || !converter.CanConvert(row.Extension))
                     {
                         continue;
                     }
@@ -295,16 +298,15 @@ public sealed class FormatCompatibilityScanner : IScanner
         }
     }
 
-    private void ScanAudiobookFolders(List<Issue> issues, DateTime now, CancellationToken cancellationToken)
+    private void ScanAudiobookFolders(List<Issue> issues, DateTime now, PluginConfiguration cfg, CancellationToken cancellationToken)
     {
-        var cfg = _configProvider.GetSnapshot();
         if (!cfg.AudiobookMergeMultiFile)
         {
             return;
         }
 
         var converter = _registry.Get("audiobook");
-        if (converter is null)
+        if (converter is null || !FormatCompatibilityFixer.IsKindEnabled(cfg, converter.Kind))
         {
             return;
         }

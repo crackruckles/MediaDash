@@ -8,6 +8,9 @@ The Jellyfin plugin catalog also shows the changelog for each version — open *
 
 ### Fixes and improvements
 
+- Format Compatibility no longer offers conversions for media types turned off in Settings. Changing a conversion setting refreshes its findings. (#104)
+- FFmpeg errors explain what failed and what to check without guessing that the file is damaged. Playability keeps the first and last technical details without dumping repeated output into Issues. Failed repairs leave the original unchanged.
+
 - Known Jellyfin hardware acceleration setup failures are reported in Errors instead of recommending a media re-encode. Older playback-log findings require a fresh scan before they can change a file.
 
 - Overview skips malformed library folder locations, keeps healthy libraries visible, and names affected libraries on the Errors tab. (#81)

@@ -94,6 +94,16 @@ public static class ConfigChangeInvalidation
         [nameof(PluginConfiguration.OrphanScanTrickplay)] = [IssueType.OrphanedDebris],
         [nameof(PluginConfiguration.OrphanScanMetadata)] = [IssueType.OrphanedDebris],
 
+        // Hidden offers must refresh when a conversion kind is enabled or disabled.
+        [nameof(PluginConfiguration.FormatCompatibilityFixMode)] = [IssueType.FormatCompatibility],
+        [nameof(PluginConfiguration.ConvertEbooks)] = [IssueType.FormatCompatibility],
+        [nameof(PluginConfiguration.ConvertComics)] = [IssueType.FormatCompatibility],
+        [nameof(PluginConfiguration.ConvertAudiobooks)] = [IssueType.FormatCompatibility],
+        [nameof(PluginConfiguration.ConvertImages)] = [IssueType.FormatCompatibility],
+        [nameof(PluginConfiguration.ConvertMusic)] = [IssueType.FormatCompatibility],
+        [nameof(PluginConfiguration.ConvertVideos)] = [IssueType.FormatCompatibility],
+        [nameof(PluginConfiguration.AudiobookMergeMultiFile)] = [IssueType.FormatCompatibility],
+
         // FixMode toggles: Off→On starts a scanner; On→Off leaves stale rows a user can no
         // longer act on. Both directions want a refresh.
         [nameof(PluginConfiguration.DuplicateFixMode)] = [IssueType.Duplicate],

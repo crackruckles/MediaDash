@@ -526,7 +526,7 @@ public sealed class PlayabilityFixer : IFixer
             return FixResult.Fail(FixReason.SourceChanged, "The source file changed during repair. The changed file is preserved.");
         }
 
-        return FixResult.Fail(FixReason.RepairFailed, "Repair failed. The file is unchanged and is back in Issues for delete approval or Ignore.");
+        return FixResult.Fail(FixReason.RepairFailed, "MediaDash couldn’t verify a playable repair. The file is unchanged. Review the finding in Issues.");
     }
 
     // Lazy-shared decode across rung 2 and rung 4a. Runs DecodeStreamAsync per stream; returns

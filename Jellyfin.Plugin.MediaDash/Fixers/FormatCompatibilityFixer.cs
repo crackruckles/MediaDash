@@ -187,7 +187,7 @@ public sealed class FormatCompatibilityFixer : IFixer
         // 4. Per-kind toggle.
         if (!IsKindEnabled(config, converter.Kind))
         {
-            return FixResult.Refused(FixReason.TypeDisabled, "The per-kind converter toggle is disabled in Settings.");
+            return FixResult.Refused(FixReason.TypeDisabled, "Conversion for this media type is turned off in Settings. The file was not changed.");
         }
 
         // 5. Resolve library type via item lookup + resolver.
@@ -501,7 +501,7 @@ public sealed class FormatCompatibilityFixer : IFixer
         };
     }
 
-    private static bool IsKindEnabled(PluginConfiguration config, MediaKind kind) => kind switch
+    internal static bool IsKindEnabled(PluginConfiguration config, MediaKind kind) => kind switch
     {
         MediaKind.Ebook => config.ConvertEbooks,
         MediaKind.Comic => config.ConvertComics,

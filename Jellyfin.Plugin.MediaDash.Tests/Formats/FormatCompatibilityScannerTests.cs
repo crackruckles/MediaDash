@@ -29,11 +29,14 @@ public class FormatCompatibilityScannerTests
         IEnumerable<VirtualFolderInfo>? folders = null,
         bool audiobookMerge = false,
         params IFormatConverter[] converters)
+        => ScannerWithMusic(folders, audiobookMerge, true, converters);
+
+    private static (FormatCompatibilityScanner scanner, FakeResolver resolver) ScannerWithMusic(IEnumerable<VirtualFolderInfo>? folders, bool audiobookMerge, bool convertMusic, params IFormatConverter[] converters)
     {
         var resolver = new FakeResolver();
         var registry = new FormatConverterRegistry(converters);
         var folderList = folders?.ToList() ?? new List<VirtualFolderInfo>();
-        var cfg = new FakeConfigProvider(audiobookMerge);
+        var cfg = new FakeConfigProvider(audiobookMerge, convertMusic);
         var scanner = new FormatCompatibilityScanner(registry, resolver, () => folderList, cfg, NullLogger<FormatCompatibilityScanner>.Instance);
         return (scanner, resolver);
     }
@@ -49,6 +52,17 @@ public class FormatCompatibilityScannerTests
         Assert.Equal(IssueType.FormatCompatibility, issue.Type);
         Assert.Equal(item.Path, issue.Path);
         Assert.Contains("EPUB", issue.SuggestedFix);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Issue104_WmaOffersConversionOnlyWhenMusicConversionEnabled(bool enabled)
+    {
+        var (scanner, resolver) = ScannerWithMusic(null, false, enabled, new FakeConverter("music", MediaKind.Music, CollectionType.music));
+        var item = new FakeBaseItem(@"C:\music\track.wma");
+        resolver.Assign(item, CollectionType.music);
+        Assert.Equal(enabled ? 1 : 0, Run(scanner, item).Count);
     }
 
     [Fact]
@@ -230,9 +244,24 @@ public class FormatCompatibilityScannerTests
     {
         private readonly bool _audiobookMerge;
 
-        public FakeConfigProvider(bool audiobookMerge = false) => _audiobookMerge = audiobookMerge;
+        private readonly bool _convertMusic;
 
-        public PluginConfiguration GetSnapshot() => new() { AudiobookMergeMultiFile = _audiobookMerge };
+        public FakeConfigProvider(bool audiobookMerge = false, bool convertMusic = true)
+        {
+            _audiobookMerge = audiobookMerge;
+            _convertMusic = convertMusic;
+        }
+
+        public PluginConfiguration GetSnapshot() => new()
+        {
+            AudiobookMergeMultiFile = _audiobookMerge,
+            ConvertAudiobooks = true,
+            ConvertEbooks = true,
+            ConvertComics = true,
+            ConvertImages = true,
+            ConvertMusic = _convertMusic,
+            ConvertVideos = true
+        };
     }
 
     // ── TryReadTrackNumber unit tests ─────────────────────────────────────────

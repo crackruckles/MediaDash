@@ -53,12 +53,12 @@ internal static class PlayabilityRepairState
             warnings.Add(new JsonObject
             {
                 ["code"] = "repair-failed-delete",
-                ["message"] = "Repair failed. The file is unchanged. Delete removes it using your disposal setting; Ignore keeps it.",
+                ["message"] = "MediaDash couldn’t verify a playable repair. The file is unchanged. Ignore keeps it; Delete requires separate approval and follows your disposal setting.",
                 ["blocking"] = true
             });
         }
 
         issue.DetailsJson = details.ToJsonString();
-        issue.SuggestedFix = "Repair failed. Delete this file, or Ignore to keep it. Deletion requires your approval.";
+        issue.SuggestedFix = "MediaDash left this file unchanged because it couldn’t verify a playable repair. Ignore to keep it, or review the separate Delete action.";
     }
 }

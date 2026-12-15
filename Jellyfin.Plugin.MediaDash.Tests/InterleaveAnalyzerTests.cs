@@ -188,8 +188,9 @@ public sealed class InterleaveAnalyzerTests
             walk.Add(2, i + 0.2);
         }
 
+        var walkAllocations = System.GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
         Assert.Equal(12, walk.MaximumOffsetSeconds);
-        Assert.True(System.GC.GetAllocatedBytesForCurrentThread() - allocatedBefore < 1024);
+        Assert.True(walkAllocations < 1024, $"Packet walk allocated {walkAllocations} bytes.");
     }
 
     [Fact]

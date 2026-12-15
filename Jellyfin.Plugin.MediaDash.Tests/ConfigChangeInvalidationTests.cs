@@ -71,6 +71,17 @@ public class ConfigChangeInvalidationTests
         Assert.Contains(IssueType.MissingSubtitles, affected);
     }
 
+    [Theory]
+    [InlineData(nameof(PluginConfiguration.ConvertMusic))]
+    [InlineData(nameof(PluginConfiguration.ConvertEbooks))]
+    [InlineData(nameof(PluginConfiguration.AudiobookMergeMultiFile))]
+    public void AffectedTypes_ConversionSettingsRefreshOnlyFormatOffers(string field)
+    {
+        var affected = ConfigChangeInvalidation.AffectedTypes(new[] { field });
+        Assert.NotNull(affected);
+        Assert.Equal(IssueType.FormatCompatibility, Assert.Single(affected!));
+    }
+
     [Fact]
     public void AffectedTypes_UnrelatedFieldReturnsEmpty()
     {

@@ -20,6 +20,22 @@ public sealed class PlayabilityFixerDetailReasonTests
     }
 
     [Fact]
+    public void PlayabilityTechnicalDetailKeepsFirstAndLastErrorsWithoutAFullLogDump()
+    {
+        const string first = "first cause";
+        const string last = "last failure";
+        var large = first + new string('x', 200000) + last;
+        var readable = Jellyfin.Plugin.MediaDash.Scanners.PlayabilityScanner.LimitTechnicalDetail(large);
+        Assert.NotNull(readable);
+        Assert.True(readable.Length <= 4096);
+        Assert.StartsWith(first, readable);
+        Assert.EndsWith(last, readable);
+        Assert.Contains("omitted", readable);
+        Assert.Equal(first, Jellyfin.Plugin.MediaDash.Scanners.PlayabilityScanner.LimitTechnicalDetail(first));
+        Assert.Null(Jellyfin.Plugin.MediaDash.Scanners.PlayabilityScanner.LimitTechnicalDetail(null));
+    }
+
+    [Fact]
     public void ReadsDetailFromScannerJson()
     {
         var json = "{\"reason\":\"no-video\",\"detail\":\"The file contains no video stream.\"}";

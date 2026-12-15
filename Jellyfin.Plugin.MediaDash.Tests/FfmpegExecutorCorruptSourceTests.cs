@@ -1,3 +1,4 @@
+using System;
 using Jellyfin.Plugin.MediaDash.Fixers;
 using Xunit;
 
@@ -21,7 +22,9 @@ public sealed class FfmpegExecutorCorruptSourceTests
     }
 
     [Theory]
-    [InlineData("[in#0/flv @ 0000021b] could not find codec parameters", true)]
+    [InlineData("[in#0/flv @ 0000021b] could not find codec parameters", false)]
+    [InlineData("Could not find codec parameters for stream 0. Consider increasing analyzeduration and probesize. Invalid data found when processing input", false)]
+    [InlineData("Could not find codec parameters. EBML header parsing failed", true)]
     [InlineData("moov atom not found", true)]
     [InlineData("[matroska,webm @ 0x1234] EBML header parsing failed", true)]
     [InlineData("Invalid data found when processing input", true)]
@@ -45,6 +48,20 @@ public sealed class FfmpegExecutorCorruptSourceTests
         Assert.False(FfmpegExecutor.IsCorruptSourceError(outputFailure));
         Assert.False(FfmpegExecutor.IsCorruptSourceError(outputFailure.ToUpperInvariant()));
         Assert.True(FfmpegExecutor.IsCorruptSourceError("[matroska,webm] EBML header parsing failed\n" + outputFailure));
+    }
+
+    [Theory]
+    [InlineData("No space left on device", "FFmpeg ran out of space.")]
+    [InlineData("Permission denied", "FFmpeg could not access the file, storage, or decoder.")]
+    [InlineData("Could not write header", "FFmpeg could not start writing the output file.")]
+    [InlineData("Could not find codec parameters", "FFmpeg could not identify all the media tracks.")]
+    [InlineData("unexpected decoder result", "FFmpeg could not finish processing this file.")]
+    public void FailedAttemptSummaryExplainsOutcomeBeforeTechnicalDetail(string stderr, string prefix)
+    {
+        var summary = FfmpegExecutor.DescribeFailedAttempt(stderr);
+        Assert.StartsWith(prefix, summary, StringComparison.Ordinal);
+        Assert.Contains("The original was not replaced.", summary, StringComparison.Ordinal);
+        Assert.DoesNotContain(stderr, summary, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -173,6 +173,7 @@ public sealed class ReportedScannerIntegrationRegressionTests : IDisposable
     {
         var path = Path.Combine(_root, "poem.txt");
         File.WriteAllText(path, "owned text fixture");
+        _config.ConvertEbooks = true;
         _config.EnabledLibraries = ["resolved"];
         _folders[0].ItemId = null;
         _folders[0].CollectionType = CollectionTypeOptions.books;
@@ -190,6 +191,9 @@ public sealed class ReportedScannerIntegrationRegressionTests : IDisposable
         var scanner = new FormatCompatibilityScanner(new FormatConverterRegistry([converter]), resolver, () => _folders, new PluginConfigurationProvider(() => _config), NullLogger<FormatCompatibilityScanner>.Instance, getFolderId: _ => "resolved");
         var issues = await scanner.ScanAsync([], new Progress<double>(), CancellationToken.None);
         Assert.Equal(path, Assert.Single(issues).Path);
+        _config.ConvertEbooks = false;
+        Assert.Empty(await scanner.ScanAsync([], new Progress<double>(), CancellationToken.None));
+        Assert.Equal("owned text fixture", File.ReadAllText(path));
     }
 
     [Fact]
