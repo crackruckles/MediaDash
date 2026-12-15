@@ -76,6 +76,11 @@ public sealed class SecondPassSafetyTests : IDisposable
         var details = JsonSerializer.Serialize(new
         {
             keeperPath = keeper,
+            sidecarHashes = Jellyfin.Plugin.MediaDash.Scanners.DuplicateSidecars.Capture(loser, keeper),
+            keeper = new { Size = new FileInfo(keeper).Length },
+            thisCopy = new { Size = new FileInfo(loser).Length },
+            keeperLastWriteTicks = File.GetLastWriteTimeUtc(keeper).Ticks,
+            loserLastWriteTicks = File.GetLastWriteTimeUtc(loser).Ticks,
             keeperIdentity = new { vol = keeperIdentity.Volume.ToString(System.Globalization.CultureInfo.InvariantCulture), id = keeperIdentity.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
             loserIdentity = new { vol = loserIdentity.Volume.ToString(System.Globalization.CultureInfo.InvariantCulture), id = loserIdentity.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
         });

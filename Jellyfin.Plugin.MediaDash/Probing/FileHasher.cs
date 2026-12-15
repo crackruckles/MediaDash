@@ -84,39 +84,7 @@ public sealed class FileHasher
         string hash;
         try
         {
-            // FileShare.ReadWrite | FileShare.Delete so a hasher mid-scan can't block a fixer that
-            // wants to move/rename/delete this file — that combination surfaced as ERROR_SHARING_VIOLATION
-            // on ~13 files per scan for a Windows user (no external holders, our own hasher was the cause).
-            var stream = new FileStream(path, new FileStreamOptions
-            {
-                Mode = FileMode.Open,
-                Access = FileAccess.Read,
-                Share = FileShare.ReadWrite | FileShare.Delete,
-                BufferSize = BufferSize,
-                Options = FileOptions.Asynchronous
-            });
-            await using (stream.ConfigureAwait(false))
-            {
-                // #72: LowSystemImpactMode throttles the hash loop. SHA256.HashDataAsync is a
-                // one-shot read that saturates the disk — on a 50 GB 4K master that pins the drive
-                // for the whole hash. Switching to an incremental read lets us yield briefly between
-                // 1 MiB chunks when the user has opted into low-impact mode, capping throughput at
-                // roughly 100 MB/s per file and leaving headroom for Jellyfin / playback / the OS.
-                var lowImpact = _configProvider.GetSnapshot().LowSystemImpactMode;
-                using var incremental = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                var buffer = new byte[BufferSize];
-                int read;
-                while ((read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
-                {
-                    incremental.AppendData(buffer, 0, read);
-                    if (lowImpact)
-                    {
-                        await Task.Delay(10, cancellationToken).ConfigureAwait(false);
-                    }
-                }
-
-                hash = Convert.ToHexString(incremental.GetCurrentHash()).ToLowerInvariant();
-            }
+            hash = await ComputeHashAsync(path, _configProvider.GetSnapshot().LowSystemImpactMode, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -154,5 +122,41 @@ public sealed class FileHasher
         }
 
         return hash;
+    }
+
+    internal static async Task<string> ComputeHashAsync(string path, bool lowImpact, CancellationToken cancellationToken)
+    {
+        // FileShare.ReadWrite | FileShare.Delete so a hasher mid-scan can't block a fixer that
+        // wants to move/rename/delete this file — that combination surfaced as ERROR_SHARING_VIOLATION
+        // on ~13 files per scan for a Windows user (no external holders, our own hasher was the cause).
+        var stream = new FileStream(path, new FileStreamOptions
+        {
+            Mode = FileMode.Open,
+            Access = FileAccess.Read,
+            Share = FileShare.ReadWrite | FileShare.Delete,
+            BufferSize = BufferSize,
+            Options = FileOptions.Asynchronous
+        });
+        await using (stream.ConfigureAwait(false))
+        {
+            // #72: LowSystemImpactMode throttles the hash loop. SHA256.HashDataAsync is a
+            // one-shot read that saturates the disk — on a 50 GB 4K master that pins the drive
+            // for the whole hash. Switching to an incremental read lets us yield briefly between
+            // 1 MiB chunks when the user has opted into low-impact mode, capping throughput at
+            // roughly 100 MB/s per file and leaving headroom for Jellyfin / playback / the OS.
+            using var incremental = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[BufferSize];
+            int read;
+            while ((read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                incremental.AppendData(buffer, 0, read);
+                if (lowImpact)
+                {
+                    await Task.Delay(10, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            return Convert.ToHexString(incremental.GetCurrentHash()).ToLowerInvariant();
+        }
     }
 }

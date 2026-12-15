@@ -762,6 +762,7 @@ public sealed partial class DuplicateScanner : IScanner
                     Item = item,
                     Path = path,
                     Size = fileInfo.Length,
+                    LastWriteTicks = fileInfo.LastWriteTimeUtc.Ticks,
                     Pixels = 0,
                     Codec = string.Empty,
                     Bitrate = 0,
@@ -813,6 +814,7 @@ public sealed partial class DuplicateScanner : IScanner
                 Item = item,
                 Path = path,
                 Size = fileInfo2.Length,
+                LastWriteTicks = fileInfo2.LastWriteTimeUtc.Ticks,
                 Pixels = isAudioItem ? 0 : (long)(stream.Width ?? 0) * (stream.Height ?? 0),
                 Codec = stream.CodecName ?? string.Empty,
                 Bitrate = ResolveBitrate(probe, stream, fileInfo2.Length),
@@ -838,13 +840,15 @@ public sealed partial class DuplicateScanner : IScanner
             // Exact byte-match check is opt-in and only worth doing when sizes match — different
             // sizes cannot be byte-identical, and hashing them wastes IO. FileHasher caches by
             // (path, size, mtime) so a re-scan pays no disk cost on unchanged files.
-            var hashesMatch = false;
+            string? exactHash = null;
             if (Config.DuplicateExactHashEnabled && keeper.Size == loser.Size && keeper.Size > 0)
             {
                 var keeperHash = await _hasher.HashAsync(keeper.Path, cancellationToken).ConfigureAwait(false);
                 var loserHash = await _hasher.HashAsync(loser.Path, cancellationToken).ConfigureAwait(false);
-                hashesMatch = keeperHash is not null && loserHash is not null
-                    && string.Equals(keeperHash, loserHash, StringComparison.Ordinal);
+                if (keeperHash is not null && string.Equals(keeperHash, loserHash, StringComparison.Ordinal))
+                {
+                    exactHash = keeperHash;
+                }
             }
 
             var sameDirectoryDistinctStems = SameDirectoryDistinctStems(keeper.Path, loser.Path);
@@ -863,7 +867,7 @@ public sealed partial class DuplicateScanner : IScanner
                 }
             }
 
-            var (confidence, vetoed, signals) = ScorePair(keeper, loser, tier, sameDirectoryDistinctStems, hashesMatch, Config, episodeVerdict);
+            var (confidence, vetoed, signals) = ScorePair(keeper, loser, tier, sameDirectoryDistinctStems, exactHash is not null, Config, episodeVerdict);
             if (vetoed)
             {
                 _logger.LogDebug("Duplicate pair vetoed for '{Loser}' vs keeper '{Keeper}' (groupKey {GroupKey}, tier {Tier})", loser.Path, keeper.Path, groupKey, tier);
@@ -878,6 +882,10 @@ public sealed partial class DuplicateScanner : IScanner
                 thisCopy = new { loser.Resolution, loser.Codec, loser.Size, loser.Bitrate },
                 confidence,
                 signals,
+                keeperLastWriteTicks = keeper.LastWriteTicks,
+                loserLastWriteTicks = loser.LastWriteTicks,
+                exactHash,
+                sidecarHashes = DuplicateSidecars.Capture(loser.Path, keeper.Path),
                 // Task-2 alias binding: fixer re-reads identity at disposal and refuses when the
                 // keeper or loser became a link to the same physical file between scan and fix.
                 keeperIdentity = new { vol = keeper.PhysicalIdentity.Volume.ToString(CultureInfo.InvariantCulture), id = keeper.PhysicalIdentity.FileId.ToString(CultureInfo.InvariantCulture) },
@@ -1119,6 +1127,8 @@ public sealed partial class DuplicateScanner : IScanner
         public required string Path { get; init; }
 
         public long Size { get; init; }
+
+        public long LastWriteTicks { get; init; }
 
         public long Pixels { get; init; }
 

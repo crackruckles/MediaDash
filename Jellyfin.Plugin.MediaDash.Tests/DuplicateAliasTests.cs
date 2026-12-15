@@ -93,6 +93,37 @@ public sealed class DuplicateAliasTests : IDisposable
     [Theory]
     [InlineData(DisposalMethod.Permanent)]
     [InlineData(DisposalMethod.RecycleBin)]
+    public async Task DuplicateSweep_LeavesNewAndChangedSidecars(DisposalMethod disposal)
+    {
+        _config.DuplicateDisposal = disposal;
+        var keeper = Write(Path.Combine("keeper", "A.mkv"), [1, 2, 3]);
+        var loser = Write(Path.Combine("loser", "A.mkv"), [1, 2, 3]);
+        var unchanged = Write(Path.Combine("loser", "A.en.srt"), [4, 5, 6]);
+        var changed = Write(Path.Combine("loser", "A.xml"), [7, 8, 9]);
+        var issue = new Issue { Type = IssueType.Duplicate, Path = loser, DetailsJson = BuildDupDetails(keeper, loser) };
+        var timestamp = File.GetLastWriteTimeUtc(changed);
+        File.WriteAllBytes(changed, [9, 8, 7]);
+        File.SetLastWriteTimeUtc(changed, timestamp);
+        var added = Write(Path.Combine("loser", "A.nfo"), [11, 12]);
+
+        var result = await NewFixer().FixAsync(issue, null, CancellationToken.None);
+
+        Assert.True(result.Success, result.Message);
+        Assert.False(File.Exists(loser));
+        Assert.Equal(new byte[] { 9, 8, 7 }, File.ReadAllBytes(changed));
+        Assert.Equal(new byte[] { 11, 12 }, File.ReadAllBytes(added));
+        Assert.False(File.Exists(unchanged));
+        if (disposal == DisposalMethod.RecycleBin)
+        {
+            var sidecar = Assert.Single(result.AdditionalRecycled!);
+            Assert.Equal(unchanged, sidecar.OriginalPath);
+            Assert.Equal(new byte[] { 4, 5, 6 }, File.ReadAllBytes(sidecar.RecyclePath));
+        }
+    }
+
+    [Theory]
+    [InlineData(DisposalMethod.Permanent)]
+    [InlineData(DisposalMethod.RecycleBin)]
     public async Task DuplicateSweep_LeavesSiblingBooksAndUnrelatedFiles(DisposalMethod disposal)
     {
         _config.DuplicateDisposal = disposal;
@@ -310,14 +341,22 @@ public sealed class DuplicateAliasTests : IDisposable
     {
         Assert.True(PhysicalFileIdentity.TryRead(keeperPath, out var keeper));
         Assert.True(PhysicalFileIdentity.TryRead(thisPath, out var loser));
+        var keeperInfo = new FileInfo(keeperPath);
+        var loserInfo = new FileInfo(thisPath);
+        var bytes = File.ReadAllBytes(keeperPath);
         return JsonSerializer.Serialize(new
         {
+            sidecarHashes = Jellyfin.Plugin.MediaDash.Scanners.DuplicateSidecars.Capture(thisPath, keeperPath),
+            keeperLastWriteTicks = keeperInfo.LastWriteTimeUtc.Ticks,
+            loserLastWriteTicks = loserInfo.LastWriteTimeUtc.Ticks,
+            exactHash = bytes.SequenceEqual(File.ReadAllBytes(thisPath))
+                ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant() : null,
             keeperIdentity = new { vol = keeper.Volume.ToString(System.Globalization.CultureInfo.InvariantCulture), id = keeper.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
             loserIdentity = new { vol = loser.Volume.ToString(System.Globalization.CultureInfo.InvariantCulture), id = loser.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
             groupKey = "test",
             keeperPath,
-            keeper = new { Resolution = "1920x1080", Codec = "h264", Size = (long)1, Bitrate = (long)1 },
-            thisCopy = new { Resolution = "1920x1080", Codec = "h264", Size = (long)1, Bitrate = (long)1 },
+            keeper = new { Resolution = "1920x1080", Codec = "h264", Size = keeperInfo.Length, Bitrate = (long)1 },
+            thisCopy = new { Resolution = "1920x1080", Codec = "h264", Size = loserInfo.Length, Bitrate = (long)1 },
             confidence = 1.0,
             signals = new { },
         });
@@ -525,6 +564,30 @@ public sealed class DuplicateAliasTests : IDisposable
             {
             }
         }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task DuplicateFixer_RefusesInPlaceEditsToEitherApprovedCopy(bool editKeeper, bool retainTimestamp)
+    {
+        var keeper = Write("keeper.mkv", [1, 2, 3]);
+        var loser = Write("loser.mkv", [1, 2, 3]);
+        var issue = new Issue { Type = IssueType.Duplicate, Path = loser, DetailsJson = BuildDupDetails(keeper, loser) };
+        var edited = editKeeper ? keeper : loser;
+        var modified = File.GetLastWriteTimeUtc(edited);
+        File.WriteAllBytes(edited, [5, 6, 7]);
+        File.SetLastWriteTimeUtc(edited, retainTimestamp ? modified : modified.AddSeconds(10));
+
+        var result = await NewFixer().FixAsync(issue, null, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal(FixReason.SourceChanged, result.Reason);
+        Assert.Null(result.RecyclePath);
+        Assert.Equal(new byte[] { 5, 6, 7 }, File.ReadAllBytes(edited));
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(editKeeper ? loser : keeper));
     }
 
     [Theory]

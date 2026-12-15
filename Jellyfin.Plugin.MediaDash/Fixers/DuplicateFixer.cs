@@ -50,7 +50,7 @@ public sealed class DuplicateFixer : IFixer
     public bool CanFix(IssueType type) => type == IssueType.Duplicate;
 
     /// <inheritdoc />
-    public Task<FixResult> FixAsync(Issue issue, IProgress<double>? progress, CancellationToken cancellationToken)
+    public async Task<FixResult> FixAsync(Issue issue, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var config = Plugin.Instance!.Configuration;
 
@@ -59,6 +59,10 @@ public sealed class DuplicateFixer : IFixer
         var aliasOnly = false;
         (ulong Volume, ulong FileId)? observedKeeper = null;
         (ulong Volume, ulong FileId)? observedLoser = null;
+        (long Size, long LastWriteTicks)? keeperStamp = null;
+        (long Size, long LastWriteTicks)? loserStamp = null;
+        string? exactHash = null;
+        JsonElement sidecarHashes = default;
         try
         {
             using var details = JsonDocument.Parse(issue.DetailsJson);
@@ -73,6 +77,17 @@ public sealed class DuplicateFixer : IFixer
                     && kindElement.GetString() == Scanners.DuplicateScanner.KindLibraryAlias;
                 observedKeeper = ReadObservedIdentity(details.RootElement, "keeperIdentity");
                 observedLoser = ReadObservedIdentity(details.RootElement, "loserIdentity");
+                keeperStamp = ReadObservedStamp(details.RootElement, "keeper", "keeperLastWriteTicks");
+                loserStamp = ReadObservedStamp(details.RootElement, "thisCopy", "loserLastWriteTicks");
+                if (details.RootElement.TryGetProperty("exactHash", out var hash) && hash.ValueKind == JsonValueKind.String)
+                {
+                    exactHash = hash.GetString();
+                }
+
+                if (details.RootElement.TryGetProperty("sidecarHashes", out var sidecars) && sidecars.ValueKind == JsonValueKind.Object)
+                {
+                    sidecarHashes = sidecars.Clone();
+                }
             }
         }
         catch (JsonException)
@@ -81,17 +96,17 @@ public sealed class DuplicateFixer : IFixer
 
         if (string.IsNullOrEmpty(keeperPath))
         {
-            return Task.FromResult(FixResult.Refused(FixReason.SourceChanged, "No better copy is recorded for this duplicate; re-scan and try again."));
+            return FixResult.Refused(FixReason.SourceChanged, "No better copy is recorded for this duplicate; re-scan and try again.");
         }
 
         if (!File.Exists(issue.Path))
         {
-            return Task.FromResult(FixResult.Fail(FixReason.SourceMissing, "The file no longer exists; re-scan to refresh the list."));
+            return FixResult.Fail(FixReason.SourceMissing, "The file no longer exists; re-scan to refresh the list.");
         }
 
         if (!File.Exists(keeperPath))
         {
-            return Task.FromResult(FixResult.Fail(FixReason.SourceMissing, $"The better copy ({Path.GetFileName(keeperPath)}) no longer exists — nothing was deleted. Re-scan and review again."));
+            return FixResult.Fail(FixReason.SourceMissing, $"The better copy ({Path.GetFileName(keeperPath)}) no longer exists — nothing was deleted. Re-scan and review again.");
         }
 
         // R07 (audit 2026-09-19): revalidate keeper integrity immediately before deletion.
@@ -101,17 +116,17 @@ public sealed class DuplicateFixer : IFixer
         // shrinkage; user re-scans to pick a fresh keeper.
         if (!KeeperStillViable(keeperPath, issue.DetailsJson, out var viabilityReason))
         {
-            return Task.FromResult(FixResult.Refused(FixReason.SourceChanged, viabilityReason!));
+            return FixResult.Refused(FixReason.SourceChanged, viabilityReason!);
         }
 
         if (string.Equals(Path.GetFullPath(keeperPath), Path.GetFullPath(issue.Path), StringComparison.OrdinalIgnoreCase))
         {
-            return Task.FromResult(FixResult.NoChange(FixReason.NothingToRemove, "The duplicate and the better copy are the same file; nothing was deleted."));
+            return FixResult.NoChange(FixReason.NothingToRemove, "The duplicate and the better copy are the same file; nothing was deleted.");
         }
 
         if (!_guard.IsInsideLibrary(issue.Path))
         {
-            return Task.FromResult(FixResult.Refused(FixReason.OutsideLibrary, "The file is outside your library folders; MediaDash will not touch it."));
+            return FixResult.Refused(FixReason.OutsideLibrary, "The file is outside your library folders; MediaDash will not touch it.");
         }
 
         // Defense in depth against a scanner ever writing a keeperPath outside the library — recycling
@@ -119,7 +134,7 @@ public sealed class DuplicateFixer : IFixer
         // silently losing content in favour of a file the user can't reach through Jellyfin.
         if (!_guard.IsInsideLibrary(keeperPath))
         {
-            return Task.FromResult(FixResult.Refused(FixReason.OutsideLibrary, "Refused: the recorded better copy '" + keeperPath + "' is outside your library folders."));
+            return FixResult.Refused(FixReason.OutsideLibrary, "Refused: the recorded better copy '" + keeperPath + "' is outside your library folders.");
         }
 
         // Belt-and-braces behind the DB-level auto-queue gate in FixTask/MediaDashDb: under
@@ -131,11 +146,11 @@ public sealed class DuplicateFixer : IFixer
             && issue.Confidence is double conf
             && conf < config.DuplicateAutoFixConfidence)
         {
-            return Task.FromResult(FixResult.Refused(FixReason.ConsentChanged, string.Format(
+            return FixResult.Refused(FixReason.ConsentChanged, string.Format(
                 CultureInfo.InvariantCulture,
                 "Confidence {0:F2} is below the auto-fix threshold {1:F2}. Approve manually from the Issues tab if you're sure — Automatic mode won't auto-delete low-confidence duplicates.",
                 conf,
-                config.DuplicateAutoFixConfidence)));
+                config.DuplicateAutoFixConfidence));
         }
 
         // Task-2 alias recheck: re-read physical identity for both paths at disposal time. If the
@@ -147,12 +162,12 @@ public sealed class DuplicateFixer : IFixer
         var loserIdent = Probing.PhysicalFileIdentity.TryRead(issue.Path, out var l) ? (Probing.PhysicalFileIdentity.Value?)l : null;
         if (keeperIdent is null || loserIdent is null)
         {
-            return Task.FromResult(FixResult.Refused(FixReason.SourceChanged, "Could not read physical file identity for the duplicate pair; the disposal is refused to avoid breaking a link. Re-scan and try again."));
+            return FixResult.Refused(FixReason.SourceChanged, "Could not read physical file identity for the duplicate pair; the disposal is refused to avoid breaking a link. Re-scan and try again.");
         }
 
         if (loserIdent.Value.IsReparsePoint || keeperIdent.Value.IsReparsePoint)
         {
-            return Task.FromResult(FixResult.Refused(FixReason.SourceChanged, "The duplicate pair now contains a symlink or junction; MediaDash will not break a filesystem link. Re-scan — the link will be excluded from duplicate findings."));
+            return FixResult.Refused(FixReason.SourceChanged, "The duplicate pair now contains a symlink or junction; MediaDash will not break a filesystem link. Re-scan — the link will be excluded from duplicate findings.");
         }
 
         if (aliasOnly)
@@ -161,17 +176,17 @@ public sealed class DuplicateFixer : IFixer
             // same file (so the keeper keeps every byte) and still have another name besides this one.
             if (keeperIdent.Value.Volume != loserIdent.Value.Volume || keeperIdent.Value.FileId != loserIdent.Value.FileId || loserIdent.Value.LinkCount < 2)
             {
-                return Task.FromResult(FixResult.Refused(FixReason.SourceChanged, "These two library entries are no longer the same file. Nothing was removed; re-scan to refresh the list."));
+                return FixResult.Refused(FixReason.SourceChanged, "These two library entries are no longer the same file. Nothing was removed; re-scan to refresh the list.");
             }
         }
         else if (keeperIdent.Value == loserIdent.Value)
         {
-            return Task.FromResult(FixResult.Refused(FixReason.NothingToRemove, "The duplicate and the better copy are hardlinks to the same physical file — nothing would be freed by deleting one entry. Re-scan to drop this finding."));
+            return FixResult.Refused(FixReason.NothingToRemove, "The duplicate and the better copy are hardlinks to the same physical file — nothing would be freed by deleting one entry. Re-scan to drop this finding.");
         }
 
         if (!aliasOnly && loserIdent.Value.LinkCount > 1)
         {
-            return Task.FromResult(FixResult.Refused(FixReason.SourceChanged, "This file has additional hardlinks pointing at the same bytes; deleting it would not free the storage and might break the other link. Re-scan — hardlinked files are excluded from duplicate findings."));
+            return FixResult.Refused(FixReason.SourceChanged, "This file has additional hardlinks pointing at the same bytes; deleting it would not free the storage and might break the other link. Re-scan — hardlinked files are excluded from duplicate findings.");
         }
 
         // Approval covers the two physical files observed by the scanner, not whatever later
@@ -180,10 +195,36 @@ public sealed class DuplicateFixer : IFixer
             || observedKeeper.Value != (keeperIdent.Value.Volume, keeperIdent.Value.FileId)
             || observedLoser.Value != (loserIdent.Value.Volume, loserIdent.Value.FileId))
         {
-            return Task.FromResult(FixResult.Refused(FixReason.SourceChanged, "The duplicate pair no longer matches the files recorded at scan time, or its recorded identities are missing. Nothing was deleted; re-scan and approve the duplicate again."));
+            return FixResult.Refused(FixReason.SourceChanged, "The duplicate pair no longer matches the files recorded at scan time, or its recorded identities are missing. Nothing was deleted; re-scan and approve the duplicate again.");
         }
 
-        var size = aliasOnly ? 0 : new FileInfo(issue.Path).Length;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!aliasOnly)
+        {
+            try
+            {
+                // Byte-identical findings must still match their original digest, not just each
+                // other. Do not reuse the scan cache: an in-place edit can preserve length/mtime.
+                if (!MatchesStamp(keeperPath, keeperStamp) || !MatchesStamp(issue.Path, loserStamp)
+                    || (exactHash is not null
+                        && (!string.Equals(exactHash, await Probing.FileHasher.ComputeHashAsync(keeperPath, config.LowSystemImpactMode, cancellationToken).ConfigureAwait(false), StringComparison.Ordinal)
+                            || !string.Equals(exactHash, await Probing.FileHasher.ComputeHashAsync(issue.Path, config.LowSystemImpactMode, cancellationToken).ConfigureAwait(false), StringComparison.Ordinal)
+                            || !MatchesStamp(keeperPath, keeperStamp) || !MatchesStamp(issue.Path, loserStamp)
+                            || !Probing.PhysicalFileIdentity.TryRead(keeperPath, out var currentKeeper) || !currentKeeper.Equals(keeperIdent.Value)
+                            || !Probing.PhysicalFileIdentity.TryRead(issue.Path, out var currentLoser) || !currentLoser.Equals(loserIdent.Value)
+                            || currentLoser.LinkCount != loserIdent.Value.LinkCount || currentLoser.IsReparsePoint || currentKeeper.IsReparsePoint)))
+                {
+                    return FixResult.Refused(FixReason.SourceChanged, "The duplicate or the better copy changed since the scan, or its scan details are incomplete. Nothing was removed. Run a new duplicate scan and review the files again.");
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Could not recheck the approved duplicate pair for {Path}", issue.Path);
+                return FixResult.Refused(FixReason.SourceChanged, "MediaDash could not recheck both copies. Nothing was removed. Check that Jellyfin can read the files, then scan again.");
+            }
+        }
+
+        var size = aliasOnly ? 0 : loserStamp!.Value.Size;
         var disposal = config.GetDisposal(IssueType.Duplicate);
         var sizeText = size >= 1_073_741_824
             ? string.Format(CultureInfo.InvariantCulture, "{0:F1} GB", size / 1_073_741_824.0)
@@ -205,9 +246,10 @@ public sealed class DuplicateFixer : IFixer
 
         if (config.DryRun)
         {
-            return Task.FromResult(FixResult.DryRun(actionText, size));
+            return FixResult.DryRun(actionText, size);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         string? recyclePath = null;
         if (disposal == DisposalMethod.RecycleBin)
         {
@@ -224,7 +266,7 @@ public sealed class DuplicateFixer : IFixer
         // record every scan (user report: Star Wars - Despecialized (1977)/ left with 5 sidecars
         // and the folder itself after the .iso was recycled).
         var additionalRecycled = new List<RecycledSidecar>();
-        SweepDedicatedFolderSidecars(issue.Path, keeperPath, disposal, additionalRecycled);
+        SweepDedicatedFolderSidecars(issue.Path, keeperPath, disposal, sidecarHashes, additionalRecycled);
 
         _libraryMonitor.ReportFileSystemChanged(issue.Path);
         // Actively reap the Jellyfin item row for the losing copy — ReportFileSystemChanged's
@@ -251,7 +293,7 @@ public sealed class DuplicateFixer : IFixer
         }
 
         _logger.LogInformation("Duplicate fix: {Action} (confidence {Confidence}, details {Details})", actionText, issue.Confidence, issue.DetailsJson);
-        return Task.FromResult(new FixResult
+        return new FixResult
         {
             Success = true,
             Outcome = FixOutcome.Applied,
@@ -259,7 +301,27 @@ public sealed class DuplicateFixer : IFixer
             BytesFreed = size,
             RecyclePath = recyclePath,
             AdditionalRecycled = additionalRecycled
-        });
+        };
+    }
+
+    private static bool MatchesStamp(string path, (long Size, long LastWriteTicks)? expected)
+    {
+        var info = new FileInfo(path);
+        return expected is { } stamp && info.Exists && info.Length == stamp.Size && info.LastWriteTimeUtc.Ticks == stamp.LastWriteTicks;
+    }
+
+    private static (long Size, long LastWriteTicks)? ReadObservedStamp(JsonElement details, string name, string tickName)
+    {
+        if (!details.TryGetProperty(name, out var copy) || copy.ValueKind != JsonValueKind.Object
+            || !copy.TryGetProperty("Size", out var size) || size.ValueKind != JsonValueKind.Number
+            || !size.TryGetInt64(out var length) || length <= 0
+            || !details.TryGetProperty(tickName, out var ticks) || ticks.ValueKind != JsonValueKind.Number
+            || !ticks.TryGetInt64(out var lastWriteTicks) || lastWriteTicks <= 0)
+        {
+            return null;
+        }
+
+        return (length, lastWriteTicks);
     }
 
     private static (ulong Volume, ulong FileId)? ReadObservedIdentity(JsonElement details, string name)
@@ -354,7 +416,7 @@ public sealed class DuplicateFixer : IFixer
     // dedicated per-title folder (contains no other video/audio, no sub-directories, is not itself
     // a library root, and does not also house the keeper). Anything ambiguous is left alone —
     // false-positive sweep of a mixed folder would take out unrelated media.
-    private void SweepDedicatedFolderSidecars(string videoPath, string keeperPath, DisposalMethod disposal, List<RecycledSidecar> additionalRecycled)
+    private void SweepDedicatedFolderSidecars(string videoPath, string keeperPath, DisposalMethod disposal, JsonElement sidecarHashes, List<RecycledSidecar> additionalRecycled)
     {
         var folder = Path.GetDirectoryName(videoPath);
         if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
@@ -424,11 +486,13 @@ public sealed class DuplicateFixer : IFixer
 
         foreach (var f in remainingFiles)
         {
-            var stem = Path.GetFileNameWithoutExtension(videoPath);
-            var name = Path.GetFileName(f);
-            if (!name.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase)
-                && !name.StartsWith(stem + "-", StringComparison.OrdinalIgnoreCase)
-                && !DuplicateScanner.IsSidecarPath(f))
+            if (sidecarHashes.ValueKind != JsonValueKind.Object
+                || !sidecarHashes.TryGetProperty(Path.GetFileName(f), out var expected)
+                || expected.ValueKind != JsonValueKind.String
+                || !DuplicateSidecars.IsCompanion(videoPath, f)
+                || !_guard.IsInsideLibrary(f)
+                || !string.Equals(expected.GetString(), DuplicateSidecars.TryFingerprint(f), StringComparison.Ordinal)
+                || expected.GetString() is null)
             {
                 continue;
             }
