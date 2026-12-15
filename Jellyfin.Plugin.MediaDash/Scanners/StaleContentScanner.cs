@@ -75,7 +75,7 @@ public sealed class StaleContentScanner : IScanner
         var idLookup = excludedIds.Length == 0 ? null : VirtualFolderIdentity.BuildIdLookup(_libraryManager);
         var excludedPrefixes = excludedIds.Length == 0
             ? []
-            : _libraryManager.GetVirtualFolders()
+            : Fixers.LibraryLocations.Folders(_libraryManager)
                 .Where(f => excludedIds.Contains(VirtualFolderIdentity.GetId(f, idLookup), StringComparer.OrdinalIgnoreCase))
                 .SelectMany(f => f.Locations ?? [])
                 .Select(l => System.IO.Path.TrimEndingDirectorySeparator(l) + System.IO.Path.DirectorySeparatorChar)

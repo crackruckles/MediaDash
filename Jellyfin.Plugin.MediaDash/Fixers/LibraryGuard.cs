@@ -251,7 +251,7 @@ public sealed class LibraryGuard
     internal bool IsInsideSystemEntry(string path)
     {
         var fullPath = Path.GetFullPath(path);
-        return Scanners.SystemFolderFilter.IsInsideSystemEntry(fullPath, _libraryManager.GetVirtualFolders().SelectMany(f => f.Locations));
+        return Scanners.SystemFolderFilter.IsInsideSystemEntry(fullPath, LibraryLocations.Folders(_libraryManager).SelectMany(f => f.Locations));
     }
 
     /// <summary>
@@ -267,7 +267,7 @@ public sealed class LibraryGuard
             return false;
         }
 
-        var libraryRoot = _libraryManager.GetVirtualFolders()
+        var libraryRoot = LibraryLocations.Folders(_libraryManager)
             .SelectMany(f => f.Locations)
             .Where(location => IsUnder(fullPath, location))
             .OrderByDescending(location => location.Length).FirstOrDefault();
@@ -362,7 +362,7 @@ public sealed class LibraryGuard
             return false;
         }
 
-        foreach (var loc in _libraryManager.GetVirtualFolders().SelectMany(f => f.Locations))
+        foreach (var loc in LibraryLocations.Folders(_libraryManager).SelectMany(f => f.Locations))
         {
             var locNorm = Path.TrimEndingDirectorySeparator(Path.GetFullPath(loc));
             if (string.Equals(locNorm, normalized, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))

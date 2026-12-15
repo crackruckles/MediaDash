@@ -24,7 +24,7 @@ public sealed class LibraryCollectionResolver : ILibraryCollectionResolver
     /// <summary>Initializes a new instance of the <see cref="LibraryCollectionResolver"/> class.</summary>
     /// <param name="libraryManager">Jellyfin library manager.</param>
     public LibraryCollectionResolver(ILibraryManager libraryManager)
-        : this(libraryManager.GetVirtualFolders)
+        : this(() => Fixers.LibraryLocations.Folders(libraryManager))
     {
     }
 

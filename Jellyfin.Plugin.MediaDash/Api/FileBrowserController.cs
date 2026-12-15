@@ -111,7 +111,7 @@ public class FileBrowserController : ControllerBase
         {
             // Snapshot VirtualFolders before iterating — Jellyfin mutates this collection when a
             // library is added / removed via the dashboard, and a concurrent enumerate throws.
-            var roots = _libraryManager.GetVirtualFolders()
+            var roots = Fixers.LibraryLocations.Folders(_libraryManager)
                 .ToList()
                 .SelectMany(f => f.Locations)
                 .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
@@ -262,7 +262,7 @@ public class FileBrowserController : ControllerBase
         // file-browser root when they hit "Up" from a top-level entry.
         var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var trimmedFull = Path.TrimEndingDirectorySeparator(full);
-        var isLibraryRoot = _libraryManager.GetVirtualFolders()
+        var isLibraryRoot = Fixers.LibraryLocations.Folders(_libraryManager)
             .ToList()
             .SelectMany(f => f.Locations)
             .Any(l => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(l)), trimmedFull, cmp));
@@ -674,7 +674,7 @@ public class FileBrowserController : ControllerBase
             return forbid;
         }
 
-        if (_libraryManager.GetVirtualFolders().SelectMany(folder => folder.Locations ?? [])
+        if (Fixers.LibraryLocations.Folders(_libraryManager).SelectMany(folder => folder.Locations ?? [])
             .Any(root => LibraryGuard.IsUnder(Path.GetFullPath(root), full)))
         {
             return StatusCode(StatusCodes.Status403Forbidden, "A library folder itself cannot be deleted here.");
@@ -1061,7 +1061,7 @@ public class FileBrowserController : ControllerBase
 
             if (_db is not null)
             {
-                var roots = _libraryManager.GetVirtualFolders().SelectMany(folder => folder.Locations ?? []).ToArray();
+                var roots = Fixers.LibraryLocations.Folders(_libraryManager).SelectMany(folder => folder.Locations ?? []).ToArray();
                 var blocked = ScheduledTasks.LibraryMountContinuity.VerifyPathAsync(path, roots, HttpContext?.RequestAborted ?? default)
                     .GetAwaiter().GetResult();
                 if (blocked is not null)

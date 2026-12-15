@@ -157,7 +157,7 @@ public sealed class SuspiciousFileScanner : IScanner
         var config = Plugin.Instance!.Configuration;
         var enabled = config.EnabledLibraries ?? [];
         var idLookup = enabled.Length == 0 ? null : VirtualFolderIdentity.BuildIdLookup(_libraryManager);
-        var roots = _libraryManager.GetVirtualFolders()
+        var roots = Fixers.LibraryLocations.Folders(_libraryManager)
             .Where(f => enabled.Length == 0 || enabled.Contains(VirtualFolderIdentity.GetId(f, idLookup), StringComparer.OrdinalIgnoreCase))
             .SelectMany(f => f.Locations ?? [])
             .Where(Directory.Exists)

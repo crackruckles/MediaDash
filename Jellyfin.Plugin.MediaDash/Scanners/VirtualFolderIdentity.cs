@@ -126,7 +126,7 @@ internal static class VirtualFolderIdentity
     {
         ArgumentNullException.ThrowIfNull(libraryManager);
 
-        var all = libraryManager.GetVirtualFolders();
+        var all = Fixers.LibraryLocations.Folders(libraryManager);
         if (enabledIds is null || enabledIds.Length == 0)
         {
             return all;

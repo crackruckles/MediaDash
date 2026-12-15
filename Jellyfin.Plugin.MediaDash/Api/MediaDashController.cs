@@ -1408,7 +1408,7 @@ public class MediaDashController : ControllerBase
     private List<(string Name, string Root)> GetHistoryLibraryLocations()
     {
         var locations = new List<(string Name, string Root)>();
-        foreach (var folder in _libraryManager.GetVirtualFolders())
+        foreach (var folder in Fixers.LibraryLocations.Folders(_libraryManager))
         {
             foreach (var location in folder.Locations ?? [])
             {
@@ -1510,7 +1510,7 @@ public class MediaDashController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<LibraryAccessResult>>> CheckLibraryAccess(CancellationToken cancellationToken = default)
     {
         var results = new List<LibraryAccessResult>();
-        foreach (var folder in _libraryManager.GetVirtualFolders())
+        foreach (var folder in Fixers.LibraryLocations.Folders(_libraryManager))
         {
             foreach (var location in folder.Locations ?? [])
             {
@@ -1537,7 +1537,7 @@ public class MediaDashController : ControllerBase
     public async Task<ActionResult<LibraryAccessResult>> VerifyLibraryWrite([FromQuery] string path, CancellationToken cancellationToken = default)
     {
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        var root = _libraryManager.GetVirtualFolders().SelectMany(f => f.Locations ?? [])
+        var root = Fixers.LibraryLocations.Folders(_libraryManager).SelectMany(f => f.Locations ?? [])
             .Append(_recycleBin.GetEffectiveRoot()).FirstOrDefault(p => string.Equals(p, path, comparison));
         if (root is null || _db.FallbackPath is not null)
         {
@@ -1737,7 +1737,7 @@ public class MediaDashController : ControllerBase
             // Library-kind: the target must resolve to a real virtual folder id. Without this check
             // a rule for "no-such-library" persists forever and silently protects nothing.
             var idLookup = Scanners.VirtualFolderIdentity.BuildIdLookup(_libraryManager);
-            var known = _libraryManager.GetVirtualFolders()
+            var known = Fixers.LibraryLocations.Folders(_libraryManager)
                 .Select(f => Scanners.VirtualFolderIdentity.GetId(f, idLookup))
                 .Any(id => !string.IsNullOrEmpty(id) && string.Equals(id, request.Target, StringComparison.OrdinalIgnoreCase));
             if (!known)
@@ -1840,7 +1840,7 @@ public class MediaDashController : ControllerBase
     public ActionResult<IReadOnlyList<LibraryInfo>> GetLibraries()
     {
         var idLookup = Scanners.VirtualFolderIdentity.BuildIdLookup(_libraryManager);
-        var libraries = _libraryManager.GetVirtualFolders()
+        var libraries = Fixers.LibraryLocations.Folders(_libraryManager)
             .Select(f => new LibraryInfo
             {
                 ItemId = Scanners.VirtualFolderIdentity.GetId(f, idLookup) ?? string.Empty,
@@ -1867,7 +1867,7 @@ public class MediaDashController : ControllerBase
         // Honour Settings → Libraries → Which libraries to scan. Empty list = all (existing
         // ScanTask semantic); non-empty = restrict the Overview breakdown to the user's chosen set.
         var enabledLibraries = Plugin.Instance!.Configuration.EnabledLibraries ?? Array.Empty<string>();
-        var folders = _libraryManager.GetVirtualFolders()
+        var folders = Fixers.LibraryLocations.Folders(_libraryManager)
             .Where(f => Scanners.VirtualFolderIdentity.GetId(f, idLookup) is not null)
             .Select(f => new
             {

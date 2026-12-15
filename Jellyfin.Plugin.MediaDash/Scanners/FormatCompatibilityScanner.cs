@@ -49,7 +49,7 @@ public sealed class FormatCompatibilityScanner : IScanner
         : this(
             registry,
             resolver,
-            libraryManager.GetVirtualFolders,
+            () => Fixers.LibraryLocations.Folders(libraryManager),
             configProvider,
             logger,
             protection,

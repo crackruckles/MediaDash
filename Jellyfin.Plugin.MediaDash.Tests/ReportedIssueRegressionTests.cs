@@ -460,6 +460,41 @@ public sealed class ReportedIssueRegressionTests : IDisposable
     }
 
     [Fact]
+    public void Issue81_MalformedRootDoesNotBlockHealthyScansAndFixesOrWidenScope()
+    {
+        var invalid = Media + "\0";
+        const string relative = "do-not-resolve-against-working-directory";
+        var folder = new VirtualFolderInfo
+        {
+            Name = "Mixed folder fixture",
+            ItemId = Guid.NewGuid().ToString("N"),
+            Locations = [invalid, relative, Media]
+        };
+        var other = new VirtualFolderInfo
+        {
+            Name = "Unrelated library",
+            ItemId = Guid.NewGuid().ToString("N"),
+            Locations = [Metadata]
+        };
+        var libraries = Proxy<ILibraryManager>((method, _) => method.Name switch
+        {
+            "GetVirtualFolders" => new List<VirtualFolderInfo> { folder, other },
+            "GetItemList" => Array.Empty<BaseItem>(),
+            _ => null
+        });
+
+        var guard = new LibraryGuard(libraries);
+        Assert.True(guard.IsInsideLibrary(Path.Combine(Media, "movie.mkv")));
+        Assert.True(guard.IsLibraryRoot(Media));
+        Assert.False(guard.IsInsideLibrary(Path.Combine(_root, "outside.mkv")));
+
+        var enabled = Assert.Single(Jellyfin.Plugin.MediaDash.Scanners.VirtualFolderIdentity.GetEnabledFolders(libraries, [folder.ItemId]));
+        Assert.Equal(new[] { Media }, enabled.Locations);
+        Assert.Equal(new[] { invalid, relative, Media }, folder.Locations);
+        Assert.Equal(new[] { Metadata }, other.Locations);
+    }
+
+    [Fact]
     public void Issue81_ProgressPayloadDoesNotRequireDatabaseDriveOrLibraryReads()
     {
         var tasks = Proxy<ITaskManager>((method, _) => method.Name == "get_ScheduledTasks" ? Array.Empty<IScheduledTaskWorker>() : throw new InvalidOperationException(method.Name));

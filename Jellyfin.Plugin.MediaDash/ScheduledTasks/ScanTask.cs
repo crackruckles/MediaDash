@@ -275,7 +275,7 @@ public sealed class ScanTask : IScheduledTask
         // double-counted stats, and phantom Ungrouped / Misplaced findings that Jellyfin's own scans
         // trigger against overlapping trees. Emit a single dedup'd diagnostic per pair so the user
         // sees the collision. Cheap: N is small (~a dozen libraries at the extreme).
-        var virtualFolders = _libraryManager.GetVirtualFolders();
+        var virtualFolders = Fixers.LibraryLocations.Folders(_libraryManager);
         for (var i = 0; i < virtualFolders.Count; i++)
         {
             var outer = virtualFolders[i];
@@ -313,7 +313,7 @@ public sealed class ScanTask : IScheduledTask
 
         var enabledLibraries = runConfig.EnabledLibraries;
         var enabledFolders = VirtualFolderIdentity.GetEnabledFolders(_libraryManager, enabledLibraries);
-        var scanIsScoped = enabledLibraries.Length > 0 && enabledFolders.Count != _libraryManager.GetVirtualFolders().Count;
+        var scanIsScoped = enabledLibraries.Length > 0 && enabledFolders.Count != virtualFolders.Count;
         var enabledLocations = enabledFolders
             .SelectMany(folder => folder.Locations).Where(path => !string.IsNullOrWhiteSpace(path))
             .Select(path => System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path)) + System.IO.Path.DirectorySeparatorChar)

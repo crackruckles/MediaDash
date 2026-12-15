@@ -88,7 +88,7 @@ internal sealed class SystemFolderFindingsCleanup : IHostedService, IDisposable
         try
         {
             await Task.Delay(StartupDelay, cancellationToken).ConfigureAwait(false);
-            var roots = _libraryManager.GetVirtualFolders().SelectMany(folder => folder.Locations ?? Array.Empty<string>())
+            var roots = Fixers.LibraryLocations.Folders(_libraryManager).SelectMany(folder => folder.Locations ?? Array.Empty<string>())
                 .Where(location => !string.IsNullOrWhiteSpace(location)).ToList();
             var removed = Purge(_issues, roots);
             if (removed > 0)

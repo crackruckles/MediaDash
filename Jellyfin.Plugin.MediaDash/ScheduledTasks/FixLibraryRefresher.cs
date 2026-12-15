@@ -72,7 +72,7 @@ public sealed class FixLibraryRefresher
         string[] roots;
         try
         {
-            roots = _libraryManager.GetVirtualFolders().SelectMany(folder => folder.Locations ?? []).ToArray();
+            roots = Fixers.LibraryLocations.Folders(_libraryManager).SelectMany(folder => folder.Locations ?? []).ToArray();
         }
         catch (Exception ex)
         {

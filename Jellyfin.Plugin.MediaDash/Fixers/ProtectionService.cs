@@ -376,7 +376,7 @@ public sealed class ProtectionService
         }
 
         var idLookup = VirtualFolderIdentity.BuildIdLookup(_libraryManager);
-        foreach (var folder in _libraryManager.GetVirtualFolders())
+        foreach (var folder in LibraryLocations.Folders(_libraryManager))
         {
             var id = VirtualFolderIdentity.GetId(folder, idLookup);
             if (string.IsNullOrEmpty(id))

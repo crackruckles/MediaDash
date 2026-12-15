@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using Jellyfin.Plugin.MediaDash.Data;
 using Jellyfin.Plugin.MediaDash.ScheduledTasks;
 using MediaBrowser.Controller.Library;
@@ -41,7 +40,6 @@ public sealed class StatusQueryService
     private readonly ITaskManager _taskManager;
     private readonly RunState _runState;
     private readonly Metadata.TvdbReachability? _tvdb;
-    private long _invalidLibraryWarningUtcTicks;
 
     /// <summary>Initializes a new instance of the <see cref="StatusQueryService"/> class.</summary>
     /// <param name="db">Plugin DB — source of the Playability RepairSummary aggregation (history table).</param>
@@ -88,7 +86,7 @@ public sealed class StatusQueryService
         // returns "/" for every Linux path, which would collapse every library folder to root
         // and never match any mount point (leaving all drives unmarked as library drives on Linux,
         // which suppressed the SMART probe for every library drive there).
-        var libraryLocations = GetOverviewLibraryLocations();
+        var libraryLocations = Fixers.LibraryLocations.Paths(_libraryManager).ToList();
         var libraryRoots = libraryLocations
             .Select(l => Fixers.RecycleBin.FindDriveForPath(l))
             .Where(d => d is not null)
@@ -322,63 +320,6 @@ public sealed class StatusQueryService
             Tvdb = _tvdb?.Snapshot(),
             DatabaseHealth = Data.DatabaseIntegrity.Current
         };
-    }
-
-    private List<string> GetOverviewLibraryLocations()
-    {
-        var usable = new List<string>();
-        HashSet<string>? affected = null;
-        foreach (var folder in _libraryManager.GetVirtualFolders() ?? [])
-        {
-            foreach (var location in folder?.Locations ?? [])
-            {
-                if (IsUsableLibraryLocation(location))
-                {
-                    usable.Add(location);
-                }
-                else
-                {
-                    (affected ??= new HashSet<string>(StringComparer.Ordinal)).Add(folder?.Name ?? "(Unnamed library)");
-                }
-            }
-        }
-
-        if (affected is not null)
-        {
-            // Status is polled. Emit one grouped diagnostic at most hourly, not one per refresh.
-            var now = DateTime.UtcNow.Ticks;
-            var last = Interlocked.Read(ref _invalidLibraryWarningUtcTicks);
-            if (now - last >= TimeSpan.TicksPerHour
-                && Interlocked.CompareExchange(ref _invalidLibraryWarningUtcTicks, now, last) == last)
-            {
-                var names = string.Join(", ", affected.OrderBy(name => name, StringComparer.Ordinal).Take(5));
-                var more = affected.Count > 5 ? ", and other libraries" : string.Empty;
-                Diagnostics.Record(
-                    "Library.InvalidFolderPath",
-                    "Overview skipped one or more invalid folder locations in: " + names + more
-                    + ". Check these libraries in Jellyfin Dashboard > Libraries. Other locations are still included.");
-            }
-        }
-
-        return usable;
-    }
-
-    private static bool IsUsableLibraryLocation(string location)
-    {
-        if (string.IsNullOrWhiteSpace(location) || !Path.IsPathFullyQualified(location))
-        {
-            return false;
-        }
-
-        try
-        {
-            _ = Path.GetFullPath(location);
-            return true;
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
     }
 
     /// <summary>

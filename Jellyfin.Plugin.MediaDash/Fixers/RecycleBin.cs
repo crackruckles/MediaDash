@@ -300,7 +300,7 @@ public sealed class RecycleBin
     }
 
     private IEnumerable<string> GetLibraryLocations() =>
-        _libraryManager?.GetVirtualFolders().SelectMany(folder => folder.Locations) ?? [];
+        LibraryLocations.Paths(_libraryManager);
 
     internal string MoveManagedMetadataToBin(string path, bool holdAfterSuccess = false)
     {

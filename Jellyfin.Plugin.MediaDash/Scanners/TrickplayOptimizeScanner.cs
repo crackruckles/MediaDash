@@ -108,7 +108,7 @@ public sealed class TrickplayOptimizeScanner : IScanner
         // Per-library gating: if a library has SaveTrickplayWithMedia=false AND our 5-item sample probe
         // finds no legacy sidecars, skip the O(items) Directory.Exists loop for that library entirely.
         // The probe catches libraries where the user flipped the setting (old data left in the other spot).
-        var libs = BuildLibraryIndex(_libraryManager.GetVirtualFolders());
+        var libs = BuildLibraryIndex(Fixers.LibraryLocations.Folders(_libraryManager));
         var toWalk = SelectItemsForMediaFolderWalk(scoped, libs, Directory.Exists, _logger);
 
         for (var i = 0; i < toWalk.Count; i++)

@@ -68,7 +68,7 @@ public sealed class NativeLibraryRefresher : IDisposable
         {
             await _gate.WaitAsync(token).ConfigureAwait(false);
             acquired = true;
-            var roots = _library.GetVirtualFolders().SelectMany(folder => folder.Locations ?? [])
+            var roots = Fixers.LibraryLocations.Folders(_library).SelectMany(folder => folder.Locations ?? [])
                 .Where(Path.IsPathFullyQualified).Select(Path.GetFullPath).Distinct(Paths).ToArray();
             var paths = changedPaths.Select(Absolute).Distinct(Paths).ToArray();
             var ids = itemIds.Where(id => id != Guid.Empty).Distinct().ToArray();
