@@ -1210,18 +1210,17 @@
 
             // Jump-control replaces the wrapping chip row. One 46px control with the current
             // section on the left + "Jump to a section…" hint + chevron; a mono count pill; a
-            // Collapse-all button. Popover has a filter field and 19 rows in a two-column grid
-            // grouped CLEANUP TASKS + GLOBAL + STORAGE. Selecting a row scrolls the target into
-            // view and sets it as the control's left segment.
+            // Collapse-all button. The filterable popover follows the visible page order.
+            // Selecting a row scrolls to the section and sets the control's current label.
             var jumpCurrentSection = null;
  // href of the currently-anchored section, e.g. '#mdSet-safety'
 
             var JUMP_SECTIONS = [
-                { group: 'GLOBAL',        label: 'Safety',       icon: 'shield',           color: '#22d3ee', href: '#mdSet-safety' },
-                { group: 'STORAGE',       label: 'Libraries',    icon: 'video_library',    color: '#06b6d4', href: '#mdSet-libraries' },
-                { group: 'STORAGE',       label: 'Recycle bin',  icon: 'delete',           color: '#ec4899', href: '#mdSet-recycle' },
-                { group: 'GLOBAL',        label: 'Protected',    icon: 'block',            color: '#f97316', href: '#mdSet-protection' },
-                { group: 'GLOBAL',        label: 'Maintenance',  icon: 'handyman',         color: '#94a3b8', href: '#mdSet-maintenance' }
+                { label: 'Safety',       icon: 'shield',           color: '#22d3ee', href: '#mdSet-safety' },
+                { label: 'Libraries',    icon: 'video_library',    color: '#06b6d4', href: '#mdSet-libraries' },
+                { label: 'Recycle bin',  icon: 'delete',           color: '#ec4899', href: '#mdSet-recycle' },
+                { label: 'Protected',    icon: 'block',            color: '#f97316', href: '#mdSet-protection' },
+                { label: 'Maintenance',  icon: 'handyman',         color: '#94a3b8', href: '#mdSet-maintenance' }
             ];
 
 
@@ -1229,14 +1228,18 @@
                 var bar = deps.view.querySelector('#mdJumpBar');
                 if (!bar) return;
 
-                // Compose task rows in TASK_ORDER, then the four non-task sections.
+                // Keep metadata separate from order: the rendered sections are the source of truth.
                 var taskRows = TASK_ORDER.map(function (key) {
                     var meta = deps.STR.types[key] || { title: key, color: '#888', icon: 'help' };
-                    return { group: 'CLEANUP TASKS', taskKey: key, label: shortTaskLabel(key), icon: meta.icon, color: meta.color, href: '#mdSet-task-' + key };
+                    return { taskKey: key, label: shortTaskLabel(key), icon: meta.icon, color: meta.color, href: '#mdSet-task-' + key };
                 });
-                var rows = taskRows.concat(JUMP_SECTIONS);
+                var byHref = new Map(taskRows.concat(JUMP_SECTIONS).map(function (r) { return [r.href, r]; }));
+                var rows = Array.from(deps.view.querySelectorAll('#mdSettingsForm section[id^="mdSet-"]'))
+                    .map(function (section) { return byHref.get('#' + section.id); })
+                    .filter(Boolean);
+                if (!rows.length) return;
 
-                // Default the current-section anchor to the first task on first render.
+                // Default the current-section anchor to the first section on first render.
                 if (!jumpCurrentSection) jumpCurrentSection = rows[0].href;
                 var current = rows.filter(function (r) { return r.href === jumpCurrentSection; })[0] || rows[0];
 
@@ -1267,19 +1270,15 @@
                 if (!groups) return;
                 var q = (filterText || '').trim().toLowerCase();
                 var visible = q ? rows.filter(function (r) { return r.label.toLowerCase().indexOf(q) >= 0; }) : rows;
-                // Split into two columns (task list is split 8/7).
-                var tasks = visible.filter(function (r) { return r.group === 'CLEANUP TASKS'; });
-                var global = visible.filter(function (r) { return r.group === 'GLOBAL'; });
-                var storage = visible.filter(function (r) { return r.group === 'STORAGE'; });
-
                 var html = '';
-                if (tasks.length) html += '<div class="mdJumpGroupLabel">Cleanup tasks</div>';
-                tasks.forEach(function (r) { html += jumpRowHtml(r); });
-                if (global.length || storage.length) html += '<div class="mdJumpDivider"></div>';
-                if (global.length)  html += '<div class="mdJumpGroupLabel">Global</div>';
-                global.forEach(function (r) { html += jumpRowHtml(r); });
-                if (storage.length) html += '<div class="mdJumpGroupLabel">Storage</div>';
-                storage.forEach(function (r) { html += jumpRowHtml(r); });
+                var inTasks = false;
+                visible.forEach(function (r, index) {
+                    var isTask = Boolean(r.taskKey);
+                    if (isTask !== inTasks && index > 0) html += '<div class="mdJumpDivider"></div>';
+                    if (isTask && !inTasks) html += '<div class="mdJumpGroupLabel">Cleanup tasks</div>';
+                    html += jumpRowHtml(r);
+                    inTasks = isTask;
+                });
                 if (!visible.length) html = '<div class="mdJumpRow" style="cursor:default;color:var(--md-meta);"><span>No sections match.</span></div>';
                 groups.innerHTML = html;
             }

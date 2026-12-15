@@ -1154,3 +1154,30 @@ test('uploads retain the selected destination throughout the batch', () => {
     assert.equal(requests.length, 2);
     assert(requests.every(r => new URL(r.url, 'http://test').searchParams.get('path') === 'C:\\A'));
 });
+test('Settings jump links follow section order before and after filtering', () => {
+    const code = source('tabs/settings-tab.js');
+    const taskOrder = vm.runInNewContext(code.match(/var TASK_ORDER = (\[[^\n]+\]);/)[1]);
+    const sections = [...html.matchAll(/(?:<section id="(mdSet-[^"]+)"|<div class="mdTaskList" id="(mdFixTypeRows)")/g)]
+        .flatMap(match => match[1] ? [match[1]] : taskOrder.map(key => 'mdSet-task-' + key));
+    assert.equal(sections[0], 'mdSet-libraries');
+    assert.ok(sections.includes('mdSet-task-Misplaced'));
+    const bar = { innerHTML: '' }, groups = { innerHTML: '' };
+    let rows;
+    const ctx = {
+        TASK_ORDER: taskOrder, jumpCurrentSection: null, shortTaskLabel: key => key,
+        jumpRowHtml: row => '<a href="' + row.href + '"></a>',
+        updateNavChipStates() {}, wireJumpControl(value) { rows = value; },
+        deps: { STR: { types: {} }, esc: text => text, view: {
+            querySelector: selector => selector === '#mdJumpBar' ? bar : groups,
+            querySelectorAll: () => sections.map(id => ({ id }))
+        } }
+    };
+    vm.runInNewContext(code.slice(code.indexOf('var JUMP_SECTIONS ='), code.indexOf('function jumpRowHtml(')), ctx);
+    const links = () => [...groups.innerHTML.matchAll(/href="#([^"]+)"/g)].map(match => match[1]);
+    ctx.buildNavChips();
+    assert.deepEqual(links(), sections);
+    assert.match(bar.innerHTML, /mdJumpCurrent.*Libraries/);
+    ctx.renderJumpRows(rows, 'a');
+    const matches = new Set(Array.from(rows).filter(row => row.label.toLowerCase().includes('a')).map(row => row.href.slice(1)));
+    assert.deepEqual(links(), sections.filter(id => matches.has(id)));
+});
