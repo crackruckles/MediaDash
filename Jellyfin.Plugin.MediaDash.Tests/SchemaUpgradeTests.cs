@@ -198,7 +198,7 @@ public sealed class SchemaUpgradeTests : IDisposable
         InsertRawIssue(type: 9999, itemId: Guid.NewGuid().ToString("N"), status: (int)IssueStatus.Detected, ticks: DateTime.UtcNow.Ticks, path: "/lib/bad-enum.mkv");
         InsertRawIssue(type: (int)IssueType.Duplicate, itemId: "not-a-guid", status: (int)IssueStatus.Detected, ticks: DateTime.UtcNow.Ticks, path: "/lib/bad-guid.mkv");
         InsertRawHistory(type: (int)IssueType.Duplicate, path: "/lib/overflow.mkv", ticks: long.MaxValue);
-        InsertRawIssue(type: (int)IssueType.Duplicate, itemId: Guid.NewGuid().ToString("N"), status: (int)IssueStatus.Detected, ticks: DateTime.UtcNow.Ticks, path: "/lib/ok.mkv");
+        InsertRawIssue(type: (int)IssueType.Quality, itemId: Guid.NewGuid().ToString("N"), status: (int)IssueStatus.Detected, ticks: DateTime.UtcNow.Ticks, path: "/lib/ok.mkv");
 
         using (var conn = OpenRaw())
         {

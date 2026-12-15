@@ -87,7 +87,7 @@ public sealed class TranscodeLogScannerTests
     [InlineData(IssueType.Duplicate, "{}")]
     [InlineData(IssueType.FailedTranscode, "{\"classificationVersion\":1}")]
     [InlineData(IssueType.HeavyTranscode, "[]")]
-    public void RestartUnqueuesLegacyApprovalAndLetsRescanReplaceIt(IssueType type, string legacyDetails)
+    public void RestartRemovesLegacyFindingsFromIssuesAndQueueAndLetsRescanReplaceThem(IssueType type, string legacyDetails)
     {
         var root = Directory.CreateTempSubdirectory("md-legacy-approval-");
         try
@@ -95,33 +95,49 @@ public sealed class TranscodeLogScannerTests
             var path = Path.Combine(root.FullName, "test.db");
             var db = new MediaDashDb(path);
             var item = new Issue { Type = type, Path = Path.Combine(root.FullName, "film.mkv"), DetailsJson = legacyDetails };
-            db.ReplaceDetectedIssues(type, [item]);
-            var prior = Assert.Single(db.GetIssues(type));
+            var detected = new Issue { Type = type, Path = Path.Combine(root.FullName, "detected.mkv"), DetailsJson = legacyDetails };
+            var ignored = new Issue { Type = type, Path = Path.Combine(root.FullName, "ignored.mkv"), DetailsJson = legacyDetails };
+            db.ReplaceDetectedIssues(type, [item, detected, ignored]);
+            var before = db.GetIssues(type);
+            var prior = before.Single(row => row.Path == item.Path);
+            var ignoredId = before.Single(row => row.Path == ignored.Path).Id;
             db.BulkUpdateOpenIssueStatus([prior.Id], IssueStatus.Queued);
+            db.BulkUpdateOpenIssueStatus([ignoredId], IssueStatus.Dismissed);
             Assert.Equal(IssueStatus.Queued, db.GetIssueStatus(prior.Id));
+            File.WriteAllText(item.Path, "original");
+            db.AddHistory(new HistoryEntry { IssueId = prior.Id, Type = type, Path = item.Path, Action = "Failed old attempt" });
 
             db = new MediaDashDb(path);
-            var unqueued = Assert.Single(db.GetIssues(type));
-            Assert.Equal(IssueStatus.Detected, unqueued.Status);
-            Assert.True(unqueued.RequiresRescan);
+            Assert.Empty(db.GetIssues(type, IssueStatus.Detected));
+            Assert.Empty(db.GetIssues(type, IssueStatus.Queued));
+            Assert.Null(db.GetIssueStatus(prior.Id));
+            Assert.Equal(IssueStatus.Dismissed, db.GetIssueStatus(ignoredId));
+            Assert.Contains(db.GetHistory(), entry => entry.IssueId == prior.Id);
+            Assert.Equal("original", File.ReadAllText(item.Path));
             Assert.Empty(db.Issues.QueueDetectedIssues(type, requireConsent: true));
 
-            item.DetailsJson = "{\"freshScan\":true}";
+            item.DetailsJson = type == IssueType.Duplicate
+                ? JsonSerializer.Serialize(new
+                {
+                    keeperPath = Path.Combine(root.FullName, "keeper.mkv"),
+                    keeperIdentity = new { vol = "1", id = "2" },
+                    loserIdentity = new { vol = "1", id = "3" },
+                    keeper = new { Size = 100 },
+                    thisCopy = new { Size = 100 },
+                    keeperLastWriteTicks = 123,
+                    loserLastWriteTicks = 234,
+                })
+                : JsonSerializer.Serialize(new { classificationVersion = TranscodeLogScanner.ClassificationVersion });
             db.ReplaceDetectedIssues(type, [item]);
-            var refreshed = Assert.Single(db.GetIssues(type));
-            Assert.Equal(IssueStatus.Detected, refreshed.Status);
+            var refreshed = Assert.Single(db.GetIssues(type, IssueStatus.Detected));
+            Assert.NotEqual(prior.Id, refreshed.Id);
             Assert.False(refreshed.RequiresRescan);
             Assert.Equal(item.DetailsJson, refreshed.DetailsJson);
 
-            if (type != IssueType.Duplicate)
-            {
-                item.DetailsJson = JsonSerializer.Serialize(new { classificationVersion = TranscodeLogScanner.ClassificationVersion });
-                db.ReplaceDetectedIssues(type, [item]);
-                var current = Assert.Single(db.GetIssues(type));
-                db.BulkUpdateOpenIssueStatus([current.Id], IssueStatus.Queued);
-                db = new MediaDashDb(path);
-                Assert.Equal(IssueStatus.Queued, db.GetIssueStatus(current.Id));
-            }
+            db.BulkUpdateOpenIssueStatus([refreshed.Id], IssueStatus.Queued);
+            db = new MediaDashDb(path);
+            Assert.Equal(IssueStatus.Queued, db.GetIssueStatus(refreshed.Id));
+            Assert.Empty(db.GetIssues(type, IssueStatus.Detected));
         }
         finally
         {

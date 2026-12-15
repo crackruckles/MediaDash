@@ -182,34 +182,44 @@ public sealed class MediaDashDb
         }
     }
 
-    private void InvalidateLegacyScanApprovals()
+    private void RemoveObsoleteScanFindings()
     {
+        // Upgrades must not show (or run) findings made using superseded scan rules.
+        // Clear only open findings; preserve ignored decisions and fix/restore history.
+        var detected = new List<long>();
+        var queued = new List<long>();
         foreach (var type in new[] { IssueType.Duplicate, IssueType.HeavyTranscode, IssueType.FailedTranscode })
         {
-            foreach (var issue in _issues.GetIssues(type, IssueStatus.Queued))
+            foreach (var status in new[] { IssueStatus.Detected, IssueStatus.Queued })
             {
-                JsonObject details;
-                try
+                var target = status == IssueStatus.Queued ? queued : detected;
+                foreach (var issue in _issues.GetIssues(type, status))
                 {
-                    details = JsonNode.Parse(issue.DetailsJson) as JsonObject ?? new JsonObject { ["legacyDetails"] = issue.DetailsJson };
+                    if (!(type == IssueType.Duplicate
+                        ? HasCurrentDuplicateEvidence(issue.DetailsJson)
+                        : TranscodeFixer.HasCurrentLogClassification(issue.DetailsJson)))
+                    {
+                        target.Add(issue.Id);
+                    }
                 }
-                catch (JsonException)
-                {
-                    details = new JsonObject { ["legacyDetails"] = issue.DetailsJson };
-                }
-
-                if (type == IssueType.Duplicate
-                    ? DuplicateFixer.HasScanEvidence(details)
-                    : TranscodeFixer.HasCurrentLogClassification(issue.DetailsJson))
-                {
-                    continue;
-                }
-
-                details["requiresRescan"] = true;
-                issue.DetailsJson = details.ToJsonString();
-                issue.SuggestedFix = "This older approval is no longer valid. Nothing was changed. Run a new scan before approving a fix.";
-                RecordFixOutcome([], [issue.Id], [IssueStatus.Queued], IssueStatus.Detected, issue);
             }
+        }
+
+        if (detected.Count + queued.Count > 0)
+        {
+            _issues.ClearFindings(detected, queued);
+        }
+    }
+
+    private static bool HasCurrentDuplicateEvidence(string details)
+    {
+        try
+        {
+            return JsonNode.Parse(details) is JsonObject scan && DuplicateFixer.HasScanEvidence(scan);
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 
@@ -246,7 +256,7 @@ public sealed class MediaDashDb
         _restoreOps.ReconcilePendingRestoresAtStartup();
         _moves.ReconcileAtStartup();
         InvalidateLegacyMoverApprovals();
-        InvalidateLegacyScanApprovals();
+        RemoveObsoleteScanFindings();
 
         // Wire the persistent diagnostics buffer to this DB. Previously the buffer was in-memory
         // only; recorded errors vanished on every plugin reload / update. Attach reloads persisted
