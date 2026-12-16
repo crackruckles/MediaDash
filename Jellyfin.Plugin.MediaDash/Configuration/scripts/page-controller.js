@@ -1780,22 +1780,22 @@
                         });
                     });
 
-                    // Maintenance → Start virus scan. Runs just SuspiciousFileScanner in seconds.
+                    // Maintenance → Check for suspicious files.
                     view.querySelector('#mdMaintVirusScan').addEventListener('click', function () {
                         var btn = this;
                         var msg = view.querySelector('#mdMaintVirusScanMsg');
                         btn.disabled = true;
-                        msg.textContent = 'Scanning every library folder for executables…';
+                        msg.textContent = 'Checking selected libraries for suspicious files…';
                         postJson('Scan/Suspicious').then(function (r) {
                             var n = (r && r.Detected) || 0;
                             var ms = (r && r.ElapsedMs) || 0;
                             msg.textContent = n === 0
-                                ? 'Scan complete in ' + ms + ' ms — nothing suspicious found.'
-                                : 'Scan complete in ' + ms + ' ms — ' + n + ' suspicious file' + (n === 1 ? '' : 's') + ' flagged. Open the Issues tab.';
+                                ? 'Scan complete in ' + ms + ' ms - no files met the flagging rules.'
+                                : 'Scan complete in ' + ms + ' ms — ' + n + ' suspicious file' + (n === 1 ? '' : 's') + ' flagged for review. Open the Issues tab.';
                             btn.disabled = false;
                             refresh(true);
                         }, function (err) {
-                            msg.textContent = 'Virus scan failed: ' + ((err && err.statusText) || 'unknown error');
+                            msg.textContent = 'Suspicious-file check failed: ' + ((err && err.statusText) || 'unknown error');
                             btn.disabled = false;
                         });
                     });

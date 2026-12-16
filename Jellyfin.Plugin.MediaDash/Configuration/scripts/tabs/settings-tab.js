@@ -251,7 +251,7 @@
                 Misplaced: 'A movie sitting in a TV library folder, or a TV episode sitting in a Movies library folder. The fixer moves the file to the correct library, preserving timestamps so Recently Added stays honest.',
                 Ungrouped: 'Loose media files or oddly-named folders that should sit under a per-title (or per-franchise) parent folder. The fixer creates the correct folder and moves files in — handles year-suffixed reboots and franchise disambiguation.',
                 MissingSubtitles: 'Files with no subtitle track in any of your kept languages. The fixer downloads a matching subtitle via the subtitle providers configured in Jellyfin.',
-                MalwareRisk: 'Executable files (.exe / .bat / .sh / .cmd / .ps1 / .scr / .msi) sitting in a media folder — almost always malware from a pirated release. The fixer quarantines them to the recycle bin.',
+                MalwareRisk: 'Flags executable or script extensions and non-video disc images for review. It does not detect malware.',
                 LargeTrickplay: 'Scrub-bar preview thumbnails Jellyfin generated as raw JPG. The fixer re-encodes to WebP, typically halving the disk footprint per title with no visible quality loss.',
                 EmbeddedCoverArt: 'Music or audiobook folders where every track has embedded cover art but no folder-level cover.jpg. The fixer extracts one shared cover.jpg (and optionally strips the redundant per-file copies to save space).',
                 OrphanedDebris: 'Empty folders, orphan subtitle sidecars, orphan trickplay folders, orphan metadata whose parent media file no longer exists. The fixer recycles them.',
@@ -322,7 +322,7 @@
                     : (autoSuppressed
                         ? ' title="Stale content is never removed automatically. Choose Remove on each item in Issues to queue it."'
                         : '');
-                return '<div class="mdTaskModes" role="radiogroup"' + tooltip + '>' + opts.map(function (o) {
+                return '<div class="mdTaskModes" role="group" aria-label="Fix mode"' + tooltip + '>' + opts.map(function (o) {
                     var i = o.l.indexOf(' — ');
                     var inner = i < 0 ? deps.esc(o.l) : deps.esc(o.l.slice(0, i)) + '<span class="mdModeHint"> — ' + deps.esc(o.l.slice(i + 3)) + '</span>';
                     return '<button type="button" data-mode="' + o.v + '">' + inner + '</button>';
@@ -725,7 +725,7 @@
                     return '<div class="mdFieldGrid mdFieldGrid-2">' +
                         disposalField('MalwareRisk', 'Suspicious files go to') +
                         '</div>' +
-                        '<span class="mdFieldHint">Flagged files always require approval, even in Automatic — bundled malware in pirated releases can flag on filenames alone, so the fixer never runs on its own.</span>';
+                        '<span class="mdFieldHint">Flagged files always require approval, even in Automatic. A filename alone cannot tell you whether a file contains malware.</span>';
                 }
                 if (key === 'CorruptNfo') {
                     return '<div class="mdFieldGrid mdFieldGrid-2">' +
@@ -1038,7 +1038,9 @@
                 if (!el) return;
                 var mode = el.value;
                 deps.view.querySelectorAll('.mdTask[data-key="' + key + '"] .mdTaskModes button').forEach(function (btn) {
-                    btn.classList.toggle('mdTaskModeActive', btn.getAttribute('data-mode') === mode);
+                    var active = btn.getAttribute('data-mode') === mode;
+                    btn.classList.toggle('mdTaskModeActive', active);
+                    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
                 });
             }
 
@@ -1502,7 +1504,6 @@
                     }
                 });
                 TASK_ORDER.forEach(function (k) {
-                    syncModeSegments(k);
                     applyTaskState(k);
                     updateSummary(k);
                     applyCollapse(k);
@@ -1619,8 +1620,13 @@
                 installUnsavedGuardOnce._installed = true;
                 var form = deps.view.querySelector('#mdSettingsForm');
                 if (form) {
-                    form.addEventListener('input', markSettingsDirty);
-                    form.addEventListener('change', markSettingsDirty);
+                    // Jellyfin's controls also dispatch change events while mounting.
+                    // Only real form edits (or explicit actions below) should block hydration.
+                    var onEdit = function (event) {
+                        if (event.isTrusted) markSettingsDirty();
+                    };
+                    form.addEventListener('input', onEdit);
+                    form.addEventListener('change', onEdit);
                 }
 
             }
@@ -1700,6 +1706,7 @@
                     row.querySelectorAll('.mdLibShortcut').forEach(function (btn) {
                         btn.addEventListener('click', function () {
                             input.value = btn.getAttribute('data-path');
+                            markSettingsDirty();
                             input.dispatchEvent(new Event('change', { bubbles: true }));
                         });
                     });
@@ -1801,7 +1808,21 @@
             // effects (network fetches, one-shot listener installs, dirty-flag reset, load
             // gate flip) live in the calling loadSettings so multiple loadSettings passes
             // (wizard finish, tab re-activation) don't multiply them.
+            function hydrateTaskModes(view, c) {
+                FIX_TYPES.forEach(function (t) {
+                    var saved = String(c[t.mode]).toLowerCase();
+                    var mode = saved === 'off' || saved === '0' ? 'Off'
+                        : saved === 'automatic' || saved === '3' ? 'Automatic' : 'ManualApprove';
+                    if (t.key === 'Duplicate') mode = deps.sanitizeDuplicateModeOnLoad(mode);
+                    if (t.key === 'Stale' && mode === 'Automatic') mode = 'ManualApprove';
+                    view.querySelector('#mdMode' + t.key).value = mode;
+                    syncModeSegments(t.key);
+                    if (t.disposal) view.querySelector('#mdDisposal' + t.key).value = c[t.disposal];
+                });
+            }
+
             function applyConfigToForm(view, c) {
+                hydrateTaskModes(view, c);
                 view.querySelector('#mdKeeperPolicy').value = keeperPresetFromConfig(c.KeeperPolicyOrder);
                 view.querySelector('#mdDryRun').checked = c.DryRun;
                 view.querySelector('#mdPausePlayback').checked = c.PauseDuringPlayback;
@@ -1811,11 +1832,6 @@
                 populateFixWindowSelects();
                 view.querySelector('#mdFixWindowStart').value = c.FixWindowStart || '';
                 view.querySelector('#mdFixWindowEnd').value = c.FixWindowEnd || '';
-                FIX_TYPES.forEach(function (t) {
-                    var mode = t.key === 'Duplicate' ? deps.sanitizeDuplicateModeOnLoad(c[t.mode]) : c[t.mode];
-                    view.querySelector('#mdMode' + t.key).value = mode;
-                    if (t.disposal) view.querySelector('#mdDisposal' + t.key).value = c[t.disposal];
-                });
                 view.querySelector('#mdStaleThresholdDays').value = c.StaleThresholdDays > 0 ? c.StaleThresholdDays : 365;
                 view.querySelector('#mdHeavyTranscodeDays').value = c.HeavyTranscodeLookbackDays > 0 ? c.HeavyTranscodeLookbackDays : 30;
                 view.querySelector('#mdCoverFilename').value = c.EmbeddedCoverFilename || 'cover.jpg';

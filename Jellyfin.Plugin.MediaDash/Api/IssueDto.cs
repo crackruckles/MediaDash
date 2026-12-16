@@ -139,7 +139,9 @@ public sealed class IssueDto
             Type = issue.Type.ToString(),
             Path = issue.Path,
             FileName = System.IO.Path.GetFileName(issue.Path),
-            SuggestedFix = issue.SuggestedFix,
+            SuggestedFix = issue.Type == IssueType.MalwareRisk
+                ? Scanners.SuspiciousFileScanner.DescribeFinding(issue.Path, issue.DetailsJson)
+                : issue.SuggestedFix,
             DetailsJson = issue.DetailsJson,
             SizeSavings = issue.SizeSavings,
             Status = issue.Status.ToString(),

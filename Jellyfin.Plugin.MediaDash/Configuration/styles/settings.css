@@ -463,11 +463,6 @@
     background: var(--md-primary);
     color: var(--md-primary-ink);
 }
-#MediaDashConfigPage .mdTaskModes button.mdTaskModeActive[data-mode="Off"] {
-    background: rgba(255,255,255,.12); color: var(--md-ink);
-}
-#MediaDashConfigPage[data-md-color-scheme="light"] .mdTaskModes button.mdTaskModeActive[data-mode="Off"] { background: rgba(17,24,35,.16); }
-
 /* Chevron: 34px round button on the right, rotates when collapsed. */
 #MediaDashConfigPage .mdTaskChevron {
     font-size: 22px !important;

@@ -18,7 +18,7 @@ public sealed class DiscImageInspectorTests : IDisposable
     public void Dispose() => Directory.Delete(_dir, true);
 
     [Fact]
-    public void FakeEpisodeImage_HoldingAProgram_IsFlaggedAsMalware()
+    public void DiscImageHoldingAProgram_IsFlaggedForReviewWithoutMalwareVerdict()
     {
         var path = Write("MobLand S02E08 1080p WEB H264 - MeGusta.iso", Image(files: ["MOBLAND S02E08 WE DONT TAL.EXE;1"]));
         var contents = DiscImageInspector.Inspect(path);
@@ -28,7 +28,28 @@ public sealed class DiscImageInspectorTests : IDisposable
         var issue = SuspiciousFileScanner.DiscImageIssue(path);
         Assert.NotNull(issue);
         Assert.Contains("MOBLAND S02E08 WE DONT TAL.EXE", issue!.SuggestedFix, StringComparison.Ordinal);
+        Assert.Contains("does not detect malware", issue.SuggestedFix, StringComparison.Ordinal);
         Assert.False(issue.HasBlockingWarnings);
+    }
+
+    [Fact]
+    public void OldExtensionFindingDisplaysTheReasonWithoutRepeatingTheOldVerdict()
+    {
+        var issue = new Data.Issue
+        {
+            Type = Data.IssueType.MalwareRisk,
+            Status = Data.IssueStatus.Queued,
+            Path = "plain-text.EXE",
+            DetailsJson = "{",
+            SuggestedFix = "Almost always malware; delete it."
+        };
+
+        var dto = Api.IssueDto.FromIssue(issue);
+
+        Assert.Contains("filename ends in .exe", dto.SuggestedFix, StringComparison.Ordinal);
+        Assert.Contains("does not detect malware", dto.SuggestedFix, StringComparison.Ordinal);
+        Assert.DoesNotContain(issue.SuggestedFix, dto.SuggestedFix, StringComparison.Ordinal);
+        Assert.Equal("Queued", dto.Status);
     }
 
     [Fact]

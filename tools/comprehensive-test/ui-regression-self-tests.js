@@ -1181,3 +1181,52 @@ test('Settings jump links follow section order before and after filtering', () =
     const matches = new Set(Array.from(rows).filter(row => row.label.toLowerCase().includes('a')).map(row => row.href.slice(1)));
     assert.deepEqual(links(), sections.filter(id => matches.has(id)));
 });
+
+test('saved Settings mode is highlighted on hydration without clicking', () => {
+    const code = source('tabs/settings-tab.js');
+    const field = { value: '' };
+    const buttons = ['Off', 'ManualApprove', 'Automatic'].map(mode => ({
+        mode, attrs: {}, classList: { toggle(name, value) { this[name] = value; } },
+        getAttribute() { return mode; },
+        setAttribute(name, value) { this.attrs[name] = value; }
+    }));
+    const view = { querySelector: () => field, querySelectorAll: () => buttons };
+    const context = { deps: { view }, FIX_TYPES: [{ key: 'Quality', mode: 'QualityFixMode' }] };
+    vm.runInNewContext(code.slice(code.indexOf('function syncModeSegments('), code.indexOf('function applyTaskState(')) +
+        code.slice(code.indexOf('function hydrateTaskModes('), code.indexOf('function applyConfigToForm(')), context);
+    for (const [value, selected] of [['ManualApprove', 'ManualApprove'], ['Automatic', 'Automatic'], ['Off', 'Off'], [3, 'Automatic'], [0, 'Off'], ['DetectOnly', 'ManualApprove']]) {
+        context.hydrateTaskModes(view, { QualityFixMode: value });
+        assert.equal(field.value, selected);
+        assert.deepEqual(buttons.filter(b => b.classList.mdTaskModeActive).map(b => b.mode), [selected]);
+        assert.deepEqual(buttons.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.mode), [selected]);
+    }
+    assert.match(code, /function applyConfigToForm\(view, c\)\s*\{\s*hydrateTaskModes\(view, c\)/);
+    const css = fs.readFileSync(path.join(config, 'styles', 'settings.css'), 'utf8');
+    assert.match(css, /button\.mdTaskModeActive\s*\{[^}]*background: var\(--md-primary\)/);
+    assert.doesNotMatch(css, /mdTaskModeActive\[data-mode="Off"\]/);
+});
+
+test('suspicious-file UI explains the flag is not a malware verdict', () => {
+    assert.match(html, /mdMaintVirusScan[^>]+title="[^"]*not an antivirus scan[^"]*"[^>]*>.*Check for suspicious files/);
+    assert.match(html, /A flag does not mean a file contains malware/);
+    assert.doesNotMatch(source('page-controller.js'), /Virus scan failed/);
+    assert.doesNotMatch(source('tabs/settings-tab.js'), /almost always malware/);
+});
+
+test('Jellyfin mount events do not make Settings look edited', () => {
+    const code = source('tabs/settings-tab.js');
+    const events = {};
+    let edits = 0;
+    const context = { deps: { view: { querySelector: () => ({
+        addEventListener(name, listener) { events[name] = listener; }
+    }) } }, markSettingsDirty() { edits++; } };
+    vm.runInNewContext(code.slice(code.indexOf('function installUnsavedGuardOnce('), code.indexOf('function activateSettings(')), context);
+    context.installUnsavedGuardOnce();
+    events.change({ isTrusted: false });
+    events.input({ isTrusted: false });
+    assert.equal(edits, 0);
+    events.change({ isTrusted: true });
+    events.input({ isTrusted: true });
+    assert.equal(edits, 2);
+    assert.match(code, /input\.value = btn\.getAttribute\('data-path'\);\s*markSettingsDirty\(\)/);
+});

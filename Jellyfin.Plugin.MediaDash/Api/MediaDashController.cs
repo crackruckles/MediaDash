@@ -70,7 +70,7 @@ public class MediaDashController : ControllerBase
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
     /// <param name="appHost">Server application host, used for Jellyfin version in diagnostics.</param>
     /// <param name="subtitleProviders">Registered subtitle providers, used to warn when none are configured.</param>
-    /// <param name="scanners">Registered scanners, used by targeted-scan endpoints like the Maintenance virus scan.</param>
+    /// <param name="scanners">Registered scanners, used by targeted-scan endpoints like the Maintenance suspicious-file check.</param>
     /// <param name="postUpgradeCleanup">The one-shot post-Jellyfin-12 upgrade cleaner.</param>
     /// <param name="libraryGuard">The library boundary guard; used to refuse restores whose stored path escaped the current library set.</param>
     /// <param name="runState">The shared run-state holder (02-A) — used to arm bypass-idle-once and read the fix pause reason.</param>
@@ -340,11 +340,8 @@ public class MediaDashController : ControllerBase
     }
 
     /// <summary>
-    /// Runs just the <see cref="SuspiciousFileScanner"/> — the "virus scan" surfaced in Maintenance.
-    /// Skips the other nine scanners so a user who suspects a pirated release dropped an .exe next to
-    /// a movie can get a fast, targeted answer without waiting through a full library scan. Runs
-    /// inline (not via ITaskManager) because the scanner is filesystem-walking-only and finishes in
-    /// seconds even on large libraries.
+    /// Runs just the <see cref="SuspiciousFileScanner"/> from Maintenance. Checks file extensions
+    /// and disc-image layouts without waiting for a full library scan. It does not detect malware.
     /// </summary>
     /// <returns>Count of MalwareRisk issues detected, and the elapsed milliseconds.</returns>
     [HttpPost("Scan/Suspicious")]

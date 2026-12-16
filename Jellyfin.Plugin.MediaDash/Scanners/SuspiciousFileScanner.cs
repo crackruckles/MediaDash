@@ -15,9 +15,8 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.MediaDash.Scanners;
 
 /// <summary>
-/// Walks the library folder trees looking for executables and scripts. A media library should
-/// contain video, audio, subtitle and artwork files — nothing else. An .exe sitting next to a
-/// movie is almost always malware bundled with a pirated rip, so surface it as a deletion candidate.
+/// Flags executable or script extensions and unexpected disc-image layouts for review.
+/// This is not an antivirus scan.
 /// This scanner ignores the <see cref="BaseItem"/> list entirely because these files are not
 /// indexed by Jellyfin — they live in the folders but never become library items.
 /// </summary>
@@ -97,7 +96,23 @@ public sealed class SuspiciousFileScanner : IScanner
         {
         }
 
-        var programs = contents.Programs.Take(5).ToList();
+        var details = contents.HoldsPrograms
+            ? JsonSerializer.Serialize(new { extension = Path.GetExtension(path).ToLowerInvariant(), discImage = "programs", programs = contents.Programs.Take(5).ToList() })
+            : JsonSerializer.Serialize(new
+            {
+                extension = Path.GetExtension(path).ToLowerInvariant(),
+                discImage = "noVideo",
+                fileCount = contents.FileCount,
+                warnings = new[]
+                {
+                    new IssueWarning
+                    {
+                        Code = "disc-image-no-video",
+                        Blocking = true,
+                        Message = "No DVD or Blu-ray video was found. Check whether this image belongs in your media library before approving removal."
+                    }
+                },
+            });
         return new Issue
         {
             Type = IssueType.MalwareRisk,
@@ -106,28 +121,44 @@ public sealed class SuspiciousFileScanner : IScanner
             Status = IssueStatus.Detected,
             DetectedAtUtc = DateTime.UtcNow,
             SizeSavings = size,
-            DetailsJson = contents.HoldsPrograms
-                ? JsonSerializer.Serialize(new { extension = Path.GetExtension(path).ToLowerInvariant(), discImage = "programs", programs })
-                : JsonSerializer.Serialize(new
-                {
-                    extension = Path.GetExtension(path).ToLowerInvariant(),
-                    discImage = "noVideo",
-                    fileCount = contents.FileCount,
-                    warnings = new[]
-                    {
-                        new IssueWarning
-                        {
-                            Code = "disc-image-no-video",
-                            Blocking = true,
-                            Message = "This disc image holds no DVD or Blu-ray video, so it is probably software or a game rather than media. Approve only if you did not put it here on purpose."
-                        }
-                    }
-                }),
-            SuggestedFix = contents.HoldsPrograms
-                ? "This disc image is not a video: it holds the program file(s) " + string.Join(", ", programs.Select(Path.GetFileName))
-                    + ". Disc images posing as episodes or films are a common way malware spreads. Delete it unless you put it there on purpose; a real copy of the video is a normal video file."
-                : "This disc image holds no DVD or Blu-ray video, so Jellyfin cannot play it. Delete it unless it is software or a game you keep here on purpose."
+            DetailsJson = details,
+            SuggestedFix = DescribeFinding(path, details)
         };
+    }
+
+    internal static string DescribeFinding(string path, string detailsJson)
+    {
+        const string review = "This check does not detect malware. Review the file before deciding whether to remove it.";
+        try
+        {
+            using var details = JsonDocument.Parse(detailsJson);
+            if (details.RootElement.ValueKind == JsonValueKind.Object
+                && details.RootElement.TryGetProperty("discImage", out var discImage) && discImage.ValueKind == JsonValueKind.String)
+            {
+                if (discImage.GetString() == "programs")
+                {
+                    var names = details.RootElement.TryGetProperty("programs", out var programs) && programs.ValueKind == JsonValueKind.Array
+                        ? string.Join(", ", programs.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.String)
+                            .Take(5).Select(entry => Path.GetFileName(entry.GetString())))
+                        : string.Empty;
+                    return "Program files were found in a disc image with no recognised DVD or Blu-ray video"
+                        + (string.IsNullOrWhiteSpace(names) ? ". " : ": " + names + ". ") + review;
+                }
+
+                if (discImage.GetString() == "noVideo")
+                {
+                    return "No recognised DVD or Blu-ray video was found in this disc image. " + review;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Older findings may not have structured details.
+        }
+
+        return IsSuspicious(path)
+            ? $"Flagged because the filename ends in {Path.GetExtension(path).ToLowerInvariant()}, an extension used by programs or scripts. " + review
+            : "This file was flagged by a suspicious-file check. " + review;
     }
 
     /// <inheritdoc />
@@ -144,7 +175,7 @@ public sealed class SuspiciousFileScanner : IScanner
 
     /// <summary>
     /// Walks the library roots for suspicious files. Bypasses the <see cref="FixMode.Off"/> gate that
-    /// <see cref="ScanAsync"/> applies, so the Maintenance "Start virus scan" button can force a
+    /// <see cref="ScanAsync"/> applies, so the Maintenance "Check for suspicious files" button can force a
     /// one-shot scan even when the scheduled task is turned off.
     /// </summary>
     /// <param name="progress">Progress reporter.</param>
@@ -205,6 +236,7 @@ public sealed class SuspiciousFileScanner : IScanner
                     {
                     }
 
+                    var details = JsonSerializer.Serialize(new { extension = Path.GetExtension(path).ToLowerInvariant() });
                     issues.Add(new Issue
                     {
                         Type = Type,
@@ -213,11 +245,8 @@ public sealed class SuspiciousFileScanner : IScanner
                         Status = IssueStatus.Detected,
                         DetectedAtUtc = DateTime.UtcNow,
                         SizeSavings = size,
-                        DetailsJson = JsonSerializer.Serialize(new
-                        {
-                            extension = Path.GetExtension(path).ToLowerInvariant()
-                        }),
-                        SuggestedFix = "Executable file inside a media folder. Almost always malware from a pirated release — delete unless you put it there on purpose."
+                        DetailsJson = details,
+                        SuggestedFix = DescribeFinding(path, details)
                     });
                 }
 

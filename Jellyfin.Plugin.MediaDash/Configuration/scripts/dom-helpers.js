@@ -452,7 +452,7 @@
                 partialEpisodes: 'Updated {0} of {1} episodes. The rest were already changed or are blocked.'
             },
             MalwareRisk: {
-                title: 'Suspicious executables', hint: 'Programs or scripts sitting in a media folder — almost always malware from a pirated release.', color: '#dc2626', icon: 'gpp_bad',
+                title: 'Suspicious files', hint: 'Flagged by file extension or disc-image contents. This is not an antivirus scan.', color: '#dc2626', icon: 'gpp_bad',
                 action: 'Delete this file', actionHint: 'Queues deletion for the next fix run; the file goes to the recycle bin unless you switch it to permanent.', approveAll: 'Delete all {0} suspicious files shown',
                 doRecycle: 'Delete the executable — recoverable from the recycle bin', doPermanent: 'Delete the executable — permanently'
             },

@@ -469,8 +469,8 @@
                         </div>
 
                         <div class="mdWizStep" data-step="11">
-                            <h3><span class="material-icons" style="color:#dc2626;">gpp_bad</span>Suspicious executables</h3>
-                            <p class="mdWizIntro">Walks every ticked library for .exe / .msi / .bat / .ps1 / .jar and other executable extensions that never belong in a media folder. Almost always malware bundled with a pirated release.</p>
+                            <h3><span class="material-icons" style="color:#dc2626;">gpp_bad</span>Suspicious files</h3>
+                            <p class="mdWizIntro">Checks selected libraries for files with executable or script extensions and disc images that do not look like video discs. It does not detect malware.</p>
                             <div class="mdWizGrid">
                                 <div class="selectContainer">
                                     <label class="selectLabel" for="mdWizVirusMode">When a suspicious file is found</label>
@@ -1191,8 +1191,8 @@
                                 <span class="fieldDescription">Brings back the multi-step first-run walkthrough.</span>
                             </div>
                             <div style="margin:.6em 0;display:flex;gap:.6em;align-items:center;flex-wrap:wrap;">
-                                <button is="emby-button" type="button" id="mdMaintVirusScan" class="raised" title="Runs only the suspicious-file scanner: walks each library folder for executables (.exe / .msi / .bat / .ps1 / .sh / …). Bundled malware in pirated releases shows up as MalwareRisk issues in seconds — much faster than a full library scan." style="font-size:80%;"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;margin-right:.3em;">shield</span><span>Start virus scan</span></button>
-                                <span id="mdMaintVirusScanMsg" class="fieldDescription">Walks every library folder for executables and scripts. Anything found lands on the Issues tab as MalwareRisk.</span>
+                                <button is="emby-button" type="button" id="mdMaintVirusScan" class="raised" title="Checks names and disc-image contents for unexpected files. This is not an antivirus scan." style="font-size:80%;"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;margin-right:.3em;">shield</span><span>Check for suspicious files</span></button>
+                                <span id="mdMaintVirusScanMsg" class="fieldDescription">Review flagged files in Issues. A flag does not mean a file contains malware.</span>
                             </div>
                             <div style="margin:.6em 0;display:flex;gap:.6em;align-items:center;flex-wrap:wrap;">
                                 <button is="emby-button" type="button" id="mdMaintV12Migration" class="raised" title="Runs the one-shot post-Jellyfin-12 filesystem cleanup: sweeps orphaned trickplay image folders whose GUID no longer resolves to any BaseItem. Only enabled on Jellyfin 12+ servers." style="font-size:80%;" disabled><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;margin-right:.3em;">upgrade</span><span>Start v12 migration</span></button>
