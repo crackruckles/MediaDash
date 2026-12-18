@@ -183,18 +183,20 @@ public sealed class MediaDashDbTests : IDisposable
         Assert.Single(_db.GetHistory());
     }
 
-    [Fact]
-    public void SchemaMigrationClearsStaleDecodeCache()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(17)]
+    public void SchemaMigrationClearsStaleDecodeCache(int installedVersion)
     {
         _db.StoreDecode("A", 1, 2, "stale error from old check");
         Assert.Equal("stale error from old check", _db.GetCachedDecode("A", 1, 2));
 
-        // Simulate an older-version database by resetting user_version to 0 while the file exists.
+        // Simulate a legacy or immediately preceding database with a cached verdict.
         using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = _dbPath }.ToString()))
         {
             connection.Open();
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = "PRAGMA user_version = 0";
+            cmd.CommandText = installedVersion == 17 ? "PRAGMA user_version = 17" : "PRAGMA user_version = 0";
             cmd.ExecuteNonQuery();
         }
 

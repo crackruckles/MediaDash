@@ -791,7 +791,13 @@ public sealed class FfprobeService
             return false;
         }
 
-        return stderr.Contains("File ended prematurely", StringComparison.Ordinal);
+        return stderr.Contains("File ended prematurely", StringComparison.Ordinal)
+            // MOV/MP4 requested a packet at a missing offset. This is not the benign "Truncating packet" warning.
+            || Regex.IsMatch(
+                stderr,
+                @"^\[(?:in#\d+/)?mov,mp4[^\r\n\]]*\] \[error\] stream \d+, offset 0x[0-9a-fA-F]+: partial file\r?$",
+                RegexOptions.Multiline | RegexOptions.CultureInvariant,
+                TimeSpan.FromSeconds(1));
     }
 
     // ffmpeg's -stats output prints progress lines like:

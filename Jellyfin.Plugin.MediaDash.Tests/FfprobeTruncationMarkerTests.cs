@@ -81,6 +81,16 @@ public sealed class FfprobeTruncationMarkerTests
         Assert.False(FfprobeService.HasTruncationMarker("[matroska @ 0x1234] Truncating packet of size 4096"));
     }
 
+    [Theory]
+    [InlineData("[mov,mp4,m4a,3gp,3g2,mj2 @ 0000027e05772440] [error] stream 1, offset 0xecd60: partial file", true)]
+    [InlineData("[in#0/mov,mp4,m4a,3gp,3g2,mj2 @ 000001357fcf5c80] [error] stream 1, offset 0xecd63: partial file", true)]
+    [InlineData("[in#0/mov,mp4 @ 0x1] [warning] corrupt input packet in stream 0", false)]
+    [InlineData("[info] title : stream 1, offset 0xecd60: partial file", false)]
+    public void Mp4PartialFileRequiresAnExplicitDemuxerError(string stderr, bool expected)
+    {
+        Assert.Equal(expected, FfprobeService.HasTruncationMarker(stderr + "\r\n"));
+    }
+
     [Fact]
     public void EmptyStderr_IsNotTruncation()
     {

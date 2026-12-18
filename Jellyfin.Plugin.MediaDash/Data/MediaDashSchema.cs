@@ -52,7 +52,8 @@ internal static class MediaDashSchema
     //     CreateTables on every boot; no data migration.
     // v17: tvdb_episode_guides — cached TVDb episode lists used to check duplicate episodes.
     //     Created by CreateTables; no data migration.
-    public const int Version = 17;
+    // v18: expire previous video decode verdicts after recognizing partial MOV/MP4 files.
+    public const int Version = 18;
 
     // Sentinel stored in restored_paths.type when the restore came from a manifest-only bin entry
     // (RecycleBin/Items/Restore). We don't know which IssueType triggered the original recycle in
@@ -476,6 +477,13 @@ internal static class MediaDashSchema
             invalidate.Parameters.AddWithValue("@playability", (int)IssueType.Playability);
             invalidate.Parameters.AddWithValue("@detected", (int)IssueStatus.Detected);
             invalidate.Parameters.AddWithValue("@queued", (int)IssueStatus.Queued);
+            invalidate.ExecuteNonQuery();
+        }
+
+        if (current < 18)
+        {
+            using var invalidate = connection.CreateCommand();
+            invalidate.CommandText = "DELETE FROM decode_cache";
             invalidate.ExecuteNonQuery();
         }
 
