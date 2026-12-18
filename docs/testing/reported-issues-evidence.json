@@ -24,8 +24,8 @@
   },
   "cases": {
     "issue-89": {
-      "artifact": "docs/testing/reported-issues-evidence/issue-89-20261204-rc2.json",
-      "sha256": "0e10329cede8b31b712341b287df19cb3e31cd32badb02f2ea0219a5373e8697"
+      "artifact": "docs/testing/reported-issues-evidence/issue-89-20261218-8c67f4d.json",
+      "sha256": "725af209b3f8cd767bc2cbda74440b4b84cf9e2b0975d914ed81177aa3baf9cc"
     },
     "issue-80": {
       "artifact": "docs/testing/reported-issues-evidence/issue-80-20261218-8c67f4d.json",

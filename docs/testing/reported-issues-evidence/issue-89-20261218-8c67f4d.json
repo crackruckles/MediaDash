@@ -1,0 +1,37 @@
+{
+  "caseId": "issue-89",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "environment": "Isolated Windows VM113; real Windows SMB over loopback UNC, Jellyfin and named test methods as Network Service. Not physical QNAP/DSM/TrueNAS.",
+  "checks": [
+    {
+      "name": "Both ReportedUncAcceptanceTests execute as Network Service",
+      "passed": true,
+      "skipped": false,
+      "observed": "Issue89_BothSpaceGuardsMeasureAnExistingUncFileAndPreserveItsBytes, Issue91_RealUncCapacityReachesTheOverviewRows. The unchanged test methods were invoked directly against the exact candidate DLL; no skipped cases."
+    },
+    {
+      "name": "Actual UNC workflow re-encodes and restores",
+      "passed": true,
+      "skipped": false,
+      "observed": "The owned live Jellyfin instance re-encoded generated 720p H.264 to 360p over SMB, verified strict decode, recycled the exact original, and restored the exact original via History."
+    },
+    {
+      "name": "Measured low space preserves source",
+      "passed": true,
+      "skipped": false,
+      "observed": "At 1,048,576 bytes free for a 4,583,379-byte fixture the live workflow explicitly refused; original SHA-256 was unchanged and no successful fix was reported."
+    },
+    {
+      "name": "Golden VM restored and stopped",
+      "passed": true,
+      "skipped": false,
+      "observed": "Each owned replay confirmed snapshot restoration and shutdown."
+    }
+  ],
+  "rawEvidenceSha256": {
+    "unc-external/run-20261218-193908/result.json": "e24cd66194f3adfb319b9799859d23053da6bfda7d6dd0f2394a6bc58b7b725a",
+    "smb-reencode-20261218-185051/result.json": "961b4c83ee1ef25170a0e68335c11cad46328b5dfa686ad86c865ea2cc27d9c4",
+    "smb-final-low-20261218-185335/result.json": "209df87930eaa68b484cf04734c92531557732a264c01b792c84d58fea52a1b5"
+  }
+}
