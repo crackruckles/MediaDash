@@ -82,6 +82,10 @@
     "issue-43": {
       "artifact": "docs/testing/reported-issues-evidence/issue-43-20261110.json",
       "sha256": "c5fdea7712cfe606268e7e9c1ea41e95e16b1561d6e1b2ed2c8fd112cb936944"
+    },
+    "nas-protected-subtrees": {
+      "artifact": "docs/testing/reported-issues-evidence/nas-protected-subtrees-20261218-8c67f4d.json",
+      "sha256": "7d24e9953e2b318d4340c72e02dc3f6758b1ac70352ac241f3ce5b21660fe99c"
     }
   }
 }

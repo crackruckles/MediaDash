@@ -1,0 +1,47 @@
+{
+  "caseId": "nas-protected-subtrees",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "environment": "Windows localhost Jellyfin 12.0.0. Simulated reserved Synology and TrueNAS paths containing only generated media. This proves path policy, not physical appliance, mount persistence, or real disconnect behavior.",
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "rawRunSha256": "47baa8a05b0f0573c2d6eebc904034f28ee1d619d8d50c5b2e000965a3548c24",
+  "checks": [
+    {
+      "name": "no-protected-parent-move-or-purge",
+      "passed": true,
+      "skipped": false,
+      "observed": [
+        "all protected payloads and real companions byte-identical",
+        "no alternate destination folders created",
+        "protected parents no longer offered or queued after rescan"
+      ]
+    },
+    {
+      "name": "stale-and-manual-actions-refused",
+      "passed": true,
+      "skipped": false,
+      "observed": [
+        "pre-rescan stale approval refused",
+        "post-rescan stale approval refused",
+        "stale queued parent preserved with explicit refusal",
+        "ScopeSnapshot Delete blocked",
+        "ScopeSnapshot Copy blocked",
+        "ScopeSnapshot Move blocked",
+        "ScopeSnapshot Rename blocked",
+        "ScopeRecycle Delete blocked",
+        "ScopeRecycle Copy blocked",
+        "ScopeRecycle Move blocked",
+        "ScopeRecycle Rename blocked"
+      ]
+    },
+    {
+      "name": "normal-sidecars-and-thumbnail-controls",
+      "passed": true,
+      "skipped": false,
+      "observed": [
+        "protected ancestors and real companions not detected",
+        "thumbnail-only folder detected",
+        "thumbnail-only control recycled"
+      ]
+    }
+  ]
+}
