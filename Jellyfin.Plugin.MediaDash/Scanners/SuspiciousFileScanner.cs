@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.MediaDash.Configuration;
 using Jellyfin.Plugin.MediaDash.Data;
 using Jellyfin.Plugin.MediaDash.Fixers;
+using Jellyfin.Plugin.MediaDash.Probing;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Logging;
@@ -81,6 +84,7 @@ public sealed class SuspiciousFileScanner : IScanner
     /// <returns>The finding, or null when the image looks like a real disc or cannot be read.</returns>
     internal static Issue? DiscImageIssue(string path)
     {
+        var observed = ReadIdentity(path);
         var contents = DiscImageInspector.Inspect(path);
         if (!contents.HoldsPrograms && !contents.HoldsNoVideo)
         {
@@ -113,6 +117,7 @@ public sealed class SuspiciousFileScanner : IScanner
                     }
                 },
             });
+        details = AttachIdentity(details, observed == ReadIdentity(path) ? observed : null);
         return new Issue
         {
             Type = IssueType.MalwareRisk,
@@ -124,6 +129,61 @@ public sealed class SuspiciousFileScanner : IScanner
             DetailsJson = details,
             SuggestedFix = DescribeFinding(path, details)
         };
+    }
+
+    internal static string? ReadIdentity(string path)
+    {
+        try
+        {
+            if (!PhysicalFileIdentity.TryRead(path, out var identity) || identity.IsReparsePoint
+                || identity.LinkCount != 1 || identity.FileId == 0)
+            {
+                return null;
+            }
+
+            var info = new FileInfo(path);
+            var length = info.Length;
+            var modified = info.LastWriteTimeUtc.Ticks;
+            var created = info.CreationTimeUtc.Ticks;
+            return PhysicalFileIdentity.TryRead(path, out var current) && current.Equals(identity)
+                && !current.IsReparsePoint && current.LinkCount == 1
+                ? string.Create(CultureInfo.InvariantCulture, $"{identity.Volume}:{identity.FileId}:{length}:{modified}:{created}")
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    internal static string? ReadScanIdentity(string detailsJson)
+    {
+        try
+        {
+            using var details = JsonDocument.Parse(detailsJson);
+            return details.RootElement.ValueKind == JsonValueKind.Object
+                && details.RootElement.TryGetProperty("scanIdentity", out var identity)
+                && identity.ValueKind == JsonValueKind.String ? identity.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string AttachIdentity(string details, string? identity)
+    {
+        var document = JsonNode.Parse(details)!.AsObject();
+        if (identity is null)
+        {
+            document["fixerAvailable"] = false;
+        }
+        else
+        {
+            document["scanIdentity"] = identity;
+        }
+
+        return document.ToJsonString();
     }
 
     internal static string DescribeFinding(string path, string detailsJson)
@@ -236,7 +296,7 @@ public sealed class SuspiciousFileScanner : IScanner
                     {
                     }
 
-                    var details = JsonSerializer.Serialize(new { extension = Path.GetExtension(path).ToLowerInvariant() });
+                    var details = AttachIdentity(JsonSerializer.Serialize(new { extension = Path.GetExtension(path).ToLowerInvariant() }), ReadIdentity(path));
                     issues.Add(new Issue
                     {
                         Type = Type,

@@ -299,8 +299,8 @@ public sealed class OrphanMetadataSafetyTests : IDisposable
         if (mode == "new-art") File.WriteAllText(Path.Combine(release, "logo.jpg"), "new unique art");
         if (mode == "identity-changed") File.WriteAllText(Path.Combine(release, "tvshow.nfo"), "<tvshow><id>123</id></tvshow>");
         var result = await Fixer().FixAsync(issue, null, default);
-        var preserve = mode is "new-media" or "unique-art" or "unknown-file" or "unrelated-thumbnail" or "unrelated-nfo" or "identity-changed" or "suffix-thumbnail";
-        if (mode == "identity-changed") Assert.Equal(FixReason.SourceChanged, result.Reason);
+        var preserve = mode is "new-media" or "new-art" or "unique-art" or "unknown-file" or "unrelated-thumbnail" or "unrelated-nfo" or "identity-changed" or "suffix-thumbnail";
+        if (mode is "identity-changed" or "new-art") Assert.Equal(FixReason.SourceChanged, result.Reason);
         else if (preserve) Assert.Equal(FixReason.NothingToRemove, result.Reason);
         else Assert.True(result.Success, result.Message);
         Assert.Equal(preserve, Directory.Exists(release));

@@ -213,6 +213,34 @@ public sealed class DatabaseIntegrityTests : IDisposable
         Assert.Null(DatabaseIntegrity.Current);
     }
 
+    [Theory]
+    [InlineData(IssueType.MalwareRisk)]
+    [InlineData(IssueType.OrphanedDebris)]
+    public void StartupClearsLegacyRemovalApprovalsButKeepsDismissedFindings(IssueType type)
+    {
+        var db = new MediaDashDb(DbPath);
+        var queuedPath = Path.Combine(_dir.FullName, "legacy");
+        var detectedPath = Path.Combine(_dir.FullName, "detected");
+        var ignoredPath = Path.Combine(_dir.FullName, "ignored");
+        db.ReplaceDetectedIssues(type, new[] { queuedPath, detectedPath, ignoredPath }.Select(path => new Issue
+        {
+            Type = type,
+            Path = path,
+            DetailsJson = "{}",
+            DetectedAtUtc = DateTime.UtcNow
+        }).ToArray());
+
+        var legacy = db.GetIssues(type).Single(issue => issue.Path == queuedPath);
+        var ignored = db.GetIssues(type).Single(issue => issue.Path == ignoredPath);
+        Assert.Single(db.BulkUpdateOpenIssueStatus([legacy.Id], IssueStatus.Queued));
+        Assert.Single(db.BulkUpdateOpenIssueStatus([ignored.Id], IssueStatus.Dismissed));
+
+        var reopened = new MediaDashDb(DbPath);
+        var remaining = Assert.Single(reopened.GetIssues(type));
+        Assert.Equal(ignoredPath, remaining.Path);
+        Assert.Equal(IssueStatus.Dismissed, remaining.Status);
+    }
+
     private void CreateWithIssues(int count)
     {
         var db = new MediaDashDb(DbPath);

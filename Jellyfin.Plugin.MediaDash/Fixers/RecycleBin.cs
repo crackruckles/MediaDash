@@ -18,6 +18,7 @@ public sealed class RecycleBin
 {
     /// <summary>Marker written into every newly-created MediaDash recycle batch.</summary>
     internal const string OwnershipMarkerFileName = ".mediadash-owned-v1";
+    private const string VerifiedOwnershipMarker = "MediaDash verified ownership v2";
 
     // Per-batch sidecar that remembers where each recycled file came from. UTF-8, one absolute path
     // per line, one line per file in the batch — the order matches Directory.EnumerateFiles's listing.
@@ -350,7 +351,7 @@ public sealed class RecycleBin
                 DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture)
                     + "-" + Guid.NewGuid().ToString("N")[..8]);
             Directory.CreateDirectory(folder);
-            RecycleRenameJournal.WriteNewDurable(Path.Combine(folder, OwnershipMarkerFileName), []);
+            RecycleRenameJournal.WriteNewDurable(Path.Combine(folder, OwnershipMarkerFileName), System.Text.Encoding.UTF8.GetBytes(VerifiedOwnershipMarker));
             AppendOriginManifest(folder, path);
             target = Path.Combine(folder, basename);
             RenameJournaled(path, folder, path, target, sourceIsDir, holdAfterSuccess: holdAfterSuccess);
@@ -510,11 +511,7 @@ public sealed class RecycleBin
 
         try
         {
-            var marker = Path.Combine(full, OwnershipMarkerFileName);
-            if (!File.Exists(marker))
-            {
-                File.Create(marker).Dispose();
-            }
+            WriteVerifiedOwnership(full);
 
             _logger.LogInformation("Adopted legacy recycle batch {Batch} into the managed bin", full);
             return true;
@@ -1235,7 +1232,7 @@ public sealed class RecycleBin
             {
                 lock (RenameJournalGate)
                 {
-                    if (!BatchNeedsReview(dir, _defaultRoot) && Directory.GetLastWriteTimeUtc(dir) < cutoff)
+                    if (IsOwnedBatchDirectory(dir) && !LibraryGuard.HasReparsePoints(dir) && Directory.GetLastWriteTimeUtc(dir) < cutoff)
                     {
                         Scanners.LinuxMountBoundaries.RequireOwnedDirectoryAction(dir, Path.GetDirectoryName(dir)!);
                         Directory.Delete(dir, recursive: true);
@@ -1338,7 +1335,7 @@ public sealed class RecycleBin
     /// <summary>
     /// Returns whether a recycle batch has durable MediaDash ownership evidence. Unmarked legacy
     /// batches remain eligible only when they are direct children of the plugin's dedicated default
-    /// recycle root; custom roots require the marker so lookalike user folders are never deleted.
+    /// recycle root; custom roots require verified ownership; an older marker alone is not enough.
     /// </summary>
     /// <param name="path">Candidate batch directory.</param>
     /// <param name="defaultRoot">The plugin's dedicated default recycle root.</param>
@@ -1356,17 +1353,66 @@ public sealed class RecycleBin
 
         try
         {
-            if (File.Exists(Path.Combine(path, OwnershipMarkerFileName)))
+            var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
+            if (parent is not null && PathsEqual(parent, defaultRoot))
             {
                 return true;
             }
 
-            var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
-            return parent is not null && PathsEqual(parent, defaultRoot);
+            var marker = Path.Combine(path, OwnershipMarkerFileName);
+            if (!File.Exists(marker) || LibraryGuard.HasReparsePoints(marker))
+            {
+                return false;
+            }
+
+            // Older automatic adoption wrote the same empty marker as a real recycle operation.
+            // Keep those folders out of purge unless the original-path manifest corroborates ownership.
+            if (new FileInfo(marker).Length == VerifiedOwnershipMarker.Length
+                && string.Equals(File.ReadAllText(marker), VerifiedOwnershipMarker, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            var manifest = Path.Combine(path, OriginManifestFileName);
+            return File.Exists(manifest) && !LibraryGuard.HasReparsePoints(manifest)
+                && ReadOriginManifest(path).Any(origin => Path.IsPathFullyQualified(origin)
+                    && Path.GetFileName(origin) is { Length: > 0 } name && name is not "." and not ".."
+                    && (File.Exists(Path.Combine(path, name)) || Directory.Exists(Path.Combine(path, name))));
         }
-        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return false;
+        }
+    }
+
+    [SuppressMessage(
+        "Security",
+        "CA3003:Review code for file path injection vulnerabilities",
+        Justification = "Callers require a canonical, batch-shaped direct child of the configured root; marker ancestry is checked before writing.")]
+    private static void WriteVerifiedOwnership(string batch)
+    {
+        var marker = Path.Combine(batch, OwnershipMarkerFileName);
+        if (LibraryGuard.HasReparsePointAncestor(marker))
+        {
+            throw new IOException("Cannot verify recycle ownership through a symbolic link or junction.");
+        }
+
+        if (File.Exists(marker) && new FileInfo(marker).Length == VerifiedOwnershipMarker.Length
+            && string.Equals(File.ReadAllText(marker), VerifiedOwnershipMarker, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var stagedMarker = marker + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        RecycleRenameJournal.WriteNewDurable(stagedMarker, System.Text.Encoding.UTF8.GetBytes(VerifiedOwnershipMarker));
+        try
+        {
+            // Replace the directory entry rather than writing through an old marker.
+            File.Move(stagedMarker, marker, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(stagedMarker);
         }
     }
 
@@ -1387,7 +1433,7 @@ public sealed class RecycleBin
             }
 
             var batch = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(recyclePath)));
-            if (batch is null || !IsMediaDashBatchName(batch) || RecycleRenameJournal.HasPending(batch))
+            if (batch is null || !IsMediaDashBatchName(batch) || RecycleRenameJournal.HasPending(batch) || LibraryGuard.HasReparsePoints(batch))
             {
                 return false;
             }
@@ -1398,11 +1444,7 @@ public sealed class RecycleBin
                 return false;
             }
 
-            var marker = Path.Combine(batch, OwnershipMarkerFileName);
-            if (!File.Exists(marker))
-            {
-                File.Create(marker).Dispose();
-            }
+            WriteVerifiedOwnership(batch);
 
             return true;
         }
@@ -1815,30 +1857,6 @@ public sealed class RecycleBin
                 if (TryAdoptLegacyBatch(recyclePath, root))
                 {
                     _logger.LogInformation("Verified legacy recycle batch referenced by history for {RecyclePath}", recyclePath);
-                }
-            }
-
-            foreach (var candidate in Directory.GetDirectories(root).Where(IsMediaDashBatchName))
-            {
-                var marker = Path.Combine(candidate, OwnershipMarkerFileName);
-                if (File.Exists(marker))
-                {
-                    continue;
-                }
-
-                // The 28-char yyyyMMdd-HHmmss-fff-<8hex> shape is strict enough that a
-                // non-MediaDash folder collision is practically impossible; users landing here
-                // asked for auto-adoption instead of a per-batch review workflow. Write the
-                // marker so the batch is listed, purged on schedule, and restorable from the UI.
-                try
-                {
-                    File.Create(marker).Dispose();
-                    _logger.LogInformation("Auto-adopted legacy recycle batch {Batch} into the managed bin", candidate);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    _logger.LogWarning(ex, "Could not auto-adopt legacy recycle batch {Batch}", candidate);
-                    Api.Diagnostics.Record("RecycleBin.LegacyMigrationFailed", "A recycle bin folder from an older MediaDash version ('" + candidate + "') could not be taken over, so it will not be listed or emptied automatically. To fix this, create an empty file named '" + OwnershipMarkerFileName + "' inside it. Details: " + ex.Message);
                 }
             }
         }

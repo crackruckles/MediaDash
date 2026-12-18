@@ -71,11 +71,11 @@ public sealed class OrphanCleanupFixer : IFixer
         switch (kind)
         {
             case OrphanCleanupScanner.KindEmptyFolder:
-                return Task.FromResult(RemoveEmptyFolder(issue));
+                return Task.FromResult(RemoveEmptyFolder(issue, cancellationToken));
             case OrphanCleanupScanner.KindOrphanSubtitle:
-                return Task.FromResult(RemoveOrphanSubtitle(issue));
+                return Task.FromResult(RemoveOrphanSubtitle(issue, cancellationToken));
             case OrphanCleanupScanner.KindOrphanTrickplay:
-                return Task.FromResult(RemoveOrphanTrickplay(issue));
+                return Task.FromResult(RemoveOrphanTrickplay(issue, cancellationToken));
             case OrphanCleanupScanner.KindOrphanMetadata:
                 return Task.FromResult(RemoveOrphanMetadata(issue, cancellationToken));
             case OrphanCleanupScanner.KindGroupedLeftover:
@@ -124,7 +124,7 @@ public sealed class OrphanCleanupFixer : IFixer
         }
     }
 
-    private FixResult RemoveEmptyFolder(Issue issue)
+    private FixResult RemoveEmptyFolder(Issue issue, CancellationToken cancellationToken)
     {
         if (!_libraryGuard.IsInsideLibrary(issue.Path))
         {
@@ -141,7 +141,7 @@ public sealed class OrphanCleanupFixer : IFixer
             return FixResult.NoChange(FixReason.NothingToRemove, "The folder could not be confirmed free of media, companion files, or protected system entries. It was left in place.");
         }
 
-        return DisposeOfPath(issue, isDirectory: true, verb: "empty folder");
+        return DisposeOfPath(issue, isDirectory: true, verb: "empty folder", cancellationToken: cancellationToken);
     }
 
     private FixResult RemoveGroupedLeftover(Issue issue, CancellationToken cancellationToken)
@@ -201,7 +201,7 @@ public sealed class OrphanCleanupFixer : IFixer
         return DisposeOfPath(issue, isDirectory: true, verb: "leftover folder", recycleOnly: untracked, cancellationToken: cancellationToken);
     }
 
-    private FixResult RemoveOrphanSubtitle(Issue issue)
+    private FixResult RemoveOrphanSubtitle(Issue issue, CancellationToken cancellationToken)
     {
         if (!_libraryGuard.IsInsideLibrary(issue.Path))
         {
@@ -218,10 +218,10 @@ public sealed class OrphanCleanupFixer : IFixer
             return FixResult.NoChange(FixReason.NothingToRemove, "Nothing to remove any more — a companion video appeared next to \"" + Path.GetFileName(issue.Path) + "\" after the scan.");
         }
 
-        return DisposeOfPath(issue, isDirectory: false, verb: "orphan subtitle");
+        return DisposeOfPath(issue, isDirectory: false, verb: "orphan subtitle", cancellationToken: cancellationToken);
     }
 
-    private FixResult RemoveOrphanTrickplay(Issue issue)
+    private FixResult RemoveOrphanTrickplay(Issue issue, CancellationToken cancellationToken)
     {
         if (!_libraryGuard.IsInsideLibrary(issue.Path))
         {
@@ -238,7 +238,7 @@ public sealed class OrphanCleanupFixer : IFixer
             return FixResult.NoChange(FixReason.NothingToRemove, "Nothing to remove any more — the companion video reappeared next to \"" + Path.GetFileName(issue.Path) + "\" after the scan.");
         }
 
-        return DisposeOfPath(issue, isDirectory: true, verb: "orphan trickplay folder");
+        return DisposeOfPath(issue, isDirectory: true, verb: "orphan trickplay folder", cancellationToken: cancellationToken);
     }
 
     private FixResult RemoveOrphanMetadata(Issue issue, CancellationToken cancellationToken)
@@ -320,6 +320,11 @@ public sealed class OrphanCleanupFixer : IFixer
         if (isDirectory && SystemFolderFilter.ContainsProtectedEntries(issue.Path, cancellationToken))
         {
             return ProtectDirectory();
+        }
+
+        if (!metadataIdentity.HasValue && !OrphanRemovalObservation.IsCurrent(issue, cancellationToken))
+        {
+            return FixResult.Fail(FixReason.SourceChanged, "MediaDash could not verify that these leftovers still match the scan. Nothing was removed. Run a fresh scan before removing them.");
         }
 
         // Inferred leftovers can contain different artwork; retain a recoverable copy.

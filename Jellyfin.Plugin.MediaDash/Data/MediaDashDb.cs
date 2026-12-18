@@ -188,16 +188,23 @@ public sealed class MediaDashDb
         // Clear only open findings; preserve ignored decisions and fix/restore history.
         var detected = new List<long>();
         var queued = new List<long>();
-        foreach (var type in new[] { IssueType.Duplicate, IssueType.HeavyTranscode, IssueType.FailedTranscode })
+        foreach (var type in new[] { IssueType.Duplicate, IssueType.HeavyTranscode, IssueType.FailedTranscode, IssueType.MalwareRisk, IssueType.OrphanedDebris })
         {
             foreach (var status in new[] { IssueStatus.Detected, IssueStatus.Queued })
             {
                 var target = status == IssueStatus.Queued ? queued : detected;
                 foreach (var issue in _issues.GetIssues(type, status))
                 {
-                    if (!(type == IssueType.Duplicate
-                        ? HasCurrentDuplicateEvidence(issue.DetailsJson)
-                        : TranscodeFixer.HasCurrentLogClassification(issue.DetailsJson)))
+                    var currentEvidence = type switch
+                    {
+                        IssueType.Duplicate => HasCurrentDuplicateEvidence(issue.DetailsJson),
+                        IssueType.MalwareRisk => issue.IsReportOnly || Scanners.SuspiciousFileScanner.ReadScanIdentity(issue.DetailsJson) is not null,
+                        IssueType.OrphanedDebris => issue.IsReportOnly
+                            || OrphanCleanupFixer.ReadKind(issue.DetailsJson) == Scanners.OrphanCleanupScanner.KindOrphanMetadata
+                            || OrphanRemovalObservation.ReadDigest(issue.DetailsJson) is not null,
+                        _ => TranscodeFixer.HasCurrentLogClassification(issue.DetailsJson),
+                    };
+                    if (!currentEvidence)
                     {
                         target.Add(issue.Id);
                     }

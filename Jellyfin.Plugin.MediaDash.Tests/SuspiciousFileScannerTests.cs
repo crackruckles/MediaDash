@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using Jellyfin.Plugin.MediaDash.Scanners;
 using Xunit;
 
@@ -5,6 +7,41 @@ namespace Jellyfin.Plugin.MediaDash.Tests;
 
 public sealed class SuspiciousFileScannerTests
 {
+    [Fact]
+    public void RecordedIdentityIsStableForUnchangedFileAndInvalidAfterEdit()
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "original fixture");
+            var observed = SuspiciousFileScanner.ReadIdentity(path);
+            Assert.NotNull(observed);
+            Assert.Equal(observed, SuspiciousFileScanner.ReadIdentity(path));
+
+            File.AppendAllText(path, " changed");
+            Assert.NotEqual(observed, SuspiciousFileScanner.ReadIdentity(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("{")]
+    [InlineData("{\"scanIdentity\":null}")]
+    public void MissingOrMalformedEvidenceDoesNotSupplyIdentity(string json)
+    {
+        Assert.Null(SuspiciousFileScanner.ReadScanIdentity(json));
+    }
+
     [Theory]
     [InlineData("/movies/rip/setup.exe")]
     [InlineData("C:\\Media\\Show\\install.MSI")]

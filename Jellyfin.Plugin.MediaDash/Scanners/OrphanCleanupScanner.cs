@@ -202,10 +202,19 @@ public sealed class OrphanCleanupScanner : IScanner
             progress.Report((i + 1) * 100.0 / Math.Max(passes.Count, 1));
         }
 
-        progress.Report(100);
         _logger.LogInformation("OrphanCleanupScanner: {Count} orphan(s) across {Passes} pass(es).", issues.Count, passes.Count);
         var currentReservations = _moves?.CaptureReservations();
-        return Task.FromResult<IReadOnlyList<Issue>>(currentReservations is null ? issues : issues.Where(issue => !currentReservations.Value.Path(issue.Path) && !currentReservations.Value.Item(issue.ItemId)).ToList());
+        var findings = currentReservations is null ? issues : issues.Where(issue => !currentReservations.Value.Path(issue.Path) && !currentReservations.Value.Item(issue.ItemId)).ToList();
+        foreach (var issue in findings)
+        {
+            if (OrphanCleanupFixer.ReadKind(issue.DetailsJson) != KindOrphanMetadata)
+            {
+                OrphanRemovalObservation.Attach(issue, cancellationToken);
+            }
+        }
+
+        progress.Report(100);
+        return Task.FromResult<IReadOnlyList<Issue>>(findings);
     }
 
     /// <summary>
@@ -259,8 +268,14 @@ public sealed class OrphanCleanupScanner : IScanner
         }
 
         DetectUntrackedGroupedLeftovers(libraryLocations, issues, reserved, cancellationToken);
-        return issues.Where(issue => OrphanCleanupFixer.ReadKind(issue.DetailsJson) == KindGroupedLeftover
+        var findings = issues.Where(issue => OrphanCleanupFixer.ReadKind(issue.DetailsJson) == KindGroupedLeftover
             && ReadMaster(issue.DetailsJson) is { } master && Filled(master)).ToList();
+        foreach (var issue in findings)
+        {
+            OrphanRemovalObservation.Attach(issue, cancellationToken);
+        }
+
+        return findings;
     }
 
     private static string? ReadMaster(string? detailsJson)

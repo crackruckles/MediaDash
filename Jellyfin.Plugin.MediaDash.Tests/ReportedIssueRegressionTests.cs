@@ -158,10 +158,12 @@ public sealed class ReportedIssueRegressionTests : IDisposable
         var library = Library();
         var paths = Proxy<IApplicationPaths>((method, _) => method.Name == "get_DataPath" ? _root : null);
         var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History, library);
-        _db.ReplaceDetectedIssues(IssueType.OrphanedDebris, [new Issue
+        var finding = new Issue
         {
             Type = IssueType.OrphanedDebris, Path = debris, DetailsJson = "{\"kind\":\"EmptyFolder\"}", DetectedAtUtc = DateTime.UtcNow
-        }]);
+        };
+        OrphanRemovalObservation.Attach(finding, CancellationToken.None);
+        _db.ReplaceDetectedIssues(IssueType.OrphanedDebris, [finding]);
         await RunMetadataTask(library, new OrphanCleanupFixer(new LibraryGuard(library), bin, NullLogger<OrphanCleanupFixer>.Instance), bin: bin);
         Assert.False(Directory.Exists(debris));
         Assert.Equal(IssueStatus.Fixed, Assert.Single(_db.GetIssues(IssueType.OrphanedDebris)).Status);

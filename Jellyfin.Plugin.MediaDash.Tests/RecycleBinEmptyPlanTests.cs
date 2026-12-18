@@ -43,6 +43,10 @@ public sealed class RecycleBinEmptyPlanTests : IDisposable
         var defaultLegacy = Batch(defaultRoot, "20260701-010101-001", bytes: 5);
         var oldNewFormat = Batch(old, "20260901-090909-999-deadbeef", bytes: 7);
         var lookalike = Batch(old, "20260902-090909-999-cafef00d", bytes: 9);
+        var ambiguousOldMarker = Batch(current, "20260903-090909-999-cafef00d", bytes: 11);
+        File.WriteAllBytes(Path.Combine(ambiguousOldMarker, RecycleBin.OwnershipMarkerFileName), []);
+        var unmatchedManifest = Batch(current, "20260904-090909-999-cafef00d", marker: true);
+        File.WriteAllText(Path.Combine(unmatchedManifest, RecycleBin.OriginManifestFileName), Path.Combine(current, "missing.bin"));
         Directory.CreateDirectory(Path.Combine(current, "Not a batch"));
 
         var history = new[]
@@ -61,10 +65,12 @@ public sealed class RecycleBinEmptyPlanTests : IDisposable
         Assert.Contains(oldNewFormat, all);
         Assert.DoesNotContain(legacyUnreferenced, all);
         Assert.DoesNotContain(lookalike, all);
+        Assert.DoesNotContain(ambiguousOldMarker, all);
+        Assert.DoesNotContain(unmatchedManifest, all);
         Assert.Equal(3, plan.Count);
 
         var cur = Assert.Single(plan, l => l.IsCurrent);
-        Assert.Equal(30, cur.SizeBytes);
+        Assert.Equal(30 + new FileInfo(Path.Combine(owned, RecycleBin.OriginManifestFileName)).Length, cur.SizeBytes);
         Assert.Equal(2, cur.Batches.Count);
     }
 
@@ -101,6 +107,7 @@ public sealed class RecycleBinEmptyPlanTests : IDisposable
         if (marker)
         {
             File.WriteAllBytes(Path.Combine(batch, RecycleBin.OwnershipMarkerFileName), []);
+            File.WriteAllText(Path.Combine(batch, RecycleBin.OriginManifestFileName), Path.Combine(root, "source", "file.bin"));
         }
 
         return batch;

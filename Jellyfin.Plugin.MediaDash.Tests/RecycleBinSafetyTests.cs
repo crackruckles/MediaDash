@@ -27,11 +27,13 @@ public class RecycleBinSafetyTests
     }
 
     [Fact]
-    public void MarkedBatchInCustomRootIsOwned()
+    public void LegacyMarkedBatchWithMatchingManifestIsOwned()
     {
         using var directories = new TemporaryDirectories();
         var batch = directories.CreateBatch(directories.CustomRoot);
-        File.WriteAllText(Path.Combine(batch, RecycleBin.OwnershipMarkerFileName), "1\n");
+        File.WriteAllText(Path.Combine(batch, "movie.mkv"), "media");
+        File.WriteAllBytes(Path.Combine(batch, RecycleBin.OwnershipMarkerFileName), []);
+        File.WriteAllText(Path.Combine(batch, RecycleBin.OriginManifestFileName), Path.Combine(directories.DefaultRoot, "movie.mkv"));
 
         Assert.True(RecycleBin.IsOwnedBatchDirectory(batch, directories.DefaultRoot));
     }
@@ -74,6 +76,7 @@ public class RecycleBinSafetyTests
 
         Assert.True(RecycleBin.TryAdoptLegacyBatch(recycledFile, directories.CustomRoot));
         Assert.True(File.Exists(Path.Combine(batch, RecycleBin.OwnershipMarkerFileName)));
+        Assert.True(RecycleBin.IsOwnedBatchDirectory(batch, directories.DefaultRoot));
     }
 
     [Fact]

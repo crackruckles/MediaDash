@@ -66,6 +66,13 @@ public sealed class SuspiciousFileFixer : IFixer
         }
 
         var size = new FileInfo(issue.Path).Length;
+        if (SuspiciousFileScanner.ReadScanIdentity(issue.DetailsJson) is not { } expected
+            || !string.Equals(expected, SuspiciousFileScanner.ReadIdentity(issue.Path), StringComparison.Ordinal))
+        {
+            return Task.FromResult(FixResult.Fail(FixReason.SourceChanged, "MediaDash could not confirm this is the same file you approved. Nothing was removed. Scan again and review the new finding."));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
         var disposal = config.GetDisposal(IssueType.MalwareRisk);
         var actionText = string.Format(
             CultureInfo.InvariantCulture,

@@ -1013,7 +1013,8 @@ public sealed class FixTask : IScheduledTask
             _issues.ReplaceDetectedIssues(IssueType.OrphanedDebris, found, paths);
             var queued = new List<Issue>();
             foreach (var row in _issues.GetIssues(IssueType.OrphanedDebris, IssueStatus.Detected)
-                .Where(row => paths.Contains(row.Path) && OrphanCleanupFixer.ReadKind(row.DetailsJson) == Scanners.OrphanCleanupScanner.KindGroupedLeftover))
+                .Where(row => paths.Contains(row.Path) && !row.IsReportOnly && OrphanRemovalObservation.ReadDigest(row.DetailsJson) is not null
+                    && OrphanCleanupFixer.ReadKind(row.DetailsJson) == Scanners.OrphanCleanupScanner.KindGroupedLeftover))
             {
                 if (_issues.TryTransitionIssueStatus(row.Id, [IssueStatus.Detected], IssueStatus.Queued) == StatusTransitionResult.Applied)
                 {
