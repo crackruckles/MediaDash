@@ -28,8 +28,8 @@
       "sha256": "0e10329cede8b31b712341b287df19cb3e31cd32badb02f2ea0219a5373e8697"
     },
     "issue-80": {
-      "artifact": "docs/testing/reported-issues-evidence/issue-80-20261110.json",
-      "sha256": "83345fbe917a3418477b677fd6b51e8052310844340dc06d11687d5a686dddcd"
+      "artifact": "docs/testing/reported-issues-evidence/issue-80-20261218-8c67f4d.json",
+      "sha256": "6a4ad5beefbdca1407ece2447c531716fb644b113f127e54cc556c9ba24f5143"
     },
     "issue-81-83": {
       "artifact": "docs/testing/reported-issues-evidence/issue-81-83-20261218-8c67f4d.json",

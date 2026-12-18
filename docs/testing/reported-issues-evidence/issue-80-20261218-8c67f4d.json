@@ -1,0 +1,21 @@
+{
+  "caseId": "issue-80",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "environment": "Independent local Windows Jellyfin 10.11.11; one million synthetic MediaDash History rows across 2,000 synthetic issue IDs, generated data only.",
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "checks": [
+    {
+      "name": "latest history for each issue",
+      "passed": true,
+      "skipped": false,
+      "observed": "Every one of 20 real HTTP responses contained the newest attempt per issue."
+    },
+    {
+      "name": "loaded Issues response time",
+      "passed": true,
+      "skipped": false,
+      "observed": "20 authenticated requests; 50.8-104.3 ms, mean 73.2 ms."
+    }
+  ],
+  "timingEvidenceSha256": "d4012e29ad4eb65a364eb3dd232798cbf7c1057f6a78f1958b7e0451c47b29cc"
+}
