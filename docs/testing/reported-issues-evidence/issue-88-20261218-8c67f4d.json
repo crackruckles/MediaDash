@@ -1,0 +1,54 @@
+{
+  "caseId": "issue-88",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "environment": "Independent Windows loopback Jellyfin 10.11.11 and 12.0.0 on generated artwork. Unavailable recycle destination, locked image, and an owned database write lock; no production.",
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "runs": {
+    "10.11.11": {
+      "passingChecks": 78,
+      "resultsSha256": "ddc5d1516acd4722829d079f8187fe27b20350749b35a074e91a3926270e3d0b"
+    },
+    "12.0.0": {
+      "passingChecks": 78,
+      "resultsSha256": "1f2f4061b5240a18c3af5ce67cec5d5c3790e1c8d280cb9d38aec7ba8bc5f923"
+    }
+  },
+  "checks": [
+    {
+      "name": "healthy and unverifiable artwork preserved",
+      "passed": true,
+      "skipped": false,
+      "observations": [
+        "healthy PNG is not flagged",
+        "stale approval preserves healthy replacement",
+        "live host does not flag valid SVG content",
+        "locked artwork is unverifiable rather than corrupt"
+      ]
+    },
+    {
+      "name": "confirmed corruption recoverable",
+      "passed": true,
+      "skipped": false,
+      "observations": [
+        "confirmed artwork corruption repaired by real host",
+        "artwork original recoverable with exact hash",
+        "managed artwork restores through History",
+        "force-swapped healthy artwork restores to exact path and hash",
+        "post-restore primary image is served by Jellyfin"
+      ]
+    },
+    {
+      "name": "persist and recycle refusals preserve originals and bindings",
+      "passed": true,
+      "skipped": false,
+      "observations": [
+        "disabled owner library blocks artwork without attempted disposal",
+        "real recycle failure preserves source and reports failure",
+        "real recycle failure restores persisted ImageInfo",
+        "repository write failure preserves artwork and reports failure",
+        "repository write failure preserves ImageInfo binding",
+        "owned host stopped and port released"
+      ]
+    }
+  ]
+}
