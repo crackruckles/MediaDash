@@ -64,8 +64,8 @@
       "sha256": "259620615de5ed71bad8e20f5548faa0f9bc0e0d9b3ab85085f3de7001e8ebdd"
     },
     "media-epub": {
-      "artifact": "docs/testing/reported-issues-evidence/media-epub-20261110.json",
-      "sha256": "63c2304346a21e1d251011807636d67f45ee65fcb75c1f4ec5f141847740d298"
+      "artifact": "docs/testing/reported-issues-evidence/media-epub-20261218-8c67f4d.json",
+      "sha256": "f98e506498b62d12437121945c7dd0a4f7c95b87033498ae49a4b50829424a89"
     },
     "media-live-workflows": {
       "artifact": "docs/testing/reported-issues-evidence/media-live-workflows-20261110.json",

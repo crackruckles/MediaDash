@@ -1,0 +1,43 @@
+{
+  "caseId": "media-epub",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "revision": "8c67f4d2dfba85f2f03ffe572444cfbe0f7b4466",
+  "environment": "Windows owned disposable loopback Jellyfin 10.11.11, ebook-convert.exe (calibre 9.15.0), EPUBCheck v5.4.0. Plugin DLL SHA-256 da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf. No real media. Graceful shutdown verified.",
+  "checks": [
+    {
+      "name": "epubcheck-output",
+      "passed": true,
+      "skipped": false,
+      "observed": {
+        "Plain Atlas.txt": "ca87711b3b6235a90186823f2349cd2d7d2dc0359408a0f3532473fd0b8ec5d2",
+        "Mobi Atlas.mobi": "ceded685eb3f06a690e98b216679bc8795c33b095d5e61dfdc30b7ba07457ee7"
+      }
+    },
+    {
+      "name": "converted-content-retained",
+      "passed": true,
+      "skipped": false,
+      "observed": {
+        "Plain Atlas.txt": "Juniper clocks mark seven. The river keeps its old name.",
+        "Mobi Atlas.mobi": "The river keeps its old name.Amber maps wait beneath the stairs."
+      }
+    },
+    {
+      "name": "source-restored",
+      "passed": true,
+      "skipped": false,
+      "observed": {
+        "Plain Atlas.txt": {
+          "original": "1a8955f56a4d731aca38ceef60871665aab6f2ceb0cd2adfc27d4098c9876ee4",
+          "restored": "1a8955f56a4d731aca38ceef60871665aab6f2ceb0cd2adfc27d4098c9876ee4",
+          "historyId": 1
+        },
+        "Mobi Atlas.mobi": {
+          "original": "2374e72a8a99740d3a8d663f85a76dbf124087acb600ce399e42be91a809ff57",
+          "restored": "2374e72a8a99740d3a8d663f85a76dbf124087acb600ce399e42be91a809ff57",
+          "historyId": 2
+        }
+      }
+    }
+  ]
+}
