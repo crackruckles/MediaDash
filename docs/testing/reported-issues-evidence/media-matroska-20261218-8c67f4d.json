@@ -1,0 +1,27 @@
+{
+  "caseId": "media-matroska",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "environment": "Exact MediaDash 8c67f4d, isolated Windows Jellyfin 12.0.0. FFmpeg reference runs: Jellyfin 10.11.11 for FATE CRC, Jellyfin 12.0.0 for ITU MD5 and Matroska.",
+  "checks": [
+    {
+      "name": "pinned-inputs",
+      "passed": true,
+      "skipped": false,
+      "observed": "Wave 1.1 test2.mkv SHA-256 5B53D306E56F9BDA6E80C3FBD9F3CCD20CC885770449D1FC0B5BEC35C71D61E2; Wave 1.1 test3.mkv SHA-256 1722B0D93A6EF1A14DD513BD031CD5901C233B45AA3E3C87BE0B0D7348D7D1B5; Wave 1.1 test6.mkv SHA-256 7CAD84B434116E023D340DD584AC833B93F03FB1BD7EA2727FA45DE50AF0ABB9; Wave 1.1 test7.mkv SHA-256 95B21C92AD5A4FE00914FF5009E2A64F12FD4C5FB9CB1C3C888AB50BF0FFE483"
+    },
+    {
+      "name": "cue-less-seek",
+      "passed": true,
+      "skipped": false,
+      "observed": "Cue-less test6 produced frames during the two-second window after seeking to 3 seconds, and passed full decode."
+    },
+    {
+      "name": "header-and-corruption-handling",
+      "passed": true,
+      "skipped": false,
+      "observed": "Control files were all indexed; legal test2/test3/test6 and damaged test7 decoded on this runtime, none reported as unplayable, and all four remained byte-identical."
+    }
+  ],
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "rawRunSha256": "fa361567871174ca6baa0bc8448a0a5391511d5a390ba7cdb501eee842d8eede"
+}

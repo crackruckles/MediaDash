@@ -1,0 +1,28 @@
+{
+  "caseId": "media-fate",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "environment": "Exact MediaDash 8c67f4d, isolated Windows Jellyfin 12.0.0. FFmpeg reference runs: Jellyfin 10.11.11 for FATE CRC, Jellyfin 12.0.0 for ITU MD5 and Matroska.",
+  "checks": [
+    {
+      "name": "pinned-inputs",
+      "passed": true,
+      "skipped": false,
+      "observed": "AMP_A_Samsung_6 SHA-256 51CE631DB13A8207706182544D9EC9C69AACB85EAD5805DD2B3196E352100183; DBLK_A_MAIN10_VIXS_3 SHA-256 96C4F1A6B824CC51433D87EBC11BFFCC6C2FE3DE3ED18339316803E8BBC9BE17"
+    },
+    {
+      "name": "reference-decode",
+      "passed": true,
+      "skipped": false,
+      "observed": "AMP_A_Samsung_6 matched all 60 published frame CRC rows; DBLK_A_MAIN10_VIXS_3 matched all 8 published frame CRC rows"
+    },
+    {
+      "name": "media-conversion",
+      "passed": true,
+      "skipped": false,
+      "observed": "Both derivatives were indexed, approved and remuxed. Decoded video and selected audio matched, exact issues cleared on rescan, and originals restored byte-for-byte."
+    }
+  ],
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "rawRunSha256": "fa361567871174ca6baa0bc8448a0a5391511d5a390ba7cdb501eee842d8eede",
+  "ffmpegSha256": "812AC83375B8A926DA2859503D8C120544BD78DDC57ABAD026613D34C305A8D2"
+}

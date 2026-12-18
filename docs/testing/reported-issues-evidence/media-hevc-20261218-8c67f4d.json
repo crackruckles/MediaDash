@@ -1,0 +1,28 @@
+{
+  "caseId": "media-hevc",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "environment": "Exact MediaDash 8c67f4d, isolated Windows Jellyfin 12.0.0. FFmpeg reference runs: Jellyfin 10.11.11 for FATE CRC, Jellyfin 12.0.0 for ITU MD5 and Matroska.",
+  "checks": [
+    {
+      "name": "pinned-inputs",
+      "passed": true,
+      "skipped": false,
+      "observed": "AMP_A_Samsung_7.bin SHA-256 09A9C0D78A502ECE45F1DF02C773B18BB3133FE21A8F1E9046DB19BFA68F7C29; DBLK_A_MAIN10_VIXS_4/DBLK_A_MAIN10_VIXS_4.bit SHA-256 3A9089207BEDDDB0C8DB28B410441E37D4CFF5DD8301CB8BA7D2F75036E2D50C"
+    },
+    {
+      "name": "main-decode",
+      "passed": true,
+      "skipped": false,
+      "observed": "Main yuv420p matched ITU reference MD5=93a5875d58072db5539c04e1e943ed9d"
+    },
+    {
+      "name": "main10-decode",
+      "passed": true,
+      "skipped": false,
+      "observed": "Main 10 yuv420p10le matched ITU reference MD5=c4594956bb9e8303f1662f9eb1bcdf50"
+    }
+  ],
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "rawRunSha256": "fa361567871174ca6baa0bc8448a0a5391511d5a390ba7cdb501eee842d8eede",
+  "ffmpegSha256": "B512A6CA21BB47B94F3A8F3511A4817E1BBB7244D598375CD6E430485B951C77"
+}

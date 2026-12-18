@@ -52,16 +52,16 @@
       "sha256": "3628dac191f4c8f5c2f2457f7b5aacb1f99ec858cd4564cfbaa6949a3e005413"
     },
     "media-fate": {
-      "artifact": "docs/testing/reported-issues-evidence/media-fate-20261110.json",
-      "sha256": "ce5e921eea7a546762c7b5ef460979974614d7befdfa5dd4bff6e60b8ca989d2"
+      "artifact": "docs/testing/reported-issues-evidence/media-fate-20261218-8c67f4d.json",
+      "sha256": "08a82d80289f787c1b7b32cb1e200058d0b607107357aac61aa7b5c9ab6a970c"
     },
     "media-hevc": {
-      "artifact": "docs/testing/reported-issues-evidence/media-hevc-20261110.json",
-      "sha256": "ee1d99c10f7b0cbb26316ed354d782bc951559f02b011c34d1aa5ac60e70c546"
+      "artifact": "docs/testing/reported-issues-evidence/media-hevc-20261218-8c67f4d.json",
+      "sha256": "83321125442847f54a8283ede24fd08c8e0ed72e38be0d2e9f007962c724df6c"
     },
     "media-matroska": {
-      "artifact": "docs/testing/reported-issues-evidence/media-matroska-20261110.json",
-      "sha256": "259620615de5ed71bad8e20f5548faa0f9bc0e0d9b3ab85085f3de7001e8ebdd"
+      "artifact": "docs/testing/reported-issues-evidence/media-matroska-20261218-8c67f4d.json",
+      "sha256": "828e8f1b990f9639156a4bdc383fa4835153ce395d30c27dd531469fefa8aea3"
     },
     "media-epub": {
       "artifact": "docs/testing/reported-issues-evidence/media-epub-20261218-8c67f4d.json",
