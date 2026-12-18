@@ -1,0 +1,150 @@
+{
+  "caseId": "media-host-matrix",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "environment": "Exact DLL 8c67f4d on three golden disposable hosts. All approvable types exercised. Three fixture gaps, not failures: misplaced show, trickplay, and duplicate EPUB. Generated media only.",
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "rawRunSha256": "0f18663814ce6ece1832d25c6e9925605fb066eccaa3a0353358060b42f4d58d",
+  "checks": [
+    {
+      "name": "linux",
+      "passed": true,
+      "skipped": false,
+      "observed": {
+        "scan": {
+          "Matched": 43,
+          "Missing": 0,
+          "Unexpected": 0,
+          "KnownGaps": 3
+        },
+        "fix": {
+          "FixTask": "Completed",
+          "Queued": 38,
+          "NotApprovable": 5,
+          "Fixed": 32,
+          "Failed": 0,
+          "ExpectedFailures": 6,
+          "NotAttempted": 0,
+          "Redetected": 0,
+          "FixedByType": {
+            "AudioLanguage": 1,
+            "CorruptArtwork": 1,
+            "CorruptNfo": 3,
+            "Duplicate": 2,
+            "EmbeddedCoverArt": 1,
+            "FormatCompatibility": 3,
+            "HeavyTranscode": 1,
+            "MalwareRisk": 4,
+            "Misplaced": 1,
+            "OrphanedDebris": 4,
+            "Playability": 6,
+            "Quality": 1,
+            "SubtitleFonts": 1,
+            "SubtitleLanguage": 3
+          },
+          "FailedByType": {}
+        },
+        "refusedSourceSha256": {
+          "movies/Zero Byte (2020)/Zero Byte (2020).mkv": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+          "movies/Format Junk MP4 (2024)/Format Junk MP4 (2024).mp4": "22B6BEA8A2AB9FDBF8DA6B70FA38DF540A263A7F55DB7A19CCD2456B4B8A0136",
+          "music/Test Artist/Glitch Controls/03 - Severe Damage.mp3": "320D885AF1D4B993C9A915C3BCCE137C68320C9EE0848597E2F824D3350D62B7"
+        }
+      }
+    },
+    {
+      "name": "docker",
+      "passed": true,
+      "skipped": false,
+      "observed": {
+        "scan": {
+          "Matched": 43,
+          "Missing": 0,
+          "Unexpected": 0,
+          "KnownGaps": 3
+        },
+        "fix": {
+          "FixTask": "Completed",
+          "Queued": 38,
+          "NotApprovable": 5,
+          "Fixed": 32,
+          "Failed": 0,
+          "ExpectedFailures": 6,
+          "NotAttempted": 0,
+          "Redetected": 0,
+          "FixedByType": {
+            "AudioLanguage": 1,
+            "CorruptArtwork": 1,
+            "CorruptNfo": 3,
+            "Duplicate": 2,
+            "EmbeddedCoverArt": 1,
+            "FormatCompatibility": 3,
+            "HeavyTranscode": 1,
+            "MalwareRisk": 4,
+            "Misplaced": 1,
+            "OrphanedDebris": 4,
+            "Playability": 6,
+            "Quality": 1,
+            "SubtitleFonts": 1,
+            "SubtitleLanguage": 3
+          },
+          "FailedByType": {}
+        },
+        "refusedSourceSha256": {
+          "movies/Zero Byte (2020)/Zero Byte (2020).mkv": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+          "movies/Format Junk MP4 (2024)/Format Junk MP4 (2024).mp4": "22B6BEA8A2AB9FDBF8DA6B70FA38DF540A263A7F55DB7A19CCD2456B4B8A0136",
+          "music/Test Artist/Glitch Controls/03 - Severe Damage.mp3": "320D885AF1D4B993C9A915C3BCCE137C68320C9EE0848597E2F824D3350D62B7"
+        }
+      }
+    },
+    {
+      "name": "windows",
+      "passed": true,
+      "skipped": false,
+      "observed": {
+        "scan": {
+          "Matched": 43,
+          "Missing": 0,
+          "Unexpected": 0,
+          "KnownGaps": 3
+        },
+        "fix": {
+          "FixTask": "Completed",
+          "Queued": 38,
+          "NotApprovable": 5,
+          "Fixed": 32,
+          "Failed": 0,
+          "ExpectedFailures": 6,
+          "NotAttempted": 0,
+          "Redetected": 0,
+          "FixedByType": {
+            "AudioLanguage": 1,
+            "CorruptArtwork": 1,
+            "CorruptNfo": 3,
+            "Duplicate": 2,
+            "EmbeddedCoverArt": 1,
+            "FormatCompatibility": 3,
+            "HeavyTranscode": 1,
+            "MalwareRisk": 4,
+            "Misplaced": 1,
+            "OrphanedDebris": 4,
+            "Playability": 6,
+            "Quality": 1,
+            "SubtitleFonts": 1,
+            "SubtitleLanguage": 3
+          },
+          "FailedByType": {}
+        },
+        "refusedSourceSha256": {
+          "movies/Zero Byte (2020)/Zero Byte (2020).mkv": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+          "movies/Format Junk MP4 (2024)/Format Junk MP4 (2024).mp4": "22B6BEA8A2AB9FDBF8DA6B70FA38DF540A263A7F55DB7A19CCD2456B4B8A0136",
+          "music/Test Artist/Glitch Controls/03 - Severe Damage.mp3": "320D885AF1D4B993C9A915C3BCCE137C68320C9EE0848597E2F824D3350D62B7"
+        }
+      }
+    },
+    {
+      "name": "golden-restored",
+      "passed": true,
+      "skipped": false,
+      "observed": "The runner restored each host to its golden snapshot and stopped it, without any cleanup or environment errors."
+    }
+  ]
+}
