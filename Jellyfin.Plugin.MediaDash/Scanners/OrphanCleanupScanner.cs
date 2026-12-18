@@ -667,46 +667,41 @@ public sealed class OrphanCleanupScanner : IScanner
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
-                var ext = Path.GetExtension(file);
-                if (!SubtitleExtensions.Contains(ext))
+                if (InspectSubtitle(file) is { } finding)
                 {
-                    continue;
+                    issues.Add(finding);
                 }
-
-                if (HasCompanionVideo(file))
-                {
-                    continue;
-                }
-
-                long size;
-                try
-                {
-                    size = new FileInfo(file).Length;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    size = 0;
-                }
-
-                issues.Add(new Issue
-                {
-                    Type = IssueType.OrphanedDebris,
-                    Path = file,
-                    Status = IssueStatus.Detected,
-                    DetectedAtUtc = DateTime.UtcNow,
-                    SizeSavings = size,
-                    DetailsJson = JsonSerializer.Serialize(new
-                    {
-                        kind = KindOrphanSubtitle,
-                        bytesEstimate = size
-                    }),
-                    SuggestedFix = string.Format(
-                        CultureInfo.InvariantCulture,
-                        "Delete orphan subtitle \"{0}\" — no companion video in its folder.",
-                        Path.GetFileName(file))
-                });
             }
         }
+    }
+
+    internal static Issue? InspectSubtitle(string file)
+    {
+        if (!SubtitleExtensions.Contains(Path.GetExtension(file)) || HasCompanionVideo(file))
+        {
+            return null;
+        }
+
+        long size;
+        try
+        {
+            size = new FileInfo(file).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            size = 0;
+        }
+
+        return new Issue
+        {
+            Type = IssueType.OrphanedDebris,
+            Path = file,
+            Status = IssueStatus.Detected,
+            DetectedAtUtc = DateTime.UtcNow,
+            SizeSavings = size,
+            DetailsJson = JsonSerializer.Serialize(new { kind = KindOrphanSubtitle, bytesEstimate = size }),
+            SuggestedFix = string.Format(CultureInfo.InvariantCulture, "Delete orphan subtitle \"{0}\" - no companion video in its folder.", Path.GetFileName(file))
+        };
     }
 
     /// <summary>

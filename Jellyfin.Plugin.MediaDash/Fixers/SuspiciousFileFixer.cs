@@ -60,17 +60,25 @@ public sealed class SuspiciousFileFixer : IFixer
 
         // A disc image is only removed while it still holds programs or no video (checked again now,
         // in case the file was replaced with a real disc since the scan).
-        if (DiscImageInspector.IsDiscImage(issue.Path) ? SuspiciousFileScanner.DiscImageIssue(issue.Path) is null : !SuspiciousFileScanner.IsSuspicious(issue.Path))
+        var finding = SuspiciousFileScanner.InspectFile(issue.Path);
+        if (finding is null)
         {
-            return Task.FromResult(FixResult.NoChange(FixReason.AlreadyHealthy, "File extension is no longer flagged as suspicious; re-scan to refresh the list."));
+            return Task.FromResult(FixResult.RefreshedFinding(null));
         }
 
-        var size = new FileInfo(issue.Path).Length;
-        if (SuspiciousFileScanner.ReadScanIdentity(issue.DetailsJson) is not { } expected
-            || !string.Equals(expected, SuspiciousFileScanner.ReadIdentity(issue.Path), StringComparison.Ordinal))
+        var expected = SuspiciousFileScanner.ReadScanIdentity(issue.DetailsJson);
+        var observed = SuspiciousFileScanner.ReadScanIdentity(finding.DetailsJson);
+        if (observed is null || !string.Equals(observed, SuspiciousFileScanner.ReadIdentity(issue.Path), StringComparison.Ordinal))
         {
-            return Task.FromResult(FixResult.Fail(FixReason.SourceChanged, "MediaDash could not confirm this is the same file you approved. Nothing was removed. Scan again and review the new finding."));
+            return Task.FromResult(FixResult.Fail(FixReason.SourceChanged, "MediaDash could not verify the current file. Nothing was removed. Check the file and scan again."));
         }
+
+        if (!string.Equals(expected, observed, StringComparison.Ordinal))
+        {
+            return Task.FromResult(FixResult.RefreshedFinding(finding));
+        }
+
+        var size = finding.SizeSavings;
 
         cancellationToken.ThrowIfCancellationRequested();
         var disposal = config.GetDisposal(IssueType.MalwareRisk);

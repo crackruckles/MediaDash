@@ -59,6 +59,44 @@ public sealed class FixResultRecorderTests : IDisposable
     }
 
     [Fact]
+    public void ChangedApprovalCreatesFreshFindingThatRequiresManualApprovalAcrossScans()
+    {
+        const string path = "/lib/leftover.srt";
+        var oldId = SeedQueuedIssue(IssueType.OrphanedDebris, path);
+        var primary = LoadIssue(oldId);
+        var plan = new PlannedFix(PlannedFixKind.Single, primary, Array.Empty<Issue>());
+        Issue Fresh() => new() { Type = primary.Type, Path = path, Status = IssueStatus.Detected, DetectedAtUtc = DateTime.UtcNow };
+        _recorder.Record(plan, new FixExecutionResult(FixResult.RefreshedFinding(Fresh()), oldId, new[] { oldId }), DateTime.UtcNow);
+
+        var refreshed = Assert.Single(_db.Issues.GetIssues(primary.Type, IssueStatus.Detected));
+        Assert.NotEqual(oldId, refreshed.Id);
+        Assert.Empty(_db.Issues.GetIssues(primary.Type, IssueStatus.Queued));
+        Assert.True(refreshed.HasBlockingWarnings);
+        Assert.False(refreshed.RequiresRescan);
+        Assert.Empty(_db.GetHistory());
+
+        Assert.Equal(1, _db.Issues.ClearFindings([refreshed.Id], []));
+        _db.ReplaceDetectedIssues(primary.Type, new[] { Fresh() });
+        Assert.Empty(_db.Issues.QueueDetectedIssues(primary.Type, requireConsent: true));
+        refreshed = Assert.Single(_db.Issues.GetIssues(primary.Type, IssueStatus.Detected));
+        Assert.True(refreshed.HasBlockingWarnings);
+        Assert.Equal(StatusTransitionResult.Applied, _db.TryTransitionIssueStatus(refreshed.Id, new[] { IssueStatus.Detected }, IssueStatus.Queued));
+    }
+
+    [Fact]
+    public void ChangedApprovalDoesNotRecreateADismissedFinding()
+    {
+        var id = SeedQueuedIssue(IssueType.MalwareRisk, "/lib/sample.exe");
+        var primary = LoadIssue(id);
+        Assert.Equal(StatusTransitionResult.Applied, _db.TryTransitionIssueStatus(id, new[] { IssueStatus.Queued }, IssueStatus.Dismissed));
+        var plan = new PlannedFix(PlannedFixKind.Single, primary, Array.Empty<Issue>());
+        var refresh = new Issue { Type = primary.Type, Path = primary.Path, Status = IssueStatus.Detected, DetectedAtUtc = DateTime.UtcNow };
+        _recorder.Record(plan, new FixExecutionResult(FixResult.RefreshedFinding(refresh), id, new[] { id }), DateTime.UtcNow);
+        Assert.Empty(_db.Issues.GetIssues(primary.Type, IssueStatus.Detected));
+        Assert.Equal(id, Assert.Single(_db.Issues.GetIssues(primary.Type, IssueStatus.Dismissed)).Id);
+    }
+
+    [Fact]
     public void Record_SinglePrimarySuccess_WritesOneHistoryRowAndMarksFixed()
     {
         var id = SeedQueuedIssue(IssueType.Playability, "/lib/movie.mkv");

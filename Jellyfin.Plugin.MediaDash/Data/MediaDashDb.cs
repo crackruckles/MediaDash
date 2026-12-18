@@ -590,13 +590,17 @@ public sealed class MediaDashDb
     /// <param name="transitionFromAny">Statuses that authorise the transition. Rows whose current status is outside this set stay put and their transition is reported as <c>false</c>.</param>
     /// <param name="transitionTo">Target status for authorised transitions.</param>
     /// <param name="reviewIssue">Failed-repair details to persist with the transition back to Detected.</param>
+    /// <param name="supersededFinding">Old approval whose path was checked again.</param>
+    /// <param name="replacementFinding">Current finding to publish for independent review after retiring the approval.</param>
     /// <returns>Per-id map of whether the transition applied. A <c>false</c> value means "row exists but its current status wasn't in <paramref name="transitionFromAny"/>" or "row is gone". A row that was never in <paramref name="idsToTransition"/> is absent from the map.</returns>
     public IReadOnlyDictionary<long, bool> RecordFixOutcome(
         IReadOnlyList<HistoryEntry> historyRows,
         IReadOnlyCollection<long> idsToTransition,
         IReadOnlyCollection<IssueStatus> transitionFromAny,
         IssueStatus transitionTo,
-        Issue? reviewIssue = null)
+        Issue? reviewIssue = null,
+        Issue? supersededFinding = null,
+        Issue? replacementFinding = null)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
@@ -678,6 +682,25 @@ public sealed class MediaDashDb
             details.Parameters.AddWithValue("@fix", reviewIssue.SuggestedFix);
             details.Parameters.AddWithValue("@id", reviewIssue.Id);
             details.ExecuteNonQuery();
+        }
+
+        if (supersededFinding is not null && replacementFinding is not null
+            && applied.TryGetValue(supersededFinding.Id, out var retired) && retired
+            && supersededFinding.Type == replacementFinding.Type
+            && string.Equals(supersededFinding.Path, replacementFinding.Path, StringComparison.Ordinal))
+        {
+            IssueStore.InsertRefreshedFinding(connection, transaction, supersededFinding.Id, replacementFinding);
+        }
+
+        // A real, successful removal consumes the replacement's new approval. A failed attempt,
+        // dry run or changed file must never release this veto.
+        foreach (var row in historyRows)
+        {
+            if (!row.WasDryRun && row.Success && row.Path is { } path
+                && applied.TryGetValue(row.IssueId, out var completed) && completed)
+            {
+                IssueStore.ClearReplacementApprovalHold(connection, transaction, row.Type, path);
+            }
         }
 
         transaction.Commit();

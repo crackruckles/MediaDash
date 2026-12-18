@@ -215,7 +215,7 @@ public sealed class OrphanCleanupFixer : IFixer
 
         if (OrphanCleanupScanner.HasCompanionVideo(issue.Path))
         {
-            return FixResult.NoChange(FixReason.NothingToRemove, "Nothing to remove any more — a companion video appeared next to \"" + Path.GetFileName(issue.Path) + "\" after the scan.");
+            return FixResult.RefreshedFinding(null);
         }
 
         return DisposeOfPath(issue, isDirectory: false, verb: "orphan subtitle", cancellationToken: cancellationToken);
@@ -322,9 +322,25 @@ public sealed class OrphanCleanupFixer : IFixer
             return ProtectDirectory();
         }
 
-        if (!metadataIdentity.HasValue && !OrphanRemovalObservation.IsCurrent(issue, cancellationToken))
+        if (!metadataIdentity.HasValue)
         {
-            return FixResult.Fail(FixReason.SourceChanged, "MediaDash could not verify that these leftovers still match the scan. Nothing was removed. Run a fresh scan before removing them.");
+            var observed = OrphanRemovalObservation.Capture(issue.Path, cancellationToken);
+            if (observed is null || !string.Equals(OrphanRemovalObservation.ReadDigest(issue.DetailsJson), observed, StringComparison.Ordinal))
+            {
+                if (observed is not null && !isDirectory && config.OrphanScanSubtitles
+                    && ReadKind(issue.DetailsJson) == OrphanCleanupScanner.KindOrphanSubtitle)
+                {
+                    if (OrphanCleanupScanner.InspectSubtitle(issue.Path) is not { } fresh)
+                    {
+                        return FixResult.RefreshedFinding(null);
+                    }
+
+                    OrphanRemovalObservation.Attach(fresh, observed);
+                    return FixResult.RefreshedFinding(fresh);
+                }
+
+                return FixResult.Fail(FixReason.SourceChanged, "MediaDash could not verify that these leftovers still match the scan. Nothing was removed. Run a fresh scan before removing them.");
+            }
         }
 
         // Inferred leftovers can contain different artwork; retain a recoverable copy.

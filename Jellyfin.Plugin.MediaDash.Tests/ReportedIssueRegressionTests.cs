@@ -170,6 +170,95 @@ public sealed class ReportedIssueRegressionTests : IDisposable
         Assert.Single(bin.ListContents());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ApprovedSubtitleReplacedBeforeFixIsRecheckedWithoutRemovingTheReplacement(bool pairedNow)
+    {
+        _config.DryRun = false;
+        _config.OrphanCleanupFixMode = FixMode.Automatic;
+        _config.OrphanScanSubtitles = true;
+        _config.RecycleBinPauseFixesAtGb = 0;
+        var file = Path.Combine(Media, "film.en.srt");
+        File.WriteAllText(file, "initial");
+        var finding = OrphanCleanupScanner.InspectSubtitle(file)!;
+        OrphanRemovalObservation.Attach(finding, CancellationToken.None);
+        _db.ReplaceDetectedIssues(finding.Type, [finding]);
+        var approved = Assert.Single(_db.Issues.GetIssues(finding.Type, IssueStatus.Detected));
+        Assert.Equal(StatusTransitionResult.Applied, _db.TryTransitionIssueStatus(approved.Id, [IssueStatus.Detected], IssueStatus.Queued));
+
+        File.WriteAllText(file, "replacement, not approved");
+        if (pairedNow)
+        {
+            File.WriteAllText(Path.Combine(Media, "film.mkv"), "fixture");
+        }
+
+        var library = Library();
+        var paths = Proxy<IApplicationPaths>((method, _) => method.Name == "get_DataPath" ? _root : null);
+        var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History, library);
+        var fixer = new OrphanCleanupFixer(new LibraryGuard(library), bin, NullLogger<OrphanCleanupFixer>.Instance);
+        await RunMetadataTask(library, fixer, bin: bin);
+
+        Assert.Equal("replacement, not approved", File.ReadAllText(file));
+        Assert.Empty(bin.ListContents());
+        Assert.Empty(_db.Issues.GetIssues(finding.Type, IssueStatus.Queued));
+        var detected = _db.Issues.GetIssues(finding.Type, IssueStatus.Detected);
+        Assert.Empty(_db.GetHistory());
+        if (pairedNow)
+        {
+            Assert.Empty(detected);
+        }
+        else
+        {
+            var current = Assert.Single(detected);
+            Assert.NotEqual(approved.Id, current.Id);
+            Assert.True(OrphanRemovalObservation.IsCurrent(current, CancellationToken.None));
+            Assert.True(current.HasBlockingWarnings);
+            await RunMetadataTask(library, fixer, bin: bin);
+            Assert.Equal("replacement, not approved", File.ReadAllText(file));
+            Assert.Empty(_db.Issues.GetIssues(finding.Type, IssueStatus.Queued));
+        }
+    }
+
+    [Fact]
+    public async Task ApprovedSuspiciousFileReplacementIsImmediatelyReviewedButNotRemoved()
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        _config.DryRun = false;
+        _config.SuspiciousFileFixMode = FixMode.ManualApprove;
+        _config.RecycleBinPauseFixesAtGb = 0;
+        var file = Path.Combine(Media, "inert-test-marker.exe");
+        File.WriteAllText(file, "initial");
+        var finding = SuspiciousFileScanner.InspectFile(file)!;
+        _db.ReplaceDetectedIssues(finding.Type, [finding]);
+        var approved = Assert.Single(_db.Issues.GetIssues(finding.Type, IssueStatus.Detected));
+        Assert.Equal(StatusTransitionResult.Applied, _db.TryTransitionIssueStatus(approved.Id, [IssueStatus.Detected], IssueStatus.Queued));
+        var oldPhysicalIdentity = SuspiciousFileScanner.ReadScanIdentity(approved.DetailsJson);
+        Assert.NotNull(oldPhysicalIdentity);
+        File.WriteAllText(file, "replacement, not approved");
+
+        var library = Library();
+        var paths = Proxy<IApplicationPaths>((method, _) => method.Name == "get_DataPath" ? _root : null);
+        var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History, library);
+        await RunMetadataTask(library, new SuspiciousFileFixer(new LibraryGuard(library), bin, Proxy<ILibraryMonitor>((_, _) => null),
+            NullLogger<SuspiciousFileFixer>.Instance), bin: bin);
+
+        Assert.Equal("replacement, not approved", File.ReadAllText(file));
+        Assert.Empty(bin.ListContents());
+        Assert.Empty(_db.GetHistory());
+        Assert.Empty(_db.Issues.GetIssues(finding.Type, IssueStatus.Queued));
+        var current = Assert.Single(_db.Issues.GetIssues(finding.Type, IssueStatus.Detected));
+        Assert.NotEqual(approved.Id, current.Id);
+        Assert.True(current.HasBlockingWarnings);
+        var newPhysicalIdentity = SuspiciousFileScanner.ReadScanIdentity(current.DetailsJson);
+        Assert.Equal(SuspiciousFileScanner.ReadIdentity(file), newPhysicalIdentity);
+        Assert.NotEqual(oldPhysicalIdentity, newPhysicalIdentity);
+    }
+
     [Fact]
     public void Issue81_LegacyXmlMigrationPreservesConsentAndUnrelatedSettings()
     {

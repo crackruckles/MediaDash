@@ -16,8 +16,13 @@ internal static class OrphanRemovalObservation
 
     internal static void Attach(Issue issue, CancellationToken cancellationToken)
     {
+        Attach(issue, Capture(issue.Path, cancellationToken));
+    }
+
+    internal static void Attach(Issue issue, string? observedDigest)
+    {
         var details = JsonNode.Parse(issue.DetailsJson)!.AsObject();
-        if (Capture(issue.Path, cancellationToken) is { } digest)
+        if (observedDigest is { } digest)
         {
             details[Property] = digest;
         }
@@ -54,7 +59,7 @@ internal static class OrphanRemovalObservation
         => ReadDigest(issue.DetailsJson) is { } expected
             && string.Equals(expected, Capture(issue.Path, cancellationToken), StringComparison.Ordinal);
 
-    private static string? Capture(string path, CancellationToken cancellationToken)
+    internal static string? Capture(string path, CancellationToken cancellationToken)
     {
         try
         {

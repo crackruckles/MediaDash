@@ -13,8 +13,8 @@ namespace Jellyfin.Plugin.MediaDash.ScheduledTasks;
 ///
 /// Contract:
 /// <list type="bullet">
-///   <item>Primary row ALWAYS gets a history entry — success or failure — because history reports
-///     reality, not authorised intent.</item>
+///   <item>Primary fix attempts get a history entry because history reports reality, not authorised
+///     intent. A refresh that stops before touching the replacement is not a fix attempt.</item>
 ///   <item>Companion history + status transitions run only for ids present in
 ///     <see cref="FixExecutionResult.ResolvedIssueIds"/>. Revoked/dismissed companions never get a
 ///     "successfully resolved" row and never have their status flipped.</item>
@@ -64,7 +64,9 @@ public sealed class FixResultRecorder
         var resolvedIds = execution.ResolvedIssueIds;
         var resolvedSet = resolvedIds is ISet<long> asSet ? asSet : new HashSet<long>(resolvedIds);
 
-        var historyRows = BuildHistoryRows(plan, execution, resolvedSet, fixedAtUtc);
+        var refresh = result.ReplacementFinding;
+        // A read-only refresh is not a failed attempt to repair the replacement.
+        IReadOnlyList<HistoryEntry> historyRows = result.IsFindingRefresh ? [] : BuildHistoryRows(plan, execution, resolvedSet, fixedAtUtc);
         var repairFailed = !result.WasDryRun && result.Reason == Fixers.FixReason.RepairFailed
             && plan.Primary.Type == IssueType.Playability;
 
@@ -78,7 +80,7 @@ public sealed class FixResultRecorder
         IReadOnlyDictionary<long, bool> transitions;
         try
         {
-            transitions = _db.RecordFixOutcome(historyRows, toTransition, FixedFromQueued, repairFailed ? IssueStatus.Detected : IssueStatus.Fixed, repairFailed ? plan.Primary : null);
+            transitions = _db.RecordFixOutcome(historyRows, toTransition, FixedFromQueued, repairFailed ? IssueStatus.Detected : IssueStatus.Fixed, repairFailed ? plan.Primary : null, refresh is not null ? plan.Primary : null, refresh);
         }
         catch (Exception ex)
         {
@@ -92,6 +94,11 @@ public sealed class FixResultRecorder
                 execution.PrimaryIssueId,
                 plan.Primary.Path);
             throw;
+        }
+
+        if (result.IsFindingRefresh && transitions.TryGetValue(plan.Primary.Id, out var refreshed) && refreshed)
+        {
+            _logger.LogInformation("Retired stale approval {Id} after checking {Path}. Needs review: {NeedsReview}.", plan.Primary.Id, plan.Primary.Path, refresh is not null);
         }
 
         // Per-id conflict log matches the pre-refactor MarkFixed log so operator dashboards keep

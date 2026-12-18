@@ -49,6 +49,7 @@ internal static class FixResultPolicy
             return reason switch
             {
                 FixReason.AlreadyHealthy => QueueDisposition.CompleteLegacy,
+                FixReason.SourceChanged => QueueDisposition.CompleteLegacy,
                 FixReason.NothingToRemove => QueueDisposition.CompleteLegacy,
                 FixReason.ExistingCover => QueueDisposition.CompleteLegacy,
                 _ => QueueDisposition.KeepQueued

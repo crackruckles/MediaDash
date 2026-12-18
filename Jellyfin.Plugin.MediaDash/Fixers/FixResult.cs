@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Jellyfin.Plugin.MediaDash.Data;
 
 namespace Jellyfin.Plugin.MediaDash.Fixers;
 
@@ -30,6 +31,10 @@ public sealed class FixResult
     /// Gets or sets the plain-language description of what happened.
     /// </summary>
     public string Message { get; set; } = string.Empty;
+
+    internal bool IsFindingRefresh => Outcome == FixOutcome.NoChange && Reason == FixReason.SourceChanged;
+
+    internal Issue? ReplacementFinding { get; init; }
 
     /// <summary>
     /// Gets or sets the raw technical detail (ffmpeg stderr, exception text, decoder dump)
@@ -80,6 +85,16 @@ public sealed class FixResult
     /// Gets or sets a value indicating whether this was a dry run.
     /// </summary>
     public bool WasDryRun { get; set; }
+
+    internal static FixResult RefreshedFinding(Issue? finding) => new()
+    {
+        Outcome = FixOutcome.NoChange,
+        Reason = FixReason.SourceChanged,
+        Message = finding is null
+            ? "The current file was checked and no longer needs this action. Nothing was removed."
+            : "The file changed after it was approved. Nothing was removed. The current file was checked and needs a new approval.",
+        ReplacementFinding = finding
+    };
 
     /// <summary>
     /// Creates a failure result. Legacy shape used by not-yet-migrated producers — leaves

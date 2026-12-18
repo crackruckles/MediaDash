@@ -221,6 +221,41 @@ public sealed class SuspiciousFileScanner : IScanner
             : "This file was flagged by a suspicious-file check. " + review;
     }
 
+    internal static Issue? InspectFile(string path)
+    {
+        if (DiscImageInspector.IsDiscImage(path))
+        {
+            return DiscImageIssue(path);
+        }
+
+        if (!IsSuspicious(path))
+        {
+            return null;
+        }
+
+        long size = 0;
+        try
+        {
+            size = new FileInfo(path).Length;
+        }
+        catch (IOException)
+        {
+        }
+
+        var details = AttachIdentity(JsonSerializer.Serialize(new { extension = Path.GetExtension(path).ToLowerInvariant() }), ReadIdentity(path));
+        return new Issue
+        {
+            Type = IssueType.MalwareRisk,
+            ItemId = Guid.Empty,
+            Path = path,
+            Status = IssueStatus.Detected,
+            DetectedAtUtc = DateTime.UtcNow,
+            SizeSavings = size,
+            DetailsJson = details,
+            SuggestedFix = DescribeFinding(path, details)
+        };
+    }
+
     /// <inheritdoc />
     public Task<IReadOnlyList<Issue>> ScanAsync(IReadOnlyList<BaseItem> items, IProgress<double> progress, CancellationToken cancellationToken)
     {
@@ -272,42 +307,10 @@ public sealed class SuspiciousFileScanner : IScanner
                         continue;
                     }
 
-                    if (DiscImageInspector.IsDiscImage(path))
+                    if (InspectFile(path) is { } finding)
                     {
-                        if (DiscImageIssue(path) is { } discIssue)
-                        {
-                            issues.Add(discIssue);
-                        }
-
-                        continue;
+                        issues.Add(finding);
                     }
-
-                    if (!IsSuspicious(path))
-                    {
-                        continue;
-                    }
-
-                    long size = 0;
-                    try
-                    {
-                        size = new FileInfo(path).Length;
-                    }
-                    catch (IOException)
-                    {
-                    }
-
-                    var details = AttachIdentity(JsonSerializer.Serialize(new { extension = Path.GetExtension(path).ToLowerInvariant() }), ReadIdentity(path));
-                    issues.Add(new Issue
-                    {
-                        Type = Type,
-                        ItemId = Guid.Empty,
-                        Path = path,
-                        Status = IssueStatus.Detected,
-                        DetectedAtUtc = DateTime.UtcNow,
-                        SizeSavings = size,
-                        DetailsJson = details,
-                        SuggestedFix = DescribeFinding(path, details)
-                    });
                 }
 
                 CompletedRoots.Add(root);

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using Jellyfin.Plugin.MediaDash.Fixers;
 using Microsoft.Data.Sqlite;
@@ -25,6 +26,8 @@ namespace Jellyfin.Plugin.MediaDash.Data;
 /// </remarks>
 public sealed class IssueStore
 {
+    private const string ChangedApprovalWarning = "file-changed-review";
+
     // SQLite can otherwise start by scanning the entire history table. Keep open issues
     // outermost, match a fixed issue by type/path, then seek only its eligible attempts.
     internal const string RecurrenceSql = """
@@ -209,6 +212,120 @@ public sealed class IssueStore
         return true;
     }
 
+    private static string RequireFreshApproval(string details)
+    {
+        JsonObject document;
+        try
+        {
+            document = JsonNode.Parse(details) as JsonObject ?? new JsonObject();
+        }
+        catch (JsonException)
+        {
+            document = new JsonObject();
+        }
+
+        if (document["warnings"] is not JsonArray warnings)
+        {
+            warnings = new JsonArray();
+            document["warnings"] = warnings;
+        }
+
+        warnings.Add(JsonSerializer.SerializeToNode(new IssueWarning
+        {
+            Code = ChangedApprovalWarning,
+            Blocking = true,
+            Message = "The previous file changed. This finding is for the current file, and removal requires a new approval."
+        }));
+        return document.ToJsonString();
+    }
+
+    internal static void InsertRefreshedFinding(SqliteConnection connection, SqliteTransaction transaction, long retiredId, Issue finding)
+    {
+        using (var hold = connection.CreateCommand())
+        {
+            hold.Transaction = transaction;
+            // Keep the manual-approval requirement even if the user clears the Issues list, or a
+            // configuration change clears its open findings before re-scanning.
+            hold.CommandText = "UPDATE issues SET details=json_set(CASE WHEN json_type(CASE WHEN json_valid(details) THEN details ELSE '{}' END)='object' THEN details ELSE '{}' END, '$.replacementApprovalPending', 1) WHERE id=@id";
+            hold.Parameters.AddWithValue("@id", retiredId);
+            hold.ExecuteNonQuery();
+        }
+
+        var reserved = MediaMoveStore.CaptureReservationCheck(connection, transaction, out _, out var itemReserved);
+        if (reserved(finding.Path) || itemReserved(finding.ItemId))
+        {
+            return;
+        }
+
+        using var insert = connection.CreateCommand();
+        insert.Transaction = transaction;
+        insert.CommandText = """
+            INSERT INTO issues (type, item_id, path, details, suggested_fix, size_savings, status, detected_at_utc, confidence)
+            SELECT @type, @item, @path, @details, @fix, @size, @detected, @at, @confidence
+            WHERE NOT EXISTS (SELECT 1 FROM issues WHERE type=@type AND path=@path AND status IN (@detected,@queued,@dismissed))
+            """;
+        insert.Parameters.AddWithValue("@type", (int)finding.Type);
+        insert.Parameters.AddWithValue("@item", finding.ItemId.ToString("N"));
+        insert.Parameters.AddWithValue("@path", finding.Path);
+        insert.Parameters.AddWithValue("@details", RequireFreshApproval(finding.DetailsJson));
+        insert.Parameters.AddWithValue("@fix", finding.SuggestedFix);
+        insert.Parameters.AddWithValue("@size", finding.SizeSavings);
+        insert.Parameters.AddWithValue("@detected", (int)IssueStatus.Detected);
+        insert.Parameters.AddWithValue("@queued", (int)IssueStatus.Queued);
+        insert.Parameters.AddWithValue("@dismissed", (int)IssueStatus.Dismissed);
+        insert.Parameters.AddWithValue("@at", finding.DetectedAtUtc.Ticks);
+        insert.Parameters.AddWithValue("@confidence", (object?)finding.Confidence ?? DBNull.Value);
+        insert.ExecuteNonQuery();
+    }
+
+    internal static void ClearReplacementApprovalHold(SqliteConnection connection, SqliteTransaction transaction, IssueType type, string path)
+    {
+        if (type is not (IssueType.MalwareRisk or IssueType.OrphanedDebris))
+        {
+            return;
+        }
+
+        using var clear = connection.CreateCommand();
+        clear.Transaction = transaction;
+        clear.CommandText = """
+            UPDATE issues SET details=json_remove(details, '$.replacementApprovalPending')
+            WHERE type=@type AND status=@fixed AND path=@path
+              AND json_extract(CASE WHEN json_valid(details) THEN details ELSE '{}' END, '$.replacementApprovalPending')=1
+            """;
+        clear.Parameters.AddWithValue("@type", (int)type);
+        clear.Parameters.AddWithValue("@fixed", (int)IssueStatus.Fixed);
+        clear.Parameters.AddWithValue("@path", path);
+        clear.ExecuteNonQuery();
+    }
+
+    private static HashSet<string> ReadPendingFreshApprovals(SqliteConnection connection, SqliteTransaction transaction, IssueType type)
+    {
+        var paths = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        if (type is not (IssueType.MalwareRisk or IssueType.OrphanedDebris))
+        {
+            return paths;
+        }
+
+        using var read = connection.CreateCommand();
+        read.Transaction = transaction;
+        read.CommandText = """
+            SELECT DISTINCT path FROM issues WHERE type=@type AND status=@fixed
+            AND json_extract(CASE WHEN json_valid(details) THEN details ELSE '{}' END, '$.replacementApprovalPending')=1
+            """;
+        read.Parameters.AddWithValue("@type", (int)type);
+        read.Parameters.AddWithValue("@fixed", (int)IssueStatus.Fixed);
+        using var reader = read.ExecuteReader();
+        while (reader.Read())
+        {
+            if (reader.GetValue(0) is string path)
+            {
+                paths.Add(path);
+            }
+        }
+
+        return paths;
+    }
+
     /// <summary>
     /// Replaces detected issues of a type with fresh scan results, but only for the paths that were actually scanned —
     /// a scan scoped to one library must not wipe findings from other libraries.
@@ -234,6 +351,7 @@ public sealed class IssueStore
         using var connection = _connectionFactory.Open();
         using var transaction = connection.BeginTransaction(deferred: false);
         var reserved = MediaMoveStore.CaptureReservationCheck(connection, transaction, out var hasReservations, out var itemReserved);
+        var freshApprovalPaths = ReadPendingFreshApprovals(connection, transaction, type);
         var preserved = new List<long>();
         if (hasReservations)
         {
@@ -312,7 +430,7 @@ public sealed class IssueStore
                 pType.Value = (int)type;
                 pItemId.Value = issue.ItemId.ToString("N");
                 pPath.Value = issue.Path;
-                pDetails.Value = issue.DetailsJson;
+                pDetails.Value = freshApprovalPaths.Contains(issue.Path) ? RequireFreshApproval(issue.DetailsJson) : issue.DetailsJson;
                 pSuggestedFix.Value = issue.SuggestedFix;
                 pSizeSavings.Value = issue.SizeSavings;
                 pDetectedAt.Value = issue.DetectedAtUtc.Ticks;
@@ -697,8 +815,9 @@ public sealed class IssueStore
         // goes through the guarded TryTransitionIssueStatus helper and doesn't touch this method.
         // Select consent-safe candidates and transition them in one transaction so a crash
         // cannot expose a partly approved blocking finding to the next fix run.
+        var refreshedForReview = ReadPendingFreshApprovals(connection, transaction, type);
         var baseSql = """
-            SELECT id, details FROM issues
+            SELECT id, details, path FROM issues
             WHERE type = @type AND status = @detected
               AND NOT EXISTS (
                   SELECT 1 FROM restored_paths rp
@@ -726,7 +845,8 @@ public sealed class IssueStore
             while (reader.Read())
             {
                 var issue = new Issue { DetailsJson = reader.GetString(1) };
-                if (!requireConsent || (!issue.HasBlockingWarnings && !issue.IsReportOnly && !issue.RequiresRescan))
+                if (reader.GetValue(2) is string path && !refreshedForReview.Contains(path)
+                    && (!requireConsent || (!issue.HasBlockingWarnings && !issue.IsReportOnly && !issue.RequiresRescan)))
                 {
                     candidates.Add(reader.GetInt64(0));
                 }
