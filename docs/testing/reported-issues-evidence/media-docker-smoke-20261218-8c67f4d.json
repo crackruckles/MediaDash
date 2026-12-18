@@ -1,0 +1,21 @@
+{
+  "caseId": "media-docker-smoke",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "environment": "Exact 8c67f4d installed in two real Docker containers with separate temporary profiles on an isolated test guest. Both checked healthy, loaded MediaDash and served its configuration page. The test guest was restored to golden and stopped.",
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "rawRunSha256": "459447f4cc755bda0f0eafab9589365949a6436826e6e79bcf4d08583bb4c9a1",
+  "checks": [
+    {
+      "name": "docker-10.11",
+      "passed": true,
+      "skipped": false,
+      "observed": "Jellyfin 10.11.11 ran from pinned image sha256:aefb67e6a7ff1debdd154a78a7bbb780fd0c873d8639210a7f6a2016ad2b35db. Health, plugin assembly load and exact MediaDash configuration page marker verified."
+    },
+    {
+      "name": "docker-12",
+      "passed": true,
+      "skipped": false,
+      "observed": "Jellyfin 12.4.0 ran from pinned image sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771. Health, plugin assembly load and exact MediaDash configuration page marker verified."
+    }
+  ]
+}
