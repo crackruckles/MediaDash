@@ -5,34 +5,34 @@
   "environment": "Disposable Windows VM113; native loopback Windows SMB and Network Service, plus exact-DLL local journal/cleanup test cases.",
   "checks": [
     {
-      "name": "Real rename with intentionally lost acknowledgement",
+      "name": "lost-ack-after-move",
       "passed": true,
       "skipped": false,
-      "observed": "Controlled acknowledgement, loss before rename, and loss after rename; each left one byte-exact payload. Uncertain paths held all three durable recovery claims and refused retry."
+      "observed": "Real rename with intentionally lost acknowledgement: Controlled acknowledgement, loss before rename, and loss after rename; each left one byte-exact payload. Uncertain paths held all three durable recovery claims and refused retry."
     },
     {
-      "name": "Actual temporary SMB export withdrawal at rename",
+      "name": "owned-share-disconnect",
       "passed": true,
       "skipped": false,
-      "observed": "With durable claims established the dedicated VM test export was removed. The native rename returned an error, source bytes remained intact, and no target existed. Nothing else on the host was disconnected."
+      "observed": "Actual temporary SMB export withdrawal at rename: With durable claims established the dedicated VM test export was removed. The native rename returned an error, source bytes remained intact, and no target existed. Nothing else on the host was disconnected."
     },
     {
-      "name": "New process and reconnected share preserve recovery",
+      "name": "exact-byte-recovery",
       "passed": true,
       "skipped": false,
-      "observed": "The re-exported share was accessed by a new process. All three original recovery claims remained, exactly one byte-identical payload was available and the rename callback was not called."
+      "observed": "New process and reconnected share preserve recovery: The re-exported share was accessed by a new process. All three original recovery claims remained, exactly one byte-identical payload was available and the rename callback was not called."
     },
     {
-      "name": "Purge and consolidation remain excluded while review is pending",
+      "name": "restart-and-purge-isolation",
       "passed": true,
       "skipped": false,
-      "observed": "Five clean exact-DLL RecycleRenameJournalTests passed; BuildEmptyPlan excludes the uncertain batch even when the share marker is absent and only the independent durable claim is visible."
+      "observed": "Purge and consolidation remain excluded while review is pending: Five clean exact-DLL RecycleRenameJournalTests passed; BuildEmptyPlan excludes the uncertain batch even when the share marker is absent and only the independent durable claim is visible."
     },
     {
-      "name": "Golden restored and stopped",
+      "name": "golden-cleanup",
       "passed": true,
       "skipped": false,
-      "observed": "Both live checks restored and stopped the disposable VM."
+      "observed": "Golden restored and stopped: Both live checks restored and stopped the disposable VM."
     }
   ],
   "rawEvidenceSha256": {
