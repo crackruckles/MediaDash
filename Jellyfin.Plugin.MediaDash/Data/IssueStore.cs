@@ -703,8 +703,18 @@ public sealed class IssueStore
         // status = Queued), so filtering it out costs nothing. For Dismissed target both Detected
         // and Queued rows still get dismissed — dismissing an already-queued row is a legitimate
         // "cancel this fix" action.
+        // A refreshed replacement must not be Queued even briefly while a bulk approval
+        // is being processed. The follow-up rollback for other warnings is too late here.
+        const string guardedQueueFilter = """
+            status = @detected
+            AND (type NOT IN (@suspicious,@orphan) OR NOT EXISTS (
+                SELECT 1 FROM issues hold
+                WHERE hold.type=issues.type AND hold.status=@fixed
+                  AND (hold.path=issues.path OR (@windows=1 AND hold.path=issues.path COLLATE NOCASE))
+                  AND json_extract(CASE WHEN json_valid(hold.details) THEN hold.details ELSE '{}' END, '$.replacementApprovalPending')=1))
+            """;
         var sourceFilter = target == IssueStatus.Queued
-            ? "status = @detected"
+            ? guardedQueueFilter
             : target == IssueStatus.Detected
                 ? "status IN (@dismissed, @queued)"
                 : "status IN (@detected, @queued)";
@@ -722,6 +732,14 @@ public sealed class IssueStore
             cmd.Parameters.AddWithValue("@detected", (int)IssueStatus.Detected);
             cmd.Parameters.AddWithValue("@queued", (int)IssueStatus.Queued);
             cmd.Parameters.AddWithValue("@dismissed", (int)IssueStatus.Dismissed);
+            if (target == IssueStatus.Queued)
+            {
+                cmd.Parameters.AddWithValue("@fixed", (int)IssueStatus.Fixed);
+                cmd.Parameters.AddWithValue("@suspicious", (int)IssueType.MalwareRisk);
+                cmd.Parameters.AddWithValue("@orphan", (int)IssueType.OrphanedDebris);
+                cmd.Parameters.AddWithValue("@windows", OperatingSystem.IsWindows() ? 1 : 0);
+            }
+
             for (var i = 0; i < count; i++)
             {
                 cmd.Parameters.AddWithValue("@id" + i.ToString(CultureInfo.InvariantCulture), ids[offset + i]);

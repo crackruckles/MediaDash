@@ -80,6 +80,9 @@ public sealed class FixResultRecorderTests : IDisposable
         Assert.Empty(_db.Issues.QueueDetectedIssues(primary.Type, requireConsent: true));
         refreshed = Assert.Single(_db.Issues.GetIssues(primary.Type, IssueStatus.Detected));
         Assert.True(refreshed.HasBlockingWarnings);
+        // Check the store's raw transition, before the controller's post-bulk rollback can hide a race.
+        Assert.Empty(_db.Issues.BulkUpdateOpenIssueStatus([refreshed.Id], IssueStatus.Queued));
+        Assert.Equal(IssueStatus.Detected, _db.Issues.GetIssueStatus(refreshed.Id));
         Assert.Equal(StatusTransitionResult.Applied, _db.TryTransitionIssueStatus(refreshed.Id, new[] { IssueStatus.Detected }, IssueStatus.Queued));
     }
 
