@@ -1,0 +1,56 @@
+{
+  "caseId": "issue-81-83",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "environment": "Two independent Windows loopback Jellyfin profiles, 10.11.11 and 12.0.0, candidate 8c67f4d. The legacy test edits persisted configuration to actual legacy DetectOnly XML before restarting, not a previous plugin binary installation. Generated MKV only.",
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "runs": {
+    "10.11.11": {
+      "passingChecks": 63,
+      "rawResultsSha256": "0c771345f9b39ccb7d317f28a5701280808febc5a6cb0019203247984d3ecf06"
+    },
+    "12.0.0": {
+      "passingChecks": 63,
+      "rawResultsSha256": "d9a067bf43b716cacdbcf12969369e0242314a4bc6505d117635c9ce7abc62cb"
+    }
+  },
+  "checks": [
+    {
+      "name": "fresh install and preview",
+      "passed": true,
+      "skipped": false,
+      "observations": [
+        "fresh install defaults to preview",
+        "fresh scan detects unwanted Japanese audio",
+        "preview preserves complete original hash",
+        "preview preserves approved row"
+      ]
+    },
+    {
+      "name": "legacy XML upgrade and approval",
+      "passed": true,
+      "skipped": false,
+      "observations": [
+        "legacy XML contains actual DetectOnly names",
+        "legacy host upgrade preserved every configuration field",
+        "upgrade persisted ManualApprove and removed DetectOnly",
+        "restart preserves approved IDs and paths"
+      ]
+    },
+    {
+      "name": "fix rescan and restore",
+      "passed": true,
+      "skipped": false,
+      "observations": [
+        "upgraded approval executes real fix",
+        "retained video hash unchanged",
+        "retained English audio hash unchanged",
+        "real output fully decodes",
+        "complete HTTP playback body matches fixed file",
+        "rescan has no unwanted-audio finding",
+        "force restore recovers exact original bytes",
+        "occupied-path restore preserves original and recovered output",
+        "owned host stopped and port released"
+      ]
+    }
+  ]
+}
