@@ -1,0 +1,38 @@
+{
+  "caseId": "issue-81-progress",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "environment": "Isolated Windows Jellyfin 10.11.11, Chrome, 1,000 generated titles; preview mode.",
+  "checks": [
+    {
+      "name": "dashboard visible progress through scan completion",
+      "passed": true,
+      "skipped": false,
+      "observed": "A real Overview Scan now click showed ten distinct visible busy states over 44 seconds, returned to idle with the completion text, and recorded zero failed requests. One estimated progress update decreased from 66% to 63%; it then reached 97% before completion."
+    },
+    {
+      "name": "measured cold loaded scan",
+      "passed": true,
+      "skipped": false,
+      "observed": "45.26 seconds elapsed, 90 authenticated status requests, slowest 302.9 ms, 53.33 CPU seconds."
+    },
+    {
+      "name": "measured warm loaded scan",
+      "passed": true,
+      "skipped": false,
+      "observed": "0.76 seconds elapsed, three authenticated status requests, slowest 286.2 ms, 2.08 CPU seconds."
+    },
+    {
+      "name": "isolated browser and host stopped",
+      "passed": true,
+      "skipped": false,
+      "observed": "The owned test harness reported successful final stop."
+    }
+  ],
+  "rawEvidenceSha256": {
+    "browser-progress-ui-click.json": "8aaf2abbd1588d1441dc20ccfe9e1d7f1767942331b3964a79543d12093122e4",
+    "v10/final-evidence/lab-browser-outcome.json": "14f4fd205a11294ae94d0b6c0f6e5260527352aa8f8fdb675a6cd68fa91e1bac",
+    "v10/final-evidence/cold-scan-timing.json": "043213b52d067b47f04eb5b2c29bae76d533b84c3f86d540dae27e289bd7d0f2",
+    "v10/final-evidence/warm-scan-timing.json": "67cf027c9ce27717f4d4611d2dca0ad5c6557752d6384014da7cacc9a88c6d8c"
+  }
+}
