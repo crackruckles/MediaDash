@@ -1,0 +1,46 @@
+{
+  "caseId": "nas-uncertain-rename-recovery",
+  "sourceDigest": "6320a00fbff3bbee6188f3c8b5dd5e3dda724807e2c5cb35882433b1e00eb5c3",
+  "candidateDllSha256": "da94944ca2ef4b8cdf6116ef89a5722f7f0ecf7f4086cdd6b8acf7f21c5ea4cf",
+  "environment": "Disposable Windows VM113; native loopback Windows SMB and Network Service, plus exact-DLL local journal/cleanup test cases.",
+  "checks": [
+    {
+      "name": "Real rename with intentionally lost acknowledgement",
+      "passed": true,
+      "skipped": false,
+      "observed": "Controlled acknowledgement, loss before rename, and loss after rename; each left one byte-exact payload. Uncertain paths held all three durable recovery claims and refused retry."
+    },
+    {
+      "name": "Actual temporary SMB export withdrawal at rename",
+      "passed": true,
+      "skipped": false,
+      "observed": "With durable claims established the dedicated VM test export was removed. The native rename returned an error, source bytes remained intact, and no target existed. Nothing else on the host was disconnected."
+    },
+    {
+      "name": "New process and reconnected share preserve recovery",
+      "passed": true,
+      "skipped": false,
+      "observed": "The re-exported share was accessed by a new process. All three original recovery claims remained, exactly one byte-identical payload was available and the rename callback was not called."
+    },
+    {
+      "name": "Purge and consolidation remain excluded while review is pending",
+      "passed": true,
+      "skipped": false,
+      "observed": "Five clean exact-DLL RecycleRenameJournalTests passed; BuildEmptyPlan excludes the uncertain batch even when the share marker is absent and only the independent durable claim is visible."
+    },
+    {
+      "name": "Golden restored and stopped",
+      "passed": true,
+      "skipped": false,
+      "observed": "Both live checks restored and stopped the disposable VM."
+    }
+  ],
+  "rawEvidenceSha256": {
+    "smb-rename-ack-probe/run-20261218-185708/result.json": "082741be95093791e0f2be3f9661e63add680ed7529d532a60d0cd1e4e1f6084",
+    "rc-8c67f4d-lab/unc-share-interrupt/run-20261218-194015/result.json": "918520048ecffc32ae73c7b245a5fac65db3d4dabadd3075df2c6ba1ed46c083",
+    "rc-8c67f4d-lab/unc-share-interrupt/rename-purge-guard.trx": "bb305f3dc2d000bed40498378f203e3ff6da4cc6c9d7d3640d6cf6428996a975"
+  },
+  "limitations": [
+    "Interruption was an actual isolated Windows SMB export withdrawal, not a physical cable outage, DSM/TrueNAS appliance test, or full Jellyfin process-level recovery API test."
+  ]
+}

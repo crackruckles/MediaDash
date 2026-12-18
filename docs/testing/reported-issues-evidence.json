@@ -86,6 +86,10 @@
     "nas-protected-subtrees": {
       "artifact": "docs/testing/reported-issues-evidence/nas-protected-subtrees-20261218-8c67f4d.json",
       "sha256": "7d24e9953e2b318d4340c72e02dc3f6758b1ac70352ac241f3ce5b21660fe99c"
+    },
+    "nas-uncertain-rename-recovery": {
+      "artifact": "docs/testing/reported-issues-evidence/nas-uncertain-rename-recovery-20261218-8c67f4d.json",
+      "sha256": "1fad78fdb8b0526859bde4262d59c374e6bc733c9e11f8ab05dadf9731d3a795"
     }
   }
 }
