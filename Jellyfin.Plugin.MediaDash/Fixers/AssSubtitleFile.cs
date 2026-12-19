@@ -14,8 +14,8 @@ namespace Jellyfin.Plugin.MediaDash.Fixers;
 /// and <c>{\fn}</c> override. Preserves original line endings and UTF-8 BOM presence.
 /// </summary>
 /// <remarks>
-/// This isn't a general-purpose ASS library. It doesn't decode the UUEncoded font payload, doesn't
-/// validate timing, and only handles UTF-8 (with or without BOM). UTF-16 files are refused rather than
+/// This isn't a general-purpose ASS library. It doesn't validate timing and only handles
+/// UTF-8 (with or without BOM). UTF-16 files are refused rather than
 /// silently mangled — those are rare in modern fansubs.
 /// </remarks>
 public sealed class AssSubtitleFile
@@ -195,6 +195,58 @@ public sealed class AssSubtitleFile
         }
 
         return result;
+    }
+
+    internal HashSet<string> RemovableFontNames()
+    {
+        var referenced = ReferencedFontnames();
+        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var removable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // If the styles cannot be understood, do not infer that all attachments are unused.
+        var section = _sections.Where(s => s.Header.Equals("[Fonts]", StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        if (section.Length != 1 || referenced.Count == 0)
+        {
+            return removable;
+        }
+
+        var payload = new List<string>();
+        string? name = null;
+        void ClassifyBlock()
+        {
+            if (name is null)
+            {
+                return;
+            }
+
+            if (name.Length == 0 || !EmbeddedFontNames.TryRead(payload, out var names)
+                || names.Any(n => IsReferenced(n, referenced)))
+            {
+                keep.Add(name);
+            }
+            else
+            {
+                removable.Add(name);
+            }
+        }
+
+        foreach (var line in section[0].Lines)
+        {
+            if (line.StartsWith("fontname:", StringComparison.OrdinalIgnoreCase))
+            {
+                ClassifyBlock();
+                name = line["fontname:".Length..].Trim();
+                payload.Clear();
+            }
+            else if (name is not null && !string.IsNullOrWhiteSpace(line))
+            {
+                payload.Add(line);
+            }
+        }
+
+        ClassifyBlock();
+        // Rewriting works by filename. If any duplicate name needs to stay, keep every copy.
+        removable.ExceptWith(keep);
+        return removable;
     }
 
     /// <summary>

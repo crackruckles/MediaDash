@@ -129,6 +129,58 @@ public sealed class AssSubtitleFileTests
     }
 
     [Fact]
+    public void RemovableFonts_UseInternalNamesAndKeepAmbiguousBlocks()
+    {
+        var text = "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Noto Sans,20\n[Fonts]\n"
+            + TestFontBlock("unrelated-name.ttf", "Noto Sans")
+            + TestFontBlock("NotoSans.ttf", "Unused Family")
+            + TestFontBlock("duplicate.ttf", "Unused Family")
+            + TestFontBlock("DUPLICATE.ttf", "Noto Sans")
+            + "fontname: unreadable.ttf\nnot a font\n";
+        var ass = AssSubtitleFile.ParseBytes(Encoding.UTF8.GetBytes(text));
+        Assert.Equal(new[] { "NotoSans.ttf" }, ass.RemovableFontNames());
+    }
+
+    [Fact]
+    public void RemovableFonts_DoNotInferUsageWithoutRecognizedStyles()
+    {
+        var ass = AssSubtitleFile.ParseBytes(Encoding.UTF8.GetBytes("[Fonts]\n" + TestFontBlock("unused.ttf", "Unused Family")));
+        Assert.Empty(ass.RemovableFontNames());
+    }
+
+    internal static string TestFontBlock(string filename, string family)
+    {
+        // Minimal name table fixture; both headers and all fields are big endian.
+        var name = Encoding.BigEndianUnicode.GetBytes(family);
+        var bytes = new byte[46 + name.Length];
+        bytes[1] = 1; // sfnt 0x00010000
+        bytes[5] = 1; // one table
+        Encoding.ASCII.GetBytes("name").CopyTo(bytes, 12);
+        bytes[23] = 28; // table offset
+        bytes[27] = (byte)(18 + name.Length);
+        bytes[31] = 1; // one name record
+        bytes[33] = 18; // string storage offset within table
+        bytes[35] = 3; // Windows Unicode BMP
+        bytes[37] = 1;
+        bytes[41] = 1; // family name record
+        bytes[43] = (byte)name.Length;
+        name.CopyTo(bytes, 46);
+
+        var result = new StringBuilder("fontname: ").Append(filename).Append('\n');
+        for (var i = 0; i < bytes.Length; i += 3)
+        {
+            var remaining = bytes.Length - i;
+            var n = (bytes[i] << 16) | (remaining > 1 ? bytes[i + 1] << 8 : 0) | (remaining > 2 ? bytes[i + 2] : 0);
+            for (var j = 0; j <= System.Math.Min(remaining, 3); j++)
+            {
+                result.Append((char)(33 + ((n >> (18 - 6 * j)) & 63)));
+            }
+        }
+
+        return result.Append('\n').ToString();
+    }
+
+    [Fact]
     public void PreservesUtf8Bom_WhenPresent()
     {
         var bom = new byte[] { 0xEF, 0xBB, 0xBF };

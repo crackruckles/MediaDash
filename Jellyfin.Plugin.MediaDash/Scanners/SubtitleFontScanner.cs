@@ -204,10 +204,10 @@ public sealed class SubtitleFontScanner : IScanner
         }
         else
         {
-            var refs = ass.ReferencedFontnames();
+            var removable = ass.RemovableFontNames();
             foreach (var font in embedded)
             {
-                if (!AssSubtitleFile.IsReferenced(font.Filename, refs))
+                if (removable.Contains(font.Filename))
                 {
                     reclaim += font.BytesEstimate;
                     unused++;

@@ -184,7 +184,7 @@ public sealed class DuplicateAliasTests : IDisposable
     [Fact]
     public async Task SubtitleFonts_RealRewrite_PreservesOriginalInBin()
     {
-        var content = "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Noto Sans,20\n[Events]\nDialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n[Fonts]\nfontname: Unused_R0.ttf\naaaabbbbccccdddd\n";
+        var content = "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Noto Sans,20\n[Events]\nDialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n[Fonts]\n" + AssSubtitleFileTests.TestFontBlock("Unused_R0.ttf", "Unused Family");
         var original = System.Text.Encoding.UTF8.GetBytes(content);
         var path = Write("subtitle.ass", original);
         var fixer = new SubtitleFontFixer(_guard, NullLogger<SubtitleFontFixer>.Instance, NewRecycleBin());

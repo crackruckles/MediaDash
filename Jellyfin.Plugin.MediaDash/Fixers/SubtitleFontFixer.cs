@@ -104,11 +104,11 @@ public sealed class SubtitleFontFixer : IFixer
         }
         else
         {
-            var refs = ass.ReferencedFontnames();
+            var removable = ass.RemovableFontNames();
             keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var f in embedded)
             {
-                if (AssSubtitleFile.IsReferenced(f.Filename, refs))
+                if (!removable.Contains(f.Filename))
                 {
                     keep.Add(f.Filename);
                     keptCount++;
@@ -122,7 +122,7 @@ public sealed class SubtitleFontFixer : IFixer
 
         if (droppedCount == 0)
         {
-            return Task.FromResult(FixResult.NoChange(FixReason.NothingToRemove, "Nothing to remove any more — every embedded font is referenced by at least one style."));
+            return Task.FromResult(FixResult.NoChange(FixReason.NothingToRemove, "Nothing to remove any more — any remaining fonts are referenced or could not be verified as unused."));
         }
 
         if (config.DryRun)
