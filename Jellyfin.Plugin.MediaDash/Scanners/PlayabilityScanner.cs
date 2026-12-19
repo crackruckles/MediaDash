@@ -267,7 +267,7 @@ public sealed class PlayabilityScanner : ProbingScannerBase
                 reason = "decode-error";
                 detail = isAudioOnly
                     ? "The audio stream is damaged and the decoder rejected part of it."
-                    : "The video stream is damaged and the decoder rejected part of it.";
+                    : "The decoder reported damage in the video or audio.";
                 technical = decodeError;
             }
             else

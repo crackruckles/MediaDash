@@ -249,7 +249,7 @@ public sealed class FfprobeService
     {
         cancellationToken.ThrowIfCancellationRequested();
         probe.TryGetDuration(out var duration);
-        var signature = string.Create(CultureInfo.InvariantCulture, $"sampled-v1:{duration:R}");
+        var signature = string.Create(CultureInfo.InvariantCulture, $"sampled-v2:{duration:R}");
         var before = ReadAudioDecodeStamp(path, signature);
         if (before is { } cached && _probes.HasCleanAudioDecode(path, cached.Size, cached.Modified, cached.Signature))
         {
@@ -638,7 +638,7 @@ public sealed class FfprobeService
             // Tolerant containers (AVI) rely on exit code only — AVI's framing routinely triggers
             // "Truncating packet" warnings on perfectly playable files, so treating that as an
             // error was flagging every non-trivial AVI (field report A8).
-            var markerTriggered = !tolerantContainer && HasTruncationMarker(diagnostics);
+            var markerTriggered = !tolerantContainer && (HasTruncationMarker(diagnostics) || HasRepeatedCodecDamage(stderr, diagnostics));
             var excessiveErrors = HasExcessiveDecodeErrors(stderr);
             if (process.ExitCode != 0 || markerTriggered || excessiveErrors == true)
             {
@@ -744,6 +744,27 @@ public sealed class FfprobeService
         }
 
         return found ? false : null;
+    }
+
+    // FFmpeg may conceal damaged H.264 frames or reject damaged AAC packets and still exit 0
+    // with little or no damage in its summary. Require repeated, decoder-specific evidence rather
+    // than turning every warning into a repair finding.
+    internal static bool HasRepeatedCodecDamage(string stderr, string diagnostics)
+    {
+        const RegexOptions Options = RegexOptions.Multiline | RegexOptions.CultureInvariant;
+        const string MacroblockError = @"^\[h264 @ ((?:0x)?[0-9a-fA-F]+)\] \[error\] error while decoding MB \d+ \d+(?:[ ,][^\r\n]*)?\r?$";
+        const string Concealment = @"^\[h264 @ ((?:0x)?[0-9a-fA-F]+)\] \[info\] concealing [1-9]\d* DC, [1-9]\d* AC, [1-9]\d* MV errors in [IPB] frame\r?$";
+        const string AacRejected = @"^\[aist#(\d+:\d+)/aac @ (?:0x)?[0-9a-fA-F]+\] \[dec:aac @ (?:0x)?[0-9a-fA-F]+\] \[error\] Error submitting packet to decoder: Invalid data found when processing input\r?$";
+        var timeout = TimeSpan.FromSeconds(1);
+        var macroblocks = Regex.Matches(diagnostics, MacroblockError, Options, timeout)
+            .GroupBy(m => m.Groups[1].Value, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var concealedWithErrors = macroblocks.Count == 0 ? 0 : Regex.Matches(stderr, Concealment, Options, timeout)
+            .GroupBy(m => m.Groups[1].Value, StringComparer.Ordinal)
+            .Sum(g => Math.Min(g.Count(), macroblocks.GetValueOrDefault(g.Key)));
+        return concealedWithErrors >= 3 || Regex.Matches(diagnostics, AacRejected, Options, timeout)
+            .GroupBy(m => m.Groups[1].Value, StringComparer.Ordinal)
+            .Any(g => g.Take(3).Count() == 3);
     }
 
     internal static bool HasDecodeInfrastructureError(string diagnostics)

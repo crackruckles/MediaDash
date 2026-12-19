@@ -20,6 +20,30 @@ public sealed class FfprobeTruncationMarkerTests
     }
 
     [Fact]
+    public void RepeatedAacPacketRejectionsRequireSameStreamAndInvalidData()
+    {
+        const string error = "[aist#0:1/aac @ 0x1] [dec:aac @ 0x2] [error] Error submitting packet to decoder: Invalid data found when processing input";
+        var populated = error + "\n" + error;
+        Assert.False(FfprobeService.HasRepeatedCodecDamage(populated, populated));
+        Assert.False(FfprobeService.HasRepeatedCodecDamage(populated, populated + "\n" + error.Replace("0:1", "0:2")));
+        Assert.False(FfprobeService.HasRepeatedCodecDamage(populated, populated + "\n" + error.Replace("Invalid data found when processing input", "Operation not permitted")));
+        Assert.True(FfprobeService.HasRepeatedCodecDamage(populated, populated + "\n" + error));
+    }
+
+    [Fact]
+    public void H264DamageRequiresRepeatedCorroboratedConcealment()
+    {
+        const string error = "[h264 @ 0x1] [error] error while decoding MB 15 5";
+        const string conceal = "[h264 @ 0x1] [info] concealing 174 DC, 174 AC, 174 MV errors in P frame";
+        var errors = error + "\n" + error + "\n" + error;
+        var concealments = conceal + "\n" + conceal + "\n" + conceal;
+        Assert.True(FfprobeService.HasRepeatedCodecDamage(concealments, errors));
+        Assert.False(FfprobeService.HasRepeatedCodecDamage(concealments, error));
+        Assert.False(FfprobeService.HasRepeatedCodecDamage(concealments.Replace("0x1", "0x2"), errors));
+        Assert.False(FfprobeService.HasRepeatedCodecDamage("", errors));
+    }
+
+    [Fact]
     public void DecodeDiagnosticsIgnoreMetadataAndRetainActualErrors()
     {
         const string error = "[aist#0:0/mp3 @ 0x1] [dec:mp3float @ 0x2] [error] Header missing";
