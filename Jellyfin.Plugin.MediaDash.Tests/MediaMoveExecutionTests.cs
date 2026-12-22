@@ -604,7 +604,10 @@ public sealed class MediaMoveExecutionTests : IDisposable
     {
         var move = await Approve(companions: true);
         var sidecar = Path.ChangeExtension(move.Path, ".nfo");
-        _db.Issues.ReplaceDetectedIssues(IssueType.CorruptNfo, [new Issue { Type = IssueType.CorruptNfo, Path = sidecar, ItemId = move.ItemId }]);
+        File.WriteAllBytes(sidecar, []);
+        var scanIdentity = Jellyfin.Plugin.MediaDash.Scanners.SuspiciousFileScanner.ReadIdentity(sidecar);
+        Assert.NotNull(scanIdentity);
+        _db.Issues.ReplaceDetectedIssues(IssueType.CorruptNfo, [new Issue { Type = IssueType.CorruptNfo, Path = sidecar, ItemId = move.ItemId, DetailsJson = System.Text.Json.JsonSerializer.Serialize(new { scanIdentity }) }]);
         var repair = Assert.Single(_db.Issues.GetIssues(IssueType.CorruptNfo));
         _config.NfoDisposal = DisposalMethod.Permanent;
         var plans = FixPlanBuilder.Build([move, repair], type => type == IssueType.Ungrouped ? 0 : 1, _ => 0, StringComparer.Ordinal);

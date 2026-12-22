@@ -96,6 +96,7 @@ public sealed class NfoScanner : IScanner
                 }
 
                 using var operation = ScheduledTasks.RunDiagnostics.Track("read and parse NFO", examinesFile: true);
+                var scanIdentity = SuspiciousFileScanner.ReadIdentity(nfo);
                 var reason = EvaluateFile(nfo);
                 if (reason is null)
                 {
@@ -119,7 +120,12 @@ public sealed class NfoScanner : IScanner
                     Status = IssueStatus.Detected,
                     DetectedAtUtc = DateTime.UtcNow,
                     SizeSavings = size,
-                    DetailsJson = JsonSerializer.Serialize(new { reason }),
+                    DetailsJson = JsonSerializer.Serialize(new
+                    {
+                        reason,
+                        scanIdentity = IsConfirmedCorruption(reason) && scanIdentity == SuspiciousFileScanner.ReadIdentity(nfo)
+                            ? scanIdentity : null
+                    }),
                     SuggestedFix = string.Format(
                         CultureInfo.InvariantCulture,
                         "Delete corrupt NFO \"{0}\" ({1}) — Jellyfin re-reads metadata on the next scan.",
@@ -159,13 +165,18 @@ public sealed class NfoScanner : IScanner
             return "missing";
         }
 
-        if (info.Length == 0)
-        {
-            return "empty file";
-        }
-
         try
         {
+            if (info.Length > 4_000_000)
+            {
+                return "too large to verify safely";
+            }
+
+            if (info.Length == 0)
+        {
+                return "empty file";
+            }
+
             var settings = new XmlReaderSettings
             {
                 DtdProcessing = DtdProcessing.Ignore,
@@ -209,10 +220,23 @@ public sealed class NfoScanner : IScanner
         {
             return "malformed XML: " + Truncate(ex.Message);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return "read failed: " + Truncate(ex.Message);
         }
+    }
+
+    internal static bool IsConfirmedCorruption(string? reason) =>
+        reason is "empty file" or "no root element"
+        || reason?.StartsWith("malformed XML: ", StringComparison.Ordinal) == true
+        || reason?.StartsWith("root element <", StringComparison.Ordinal) == true;
+
+    internal static bool MatchesCorruptObservation(string path, string? expected)
+    {
+        return expected is not null
+            && string.Equals(expected, SuspiciousFileScanner.ReadIdentity(path), StringComparison.Ordinal)
+            && IsConfirmedCorruption(EvaluateFile(path))
+            && string.Equals(expected, SuspiciousFileScanner.ReadIdentity(path), StringComparison.Ordinal);
     }
 
     private static string Truncate(string s)

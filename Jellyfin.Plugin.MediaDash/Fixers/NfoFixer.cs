@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.MediaDash.Configuration;
 using Jellyfin.Plugin.MediaDash.Data;
+using Jellyfin.Plugin.MediaDash.Scanners;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MediaDash.Fixers;
@@ -43,7 +44,7 @@ public sealed class NfoFixer : IFixer
             return Task.FromResult(FixResult.Refused(FixReason.UnsupportedFormat, "Refused: not an .nfo file — " + issue.Path));
         }
 
-        if (!_libraryGuard.IsInsideLibrary(issue.Path))
+        if (!_libraryGuard.IsInsideLibrary(issue.Path) || _libraryGuard.IsInsideSystemEntry(issue.Path))
         {
             return Task.FromResult(FixResult.Refused(FixReason.OutsideLibrary, "Refused: NFO is not inside a configured library — " + issue.Path));
         }
@@ -51,6 +52,14 @@ public sealed class NfoFixer : IFixer
         if (!File.Exists(issue.Path))
         {
             return Task.FromResult(FixResult.Fail(FixReason.SourceMissing, "The NFO no longer exists: " + issue.Path));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var scanIdentity = SuspiciousFileScanner.ReadScanIdentity(issue.DetailsJson);
+        if (!NfoScanner.MatchesCorruptObservation(issue.Path, scanIdentity))
+        {
+            return Task.FromResult(FixResult.Refused(
+                FixReason.SourceChanged, "The NFO changed or could not be verified. Nothing was removed. Scan again before approving removal."));
         }
 
         var config = Plugin.Instance!.Configuration;
@@ -69,6 +78,12 @@ public sealed class NfoFixer : IFixer
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!string.Equals(scanIdentity, SuspiciousFileScanner.ReadIdentity(issue.Path), StringComparison.Ordinal))
+            {
+                return Task.FromResult(FixResult.Refused(FixReason.SourceChanged, "The NFO changed before removal. Nothing was removed."));
+            }
+
             string? recyclePath = null;
             if (disposal == DisposalMethod.RecycleBin)
             {

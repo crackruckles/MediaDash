@@ -9,6 +9,32 @@ namespace Jellyfin.Plugin.MediaDash.Tests;
 public sealed class NfoScannerTests
 {
     [Fact]
+    public void ApprovedObservationRefusesReplacementAndMissingIdentity()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(dir.FullName, "movie.nfo");
+            File.WriteAllText(path, "<movie>");
+            var id = SuspiciousFileScanner.ReadIdentity(path);
+            Assert.NotNull(id);
+            Assert.False(NfoScanner.MatchesCorruptObservation(path, null));
+            Assert.True(NfoScanner.MatchesCorruptObservation(path, id));
+
+            File.WriteAllText(path, "<movie><title>Replacement</title></movie>");
+            Assert.False(NfoScanner.MatchesCorruptObservation(path, id));
+            Assert.False(NfoScanner.MatchesCorruptObservation(path, SuspiciousFileScanner.ReadIdentity(path)));
+
+            File.WriteAllText(path, "<movie><title>New but still corrupt");
+            Assert.False(NfoScanner.MatchesCorruptObservation(path, id));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void EvaluateFile_ZeroByte_IsFlaggedEmpty()
     {
         var tmp = Path.GetTempFileName() + ".nfo";
