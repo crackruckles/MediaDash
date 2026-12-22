@@ -47,7 +47,13 @@ internal static class IssueDetailsReader
                 return false;
             }
 
-            details = new PlayabilityDetails(reason, renameToExt);
+            // Keep the reason even with a malformed target. The targeted fixer must refuse
+            // that approval, not enter a legacy path which could offer to remove the file.
+            int? audioStreamIndex = doc.RootElement.TryGetProperty("audio_stream_index", out var index)
+                && index.ValueKind == JsonValueKind.Number && index.TryGetInt32(out var value) && value >= 0
+                ? value : null;
+            _ = TryReadStringField(doc.RootElement, "source_identity", out var sourceIdentity);
+            details = new PlayabilityDetails(reason, renameToExt, audioStreamIndex, sourceIdentity);
             return true;
         }
         catch (JsonException)

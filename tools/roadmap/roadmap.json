@@ -73,6 +73,16 @@
   ],
   "items": [
     {
+      "id": "i-1083-damaged-aac-track",
+      "title": "Repair one damaged AAC track without losing other tracks",
+      "notes": "On supported multi-audio MP4 files, bind the finding to the source file and damaged AAC stream. Reconfirm packet damage before re-encoding only that stream. Keep other streams and track metadata; require matching copied packet hashes, valid stream inventory and strict staged decode before replacing. Save the original for Undo. Leave unsupported, changed, ambiguous or failed cases untouched; never fall through to track dropping or file disposal for this finding. Verify damaged primary and alternate tracks and a healthy multi-audio control in Jellyfin. Linux, Docker and exact-candidate release validation remain separate.",
+      "kind": "bug",
+      "versionId": "v-1-0-8-3",
+      "createdAt": "2026-12-22T06:54:19.000Z",
+      "updatedAt": "2026-12-22T06:54:19.000Z",
+      "completedAt": null
+    },
+    {
       "id": "i-1083-subtitle-font-family-match",
       "title": "Preserve embedded subtitle fonts when attachment names differ",
       "notes": "The ASS/SSA scanner and fixer share internal TrueType/OpenType font-name matching. Attachment filenames alone no longer determine whether a font is unused. Keep unreadable or unsupported fonts and ambiguous duplicate names; explicit Force Font behavior is unchanged. Regression coverage includes mismatched filenames and family names, unreadable fonts, and duplicate names. Keep final exact-release validation open.",

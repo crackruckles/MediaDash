@@ -150,6 +150,11 @@ public sealed class PlayabilityFixer : IFixer
             return FixResult.Refused(FixReason.DrmProtected, "This file is DRM-protected — MediaDash cannot decrypt or repair it. Use the Ignore action to hide the notification, or remove the file manually.");
         }
 
+        if (fixReason == AacTrackRepair.Reason)
+        {
+            return await RepairAacTrackAsync(issue, playabilityDetails!, cancellationToken).ConfigureAwait(false);
+        }
+
         // MD-010: revalidate is tri-state. Indeterminate ⇒ ffprobe couldn't run (missing exe,
         // timeout, process-start failure, etc.). Infrastructure failure is NOT evidence the file
         // is broken; failing closed here protects healthy files from irreversible disposal when
@@ -527,6 +532,153 @@ public sealed class PlayabilityFixer : IFixer
         }
 
         return FixResult.Fail(FixReason.RepairFailed, "MediaDash couldn’t verify a playable repair. The file is unchanged. Review the finding in Issues.");
+    }
+
+    private async Task<FixResult> RepairAacTrackAsync(Issue issue, PlayabilityDetails details, CancellationToken cancellationToken)
+    {
+        if (details.AudioStreamIndex is not { } targetIndex)
+        {
+            return FixResult.Refused(FixReason.UnsupportedFormat, "This repair has no selected audio track. Run another scan; the file is unchanged.");
+        }
+
+        var config = _configProvider.GetSnapshot();
+        if (!config.RepairAttemptAudioReencode || config.GetFixMode(IssueType.Playability) == FixMode.Off)
+        {
+            return FixResult.Refused(FixReason.TypeDisabled, "Audio repair is disabled. The file is unchanged.");
+        }
+
+        if (issue.Status != IssueStatus.Queued || PlayabilityRepairState.IsCurrent(issue))
+        {
+            return FixResult.Refused(FixReason.ConsentChanged, "Approve this audio repair again after a fresh scan. The file is unchanged.");
+        }
+
+        if (details.SourceIdentity is null || details.SourceIdentity != AacTrackRepair.ReadSourceIdentity(issue.Path))
+        {
+            return FixResult.Refused(FixReason.SourceChanged, "The approved file changed or could not be identified safely. Run another scan; the file is unchanged.");
+        }
+
+        var source = new FileInfo(issue.Path);
+        var expectedLength = source.Length;
+        var expectedModified = source.LastWriteTimeUtc.Ticks;
+        _ffprobe.InvalidatePath(issue.Path);
+        var probe = await _ffprobe.ProbeAsync(issue.Path, cancellationToken).ConfigureAwait(false);
+        if (probe is null || !AacTrackRepair.Supports(issue.Path, probe)
+            || probe.Streams!.FirstOrDefault(s => s.Index == targetIndex && AacTrackRepair.IsAac(s)) is not { } target)
+        {
+            return FixResult.Refused(FixReason.SourceChanged, "The selected AAC track could not be verified. Run another scan; the file is unchanged.");
+        }
+
+        var tempPath = TranscodeFixer.SidecarPath(issue.Path, "repair.aac-" + Guid.NewGuid().ToString("N"), "mp4");
+        var swapOwnsOutput = false;
+        try
+        {
+            if (await _ffprobe.ConfirmAacPacketDamageAsync(issue.Path, target.Index, cancellationToken).ConfigureAwait(false) is null)
+            {
+                return FixResult.Refused(FixReason.SourceChanged, "The approved audio damage could not be confirmed again. Run another scan; the file is unchanged.");
+            }
+
+            if (config.DryRun)
+            {
+                return FixResult.DryRun("Would repair only the damaged AAC track and keep the original for Undo.", 0);
+            }
+
+            if (!_replacement.CanRecycle(issue.Path))
+            {
+                return FixResult.Refused(FixReason.AccessDenied, "No safe recycle location is available for the original.");
+            }
+
+            if (FreeSpaceGuard.DescribeShortfall(issue.Path, 2) is { } shortfall)
+            {
+                return FixResult.Refused(FixReason.InsufficientSpace, "Cannot repair the audio track: " + shortfall + ". The file is unchanged.");
+            }
+
+            var position = probe.Streams!.TakeWhile(s => s.Index != target.Index).Count();
+            var args = AacTrackRepair.EncodeArguments(issue.Path, tempPath, position);
+            var error = await _ffmpeg.RunAsync(args, RepairRungTimeout, cancellationToken, recordDiagnosticOnFailure: false).ConfigureAwait(false);
+            if (error is null)
+            {
+                error = await VerifyAacTrackRepairAsync(issue.Path, tempPath, probe, position, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (error is not null)
+            {
+                _logger.LogWarning("Targeted AAC repair refused for {Path}, stream {Index}: {Error}", issue.Path, target.Index, TranscodeFixer.Truncate(error));
+                return FixResult.Fail(FixReason.VerificationFailed, "MediaDash couldn't verify a repair that preserves the other tracks. The original is unchanged.", TranscodeFixer.Truncate(error));
+            }
+
+            swapOwnsOutput = true;
+            return await TrySwapRepairedAsync(
+                issue,
+                tempPath,
+                "damaged AAC track re-encoded",
+                false,
+                probe,
+                expectedLength,
+                expectedModified,
+                cancellationToken,
+                targetedAacIdentity: details.SourceIdentity).ConfigureAwait(false)
+                ?? FixResult.Refused(FixReason.DestinationCollision, "The audio repair could not be published. The file is unchanged.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            _logger.LogWarning(ex, "Targeted AAC repair could not be verified for {Path}, stream {Index}", issue.Path, target.Index);
+            return FixResult.Fail(FixReason.ProbeUnavailable, "MediaDash couldn't finish checking this audio repair; no replacement was applied.");
+        }
+        finally
+        {
+            if (!swapOwnsOutput)
+            {
+                TryDelete(tempPath);
+            }
+        }
+    }
+
+    private async Task<string?> VerifyAacTrackRepairAsync(string source, string output, FfprobeData original, int targetPosition, CancellationToken cancellationToken)
+    {
+        var repaired = await _ffprobe.ProbeAsync(output, cancellationToken).ConfigureAwait(false);
+        if (repaired is null || repaired.Error is not null || !AacTrackRepair.InventoryMatches(original, repaired))
+        {
+            return "Stream inventory, audio metadata or duration changed.";
+        }
+
+        string[] strictDecode = ["-xerror", "-i", output, "-map", "0:v", "-map", "0:a", "-f", "null", "-"];
+        var decodeError = await _ffmpeg.RunAsync(strictDecode, RepairRungTimeout, cancellationToken, recordDiagnosticOnFailure: false).ConfigureAwait(false);
+        if (decodeError is not null)
+        {
+            return decodeError;
+        }
+
+        var expected = await HashCopiedStreamsAsync(source, original, targetPosition, cancellationToken).ConfigureAwait(false);
+        var actual = await HashCopiedStreamsAsync(output, repaired, targetPosition, cancellationToken).ConfigureAwait(false);
+        return expected is not null && actual is not null && expected.SequenceEqual(actual, StringComparer.Ordinal)
+            ? null : "Packets in every untouched stream could not be verified as identical.";
+    }
+
+    private async Task<string[]?> HashCopiedStreamsAsync(string input, FfprobeData probe, int targetPosition, CancellationToken cancellationToken)
+    {
+        var indexes = probe.Streams!.Where((_, pos) => pos != targetPosition).Select(s => s.Index).ToArray();
+        var hashPath = TranscodeFixer.SidecarPath(input, "repair.hash-" + Guid.NewGuid().ToString("N"), string.Empty);
+        try
+        {
+            var args = new List<string> { "-xerror", "-i", input };
+            foreach (var index in indexes)
+            {
+                args.AddRange(["-map", "0:" + index.ToString(CultureInfo.InvariantCulture)]);
+            }
+
+            args.AddRange(["-c", "copy", "-f", "streamhash", "-hash", "sha256", hashPath]);
+            if (await _ffmpeg.RunAsync(args, RepairRungTimeout, cancellationToken, recordDiagnosticOnFailure: false).ConfigureAwait(false) is not null)
+            {
+                return null;
+            }
+
+            var lines = await File.ReadAllLinesAsync(hashPath, cancellationToken).ConfigureAwait(false);
+            return lines.Length == indexes.Length && lines.All(l => l.Contains(",SHA256=", StringComparison.Ordinal)) ? lines : null;
+        }
+        finally
+        {
+            TryDelete(hashPath);
+        }
     }
 
     // Lazy-shared decode across rung 2 and rung 4a. Runs DecodeStreamAsync per stream; returns
@@ -1107,7 +1259,8 @@ public sealed class PlayabilityFixer : IFixer
         long expectedSourceLength,
         long expectedSourceMtimeTicks,
         CancellationToken cancellationToken,
-        (double DeclaredOriginal, double RepairedDuration, double Lost)? verifiedPartialLoss = null)
+        (double DeclaredOriginal, double RepairedDuration, double Lost)? verifiedPartialLoss = null,
+        string? targetedAacIdentity = null)
     {
         var finalPath = extensionChanged
             ? Path.ChangeExtension(issue.Path, ".mkv")
@@ -1166,7 +1319,7 @@ public sealed class PlayabilityFixer : IFixer
                 request,
                 verifyOutput: _ =>
                 {
-                    if (verifiedPartialLoss is not null)
+                    if (verifiedPartialLoss is not null || targetedAacIdentity is not null)
                     {
                         // An MP3 header-only remux can keep both size and mtime identical.
                         // Discard the old identity's cached probe/decode before publishing it.
@@ -1181,9 +1334,14 @@ public sealed class PlayabilityFixer : IFixer
                     // added mid-repair or a Playability fixer switched to Off during the long
                     // encode still committed. Honour the full policy stack at commit time.
                     var currentConfig = _configProvider.GetSnapshot();
-                    if (currentConfig.DryRun)
+                    if (currentConfig.DryRun || (targetedAacIdentity is not null && !currentConfig.RepairAttemptAudioReencode))
                     {
                         return PolicyDecision.Refuse(FixReason.TypeDisabled);
+                    }
+
+                    if (targetedAacIdentity is not null && targetedAacIdentity != AacTrackRepair.ReadSourceIdentity(issue.Path))
+                    {
+                        return PolicyDecision.Refuse(FixReason.SourceChanged);
                     }
 
                     var mode = currentConfig.GetFixMode(IssueType.Playability);

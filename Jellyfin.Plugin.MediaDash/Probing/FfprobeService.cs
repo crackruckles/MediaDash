@@ -23,6 +23,7 @@ namespace Jellyfin.Plugin.MediaDash.Probing;
 public sealed class FfprobeService
 {
     internal const string CorroboratedTailMarker = "FFmpeg corroborated a truncated tail.";
+    private const string AacPacketErrorPrefix = @"^\[aist#(\d+:\d+)/aac @ (?:0x)?[0-9a-fA-F]+\] \[dec:aac @ (?:0x)?[0-9a-fA-F]+\] \[error\] Error submitting packet to decoder: ";
 
     // Seconds decoded at the start, middle and end by the sampled (non-Thorough) playability check.
     // Was 30; 10 cuts the decode work to a third while still crossing several keyframe intervals.
@@ -826,11 +827,17 @@ public sealed class FfprobeService
 
     internal static bool HasRepeatedAacPacketRejections(string diagnostics, int? streamIndex = null)
     {
-        const string AacRejected = @"^\[aist#(\d+:\d+)/aac @ (?:0x)?[0-9a-fA-F]+\] \[dec:aac @ (?:0x)?[0-9a-fA-F]+\] \[error\] Error submitting packet to decoder: Invalid data found when processing input\r?$";
         var selected = streamIndex is int index ? string.Create(CultureInfo.InvariantCulture, $"0:{index}") : null;
+        return RejectedAacStreams(diagnostics).Any(stream => selected is null || string.Equals(selected, stream, StringComparison.Ordinal));
+    }
+
+    private static IEnumerable<string> RejectedAacStreams(string diagnostics)
+    {
+        const string AacRejected = AacPacketErrorPrefix + @"Invalid data found when processing input\r?$";
         return Regex.Matches(diagnostics, AacRejected, RegexOptions.Multiline | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1))
             .GroupBy(m => m.Groups[1].Value, StringComparer.Ordinal)
-            .Any(g => (selected is null || string.Equals(selected, g.Key, StringComparison.Ordinal)) && g.Take(3).Count() == 3);
+            .Where(g => g.Take(3).Count() == 3)
+            .Select(g => g.Key);
     }
 
     // A tail seek alone is not reliable; demand a material shortfall and a specific demuxer
@@ -869,20 +876,25 @@ public sealed class FfprobeService
             return false;
         }
 
-        // FFmpeg 7.1 can report AAC syntax damage as EPERM when submitting a packet.
-        // Do not let that one decoder message mask measured corruption, and do not
-        // excuse EPERM from input, output, or any other infrastructure operation.
+        // FFmpeg 7/8 can report AAC syntax damage as EPERM when submitting a packet.
+        // FFmpeg 8 may report it without the older "invalid band type" diagnostic.
+        // Repeated Invalid Data rejections on that same stream corroborate codec damage.
+        // Never excuse EPERM from input, output, or another infrastructure operation.
         const string syntaxError = @"^\[aac @ (?:0x)?[0-9a-fA-F]+\] \[error\] invalid band type$";
-        const string packetPermission = @"^\[aist#\d+:\d+/aac @ (?:0x)?[0-9a-fA-F]+\] \[dec:aac @ (?:0x)?[0-9a-fA-F]+\] \[error\] Error submitting packet to decoder: Operation not permitted$";
+        const string packetPermission = AacPacketErrorPrefix + @"Operation not permitted\r?$";
         var lines = diagnostics.Split('\n');
         var hasAacSyntaxError = lines.Any(line => Regex.IsMatch(line, syntaxError, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)));
-        if (!hasAacSyntaxError)
+        var confirmedStreams = RejectedAacStreams(diagnostics).ToHashSet(StringComparer.Ordinal);
+        foreach (var line in lines.Where(IsInfrastructureError))
         {
-            return true;
+            var packet = Regex.Match(line, packetPermission, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            if (!packet.Success || (!hasAacSyntaxError && !confirmedStreams.Contains(packet.Groups[1].Value)))
+            {
+                return true;
+            }
         }
 
-        return lines.Any(line => IsInfrastructureError(line)
-            && !Regex.IsMatch(line, packetPermission, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)));
+        return false;
     }
 
     // Storage/decoder failures cannot establish corruption and must not become cached findings.

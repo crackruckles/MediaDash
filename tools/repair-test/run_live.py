@@ -25,8 +25,11 @@ CASES = [
     ('duplicate-basename', 'movie.mp4', 'tail', 'repair', 'remux'),
     ('partial', 'partial.mp4', 'half', 'review-delete', 'remux'),
     ('bitrot', 'bitrot.mp4', 'video', 'repair', 'video'),
-    ('drop-audio', 'two-audio.mp4', 'audio2first', 'repair', 'drop'),
-    ('second-audio', 'second-audio.mp4', 'audio2', 'repair', 'drop'),
+    ('healthy-two-audio', 'healthy-two-audio.mp4', 'audio2clean', 'healthy', None),
+    ('first-audio', 'two-audio.mp4', 'audio2first', 'repair', 'audio'),
+    ('second-audio', 'second-audio.mp4', 'audio2', 'repair', 'audio'),
+    ('both-aac', 'both-audio.mp4', 'audio2both', 'refuse', 'audio'),
+    ('drop-non-aac', 'broken-ac3-track.mp4', 'ac3track', 'repair', 'drop'),
     ('audio-only', 'single-audio.mp4', 'audio1', 'repair', 'audio'),
     ('coerce', 'coerce.mp4', 'tail', 'repair', 'coerce'),
     ('zero', 'zero.mp4', 'zero', 'review-delete', None),
@@ -168,6 +171,13 @@ class Harness:
             raise RuntimeError('Cannot hash decoded video: ' + str(path))
         return r.stdout.decode().strip()
 
+    def packet_hash(self, path, stream):
+        r = self.process(['-nostdin', '-v', 'error', '-xerror', '-i', path, '-map', stream,
+                          '-c', 'copy', '-f', 'streamhash', '-hash', 'sha256', '-'])
+        if r.returncode or b',SHA256=' not in r.stdout:
+            raise RuntimeError('Cannot hash copied packets: ' + stream)
+        return r.stdout.decode().strip()
+
     def task(self, key):
         return next(t for t in self.api('/ScheduledTasks') if t['Key'] == key)
 
@@ -270,26 +280,34 @@ class Harness:
             folder.mkdir()
             path = folder / filename
             path.write_bytes(data)
-            if damage in ('audio2', 'audio2first'):
+            if damage in ('audio2', 'audio2first', 'audio2both', 'audio2clean', 'ac3track'):
                 path.unlink()  # Only the just-created owned fixture; never user media.
-                r = self.process(['-nostdin', '-v', 'error', '-i', base, '-map', '0:v', '-map', '0:a', '-map', '0:a', '-c', 'copy', '-movflags', '+faststart', path])
+                r = self.process(['-nostdin', '-v', 'error', '-i', base, '-f', 'lavfi', '-i', 'sine=frequency=880:duration=12',
+                                  '-map', '0:v', '-map', '0:a', '-map', '1:a', '-c', 'copy', '-c:a:1', 'ac3' if damage == 'ac3track' else 'aac',
+                                  '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=fra',
+                                  '-disposition:a:0', 'default', '-disposition:a:1', '0', '-movflags', '+faststart', path])
                 if r.returncode:
                     raise RuntimeError('Two-audio fixture generation failed')
             if damage in ('tail', 'half'):
                 original = path.read_bytes()
                 path.write_bytes(original[:int(len(original) * (.55 if damage == 'half' else .94))])
-            elif damage in ('audio1', 'audio2', 'audio2first', 'video'):
-                stream = 'a:1' if damage == 'audio2' else ('a:0' if damage in ('audio1', 'audio2first') else 'v:0')
-                packets = self.process(['-v', 'error', '-select_streams', stream, '-show_packets', '-show_entries', 'packet=pos,size', '-of', 'json', path], probe=True)
-                if packets.returncode:
-                    raise RuntimeError('Cannot locate fixture packets')
-                packets = json.loads(packets.stdout)['packets']
+            elif damage in ('audio1', 'audio2', 'audio2first', 'audio2both', 'video', 'ac3track'):
+                stream = 'a:1' if damage in ('audio2', 'ac3track') else ('a:0' if damage != 'video' else 'v:0')
                 buf = bytearray(path.read_bytes())
-                rng = random.Random(22)
-                for packet in packets[len(packets)//3:len(packets)//3 + 8]:
-                    start, size = int(packet['pos']), int(packet['size'])
-                    for n in range(start + min(12, size), start + size):
-                        buf[n] ^= rng.randint(1, 255)
+                for selection in (['a:0', 'a:1'] if damage == 'audio2both' else [stream]):
+                    packets = self.process(['-v', 'error', '-select_streams', selection, '-show_packets', '-show_entries', 'packet=pos,size', '-of', 'json', path], probe=True)
+                    if packets.returncode:
+                        raise RuntimeError('Cannot locate fixture packets')
+                    packets = json.loads(packets.stdout)['packets']
+                    rng = random.Random(22)
+                    damaged_packets = packets[12::3] if damage == 'ac3track' else packets[len(packets)//3:len(packets)//3 + 8]
+                    for packet in damaged_packets:
+                        start, size = int(packet['pos']), int(packet['size'])
+                        if damage == 'ac3track':
+                            buf[start:start + size] = bytes(size)
+                            continue
+                        for n in range(start + min(12, size), start + size):
+                            buf[n] ^= rng.randint(1, 255)
                 path.write_bytes(buf)
             elif damage == 'zero':
                 path.write_bytes(b'')
@@ -303,15 +321,27 @@ class Harness:
             fixture = dict(case=case, path=str(path), size=path.stat().st_size, sha256=sha(path), outcome=outcome,
                            rung=rung, sidecar=str(sidecar), sidecar_hash=sha(sidecar), sentinel=str(sentinel) if sentinel else None,
                            sentinel_hash=sha(sentinel) if sentinel else None, counts=stream_counts(self.probe(path)), ready=True)
-            if damage in ('audio1', 'audio2', 'audio2first'):
-                broken = '0:a:1' if damage == 'audio2' else '0:a:0'
+            if damage in ('audio1', 'audio2', 'audio2first', 'ac3track'):
+                broken = '0:a:1' if damage in ('audio2', 'ac3track') else '0:a:0'
                 ready = self.decodes(path, '0:v:0') and not self.decodes(path, broken)
-                if damage == 'audio2':
+                if damage in ('audio2', 'ac3track'):
                     ready = ready and self.decodes(path, '0:a:0')
                 if damage == 'audio2first':
                     ready = ready and self.decodes(path, '0:a:1')
                 fixture['ready'] = self.record(case + ' isolated audio damage', ready, blocked=not ready)
                 fixture['video_hash'] = self.video_hash(path)
+                if damage in ('audio2', 'audio2first'):
+                    fixture['healthy_stream'] = '0:a:0' if damage == 'audio2' else '0:a:1'
+                    fixture['healthy_audio_hash'] = self.packet_hash(path, fixture['healthy_stream'])
+                    fixture['video_packet_hash'] = self.packet_hash(path, '0:v:0')
+                    fixture['target_index'] = 2 if damage == 'audio2' else 1
+                    fixture['audio_tags'] = [(s.get('tags', {}).get('language'), s['disposition']['default'])
+                                             for s in self.probe(path)['streams'] if s['codec_type'] == 'audio']
+            elif damage == 'audio2both':
+                fixture['ready'] = self.record(case + ' both AAC tracks fail independently',
+                                               self.decodes(path, '0:v:0') and
+                                               not any(self.decodes(path, stream) for stream in ('0:a:0', '0:a:1')))
+                fixture['target_index'] = 1
             elif outcome in ('repair', 'partial', 'recycle', 'refuse', 'review-delete'):
                 fixture['ready'] = self.record(case + ' is actually broken', not self.decodes(path))
             else:
@@ -362,6 +392,11 @@ class Harness:
             expected = f['outcome'] != 'healthy'
             if not self.record(f['case'] + ' detection', bool(found) == expected):
                 f['ready'] = False
+            if 'target_index' in f and found:
+                details = json.loads(found[0]['DetailsJson'])
+                self.record(f['case'] + ' correct AAC stream diagnosed',
+                            details.get('reason') == 'aac-track-damage'
+                            and details.get('audio_stream_index') == f['target_index'], details)
         self.record('excluded library not scanned', not any(i['Path'] == str(self.excluded) for i in self.open_issues()))
         # Dry-run exercises real history but must leave every file and both summary counters untouched.
         approved = []
@@ -464,7 +499,9 @@ class Harness:
 
     def exercise(self, f, cfg):
         cfg = dict(cfg, DryRun=False)
-        cfg.update({prop: f['rung'] is None or key == f['rung'] for key, prop in RUNGS.items()})
+        # With all repair methods enabled, the targeted AAC finding must still bypass
+        # generic track dropping, container conversion and failed-repair deletion.
+        cfg.update({prop: 'target_index' in f or f['rung'] is None or key == f['rung'] for key, prop in RUNGS.items()})
         self.configure(cfg)
         self.scan()
         issues = [i for i in self.issues() if i['Path'] == f['path']]
@@ -519,7 +556,8 @@ class Harness:
             self.record('rename preserves content', not source.exists() and output.is_file() and sha(output) == f['sha256'] and not row['recycle_path'])
         else:
             output = source.with_suffix('.mkv') if f['rung'] in ('coerce', 'video') else source
-            self.record(f['case'] + ' intended rung used', repair and LABELS[f['rung']] in row['action'], row['action'])
+            action_label = 'damaged AAC track re-encoded' if 'target_index' in f else LABELS[f['rung']]
+            self.record(f['case'] + ' intended rung used', repair and action_label in row['action'], row['action'])
             self.record(f['case'] + ' accounting separated', row['saved_bytes'] == f['size'] and row['bytes_freed'] == 0)
             self.record(f['case'] + ' must keep original in bin', bool(row['recycle_path']))
             if f['outcome'] == 'partial':
@@ -532,6 +570,12 @@ class Harness:
         self.record(f['case'] + ' expected stream inventory', counts['video'] == f['counts']['video'] and counts['audio'] == expected_audio and counts['video'] > 0 and counts['audio'] > 0, counts)
         if f.get('video_hash'):
             self.record(f['case'] + ' copied video unchanged', self.video_hash(output) == f['video_hash'])
+        if 'healthy_stream' in f:
+            self.record(f['case'] + ' healthy audio packets unchanged', self.packet_hash(output, f['healthy_stream']) == f['healthy_audio_hash'])
+            self.record(f['case'] + ' video packets unchanged', self.packet_hash(output, '0:v:0') == f['video_packet_hash'])
+            tags = [(s.get('tags', {}).get('language'), s['disposition']['default'])
+                    for s in self.probe(output)['streams'] if s['codec_type'] == 'audio']
+            self.record(f['case'] + ' audio order, languages and defaults unchanged', tags == f['audio_tags'], tags)
         self.run_task('RefreshLibrary', '/Library/Refresh')
         item = next((i for i in self.indexed() if i.get('Path') == str(output)), None)
         if self.record(f['case'] + ' playable item indexed', item is not None):

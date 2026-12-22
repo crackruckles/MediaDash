@@ -96,6 +96,17 @@ public sealed class FfprobeTruncationMarkerTests
         Assert.False(FfprobeService.HasDecodeInfrastructureError(AacSyntaxError + "\n" + AacPacketPermission));
     }
 
+    [Fact]
+    public void MixedFfmpeg8AacPacketErrorsRequireCorroborationOnTheSameStream()
+    {
+        var invalid = AacPacketPermission.Replace("Operation not permitted", "Invalid data found when processing input");
+        var repeated = string.Join("\n", invalid, invalid, invalid);
+        Assert.False(FfprobeService.HasDecodeInfrastructureError(repeated + "\n" + AacPacketPermission));
+        Assert.True(FfprobeService.HasDecodeInfrastructureError(repeated + "\n" + AacPacketPermission.Replace("0:1", "0:2")));
+        Assert.True(FfprobeService.HasDecodeInfrastructureError(repeated + "\n" + AacPacketPermission + "\n[error] Error opening input: Operation not permitted"));
+        Assert.True(FfprobeService.HasDecodeInfrastructureError(invalid + "\n" + AacPacketPermission));
+    }
+
     [Theory]
     [InlineData("[in#0/mov,mp4 @ 0x12] [error] Error opening input: Operation not permitted")]
     [InlineData("[in#0/mov,mp4 @ 0x12] [error] Input/output error")]

@@ -75,6 +75,42 @@ public sealed class PlayabilityRepairWorkflowTests : IDisposable
         return issue;
     }
 
+    [Fact]
+    public async Task TargetedAacFindingNeverFallsBackToDisposal()
+    {
+        _config.PlayabilityDisposal = DisposalMethod.Permanent;
+        var issue = Seed("aac-track-damage");
+        PlayabilityRepairState.Apply(issue, new FileInfo(_path).Length, File.GetLastWriteTimeUtc(_path).Ticks);
+
+        var result = await _fixer.FixAsync(issue, null, CancellationToken.None);
+
+        Assert.Equal(FixReason.UnsupportedFormat, result.Reason);
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(_path));
+    }
+
+    [Fact]
+    public async Task TargetedAacApprovalDoesNotFollowAReplacementFile()
+    {
+        _config.RepairAttemptAudioReencode = true;
+        _config.PlayabilityDisposal = DisposalMethod.Permanent;
+        var issue = Seed("aac-track-damage");
+        var oldIdentity = AacTrackRepair.ReadSourceIdentity(_path);
+        Assert.NotNull(oldIdentity);
+        issue.DetailsJson = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            reason = "aac-track-damage",
+            audio_stream_index = 1,
+            source_identity = oldIdentity
+        });
+        var replacement = new byte[] { 4, 5, 6, 7 };
+        File.WriteAllBytes(_path, replacement);
+
+        var result = await _fixer.FixAsync(issue, null, CancellationToken.None);
+
+        Assert.Equal(FixReason.SourceChanged, result.Reason);
+        Assert.Equal(replacement, File.ReadAllBytes(_path));
+    }
+
     [Theory]
     [InlineData(".png", DisposalMethod.Permanent)]
     [InlineData(".png", DisposalMethod.RecycleBin)]

@@ -13,4 +13,6 @@ namespace Jellyfin.Plugin.MediaDash.Data;
 /// <param name="RenameToExtension">Target extension for the rename branch. Never null-
 /// but-inferrable: an absent value on a mismatch payload means the fixer must refuse
 /// rather than guess a destructive rename destination.</param>
-internal sealed record PlayabilityDetails(string? Reason, string? RenameToExtension);
+/// <param name="AudioStreamIndex">The selected source stream for a targeted AAC repair, if recorded.</param>
+/// <param name="SourceIdentity">The file identity captured for targeted AAC repair, if verifiable.</param>
+internal sealed record PlayabilityDetails(string? Reason, string? RenameToExtension, int? AudioStreamIndex = null, string? SourceIdentity = null);

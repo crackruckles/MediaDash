@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.MediaDash.Data;
+using Jellyfin.Plugin.MediaDash.Fixers;
 using Jellyfin.Plugin.MediaDash.Probing;
 using MediaBrowser.Controller.Entities;
 using Microsoft.Extensions.Logging;
@@ -216,6 +217,8 @@ public sealed class PlayabilityScanner : ProbingScannerBase
 
         string? renameToExt = null;
         var reportOnlyTrackDamage = false;
+        int? aacStreamIndex = null;
+        string? aacSourceIdentity = null;
         if (probe.Error is not null || probe.Streams is null || probe.Streams.Count == 0)
         {
             reason = "unreadable";
@@ -273,19 +276,46 @@ public sealed class PlayabilityScanner : ProbingScannerBase
                         : "The decoder reported damage in the video or audio.";
                 technical = decodeError;
             }
-            else
+
+            var supportsTargetedAudio = AacTrackRepair.Supports(path, probe);
+            // Healthy inputs retain the existing cached combined check. For a failed
+            // primary decode, look for track-specific evidence only on supported MP4s.
+            if (decodeError is null || (supportsTargetedAudio
+                && !decodeError.Contains(FfprobeService.CorroboratedTailMarker, StringComparison.Ordinal)))
             {
-                var brokenAudio = await Ffprobe.FindBrokenAudioStreamAsync(path, probe, useCache: true, cancellationToken, detectAdditionalAac: true).ConfigureAwait(false);
+                (FfprobeStreamInfo Stream, string Error)? brokenAudio = null;
+                try
+                {
+                    brokenAudio = await Ffprobe.FindBrokenAudioStreamAsync(path, probe, useCache: decodeError is null, cancellationToken, detectAdditionalAac: true).ConfigureAwait(false);
+                    if (brokenAudio is { } candidate && supportsTargetedAudio && AacTrackRepair.IsAac(candidate.Stream)
+                        && !FfprobeService.HasRepeatedAacPacketRejections(candidate.Error, candidate.Stream.Index)
+                        && await Ffprobe.ConfirmAacPacketDamageAsync(path, candidate.Stream.Index, cancellationToken).ConfigureAwait(false) is { } confirmed)
+                    {
+                        brokenAudio = (candidate.Stream, confirmed);
+                    }
+                }
+                catch (Exception ex) when (decodeError is not null && (ex is TimeoutException or InvalidOperationException))
+                {
+                    // Preserve the existing diagnostic if this additional check cannot finish.
+                }
+
                 if (brokenAudio is { } audio)
                 {
-                    reason = "decode-error";
+                    var confirmedTrack = FfprobeService.HasRepeatedAacPacketRejections(audio.Error, audio.Stream.Index);
+                    if (supportsTargetedAudio && confirmedTrack)
+                    {
+                        aacStreamIndex = audio.Stream.Index;
+                        aacSourceIdentity = AacTrackRepair.ReadSourceIdentity(path);
+                    }
+
+                    reason = aacStreamIndex.HasValue ? AacTrackRepair.Reason : "decode-error";
                     detail = string.Format(
                         System.Globalization.CultureInfo.InvariantCulture,
                         "Audio stream {0} ({1}) is damaged and the decoder rejected part of it.",
                         audio.Stream.Index,
                         audio.Stream.Language ?? audio.Stream.CodecName ?? "unknown");
                     technical = audio.Error;
-                    reportOnlyTrackDamage = FfprobeService.HasRepeatedAacPacketRejections(audio.Error, audio.Stream.Index);
+                    reportOnlyTrackDamage = confirmedTrack && (aacSourceIdentity is null || !Config.RepairAttemptAudioReencode);
                 }
             }
         }
@@ -311,14 +341,18 @@ public sealed class PlayabilityScanner : ProbingScannerBase
         var isMismatch = reason == "container-extension-mismatch";
         var detailsJson = isMismatch
             ? JsonSerializer.Serialize(new { reason, detail, technical, rename_to_ext = renameToExt })
-            : reportOnlyTrackDamage
+            : aacStreamIndex.HasValue
+                ? JsonSerializer.Serialize(new { reason, detail, technical, audio_stream_index = aacStreamIndex, source_identity = aacSourceIdentity, fixerAvailable = !reportOnlyTrackDamage })
+                : reportOnlyTrackDamage
                 ? JsonSerializer.Serialize(new { reason, detail, technical, fixerAvailable = false })
                 : JsonSerializer.Serialize(new { reason, detail, technical });
         var suggestedFix = isMismatch
             ? "The file plays but its extension doesn't match its container. Approve to rename it to a matching extension — the file is not moved and is not deleted."
             : reportOnlyTrackDamage
-                ? "MediaDash found a damaged audio track but cannot safely repair it without risking other tracks. Try another audio track or replace the file with a healthy copy."
-                : "Approve to try repair. If repair fails, the file is kept and returns here for you to review or delete.";
+                ? "Targeted audio repair is disabled or unavailable for this file. Try another audio track or replace the file with a healthy copy."
+                : aacStreamIndex.HasValue
+                    ? "Rebuild only the damaged audio track. MediaDash keeps the original for Undo and leaves the file unchanged if it can't verify the repair."
+                    : "Approve to try repair. If repair fails, the file is kept and returns here for you to review or delete.";
         return new Issue
         {
             DetailsJson = detailsJson,

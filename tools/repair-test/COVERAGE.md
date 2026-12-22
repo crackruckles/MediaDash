@@ -11,8 +11,10 @@ Original audit: 2026-09-27. See [the 2026-10-20 harness review](../../docs/testi
 | Light tail truncation | Quick remux selected alone; current history, original recycled, repaired streams decode |
 | Large tail truncation | Failed repair preserves bytes; rescan retains blocking Delete review; no deletion without fresh approval; approved Delete recycles the exact original |
 | Video packet corruption | Video re-encode selected alone, playable MKV output, stream inventory |
-| Broken first audio track with second healthy track | Drop-stream method selected alone; bad audio removed, video unchanged |
-| Broken second audio track | Scanner must detect it before the drop-stream flow can run |
+| Broken primary or alternate AAC track in MP4 | The scanner must identify the damaged track. Re-encode only that track; verify the video and healthy audio packet hashes, audio order, languages, defaults, full decode and byte-exact Undo. |
+| Healthy primary and alternate AAC tracks | No playability finding or file change. |
+| Damage to both AAC tracks | Single-track repair cannot pass strict decode. No replacement, disposal or change to the original. |
+| Broken alternate AC-3 track with healthy video and AAC | With the drop-stream method selected alone, the isolated broken non-AAC track is removed and video is unchanged. |
 | Sole broken audio track with healthy video | Audio re-encode selected alone; video content preserved |
 | Forced container coercion | Only container-coerce enabled, correct new extension and indexed output |
 | Zero bytes, truncated header | Preserved after failed repair, fresh Delete consent, exact recycling/restoration; no repair saved-byte credit |
@@ -74,7 +76,7 @@ As of 2026-10-20, `torture-malformed-rows.ps1` invokes isolated production regre
 
 - Fixed harness false-pass paths: empty fixture sets, absent original hashes, stale task completion, default issue filtering that hid queued rows, ambiguous output candidates and missing current-run history attribution.
 - Replaced the legacy live script's shared-bin cleanup/global-library setup with generated scoped fixtures, saved settings and checked teardown.
-- Confirmed live: corruption confined to the second audio stream can be missed by scanning even though that stream fails direct decode. The runner preserves this as a failure.
+- Regression gate: missed alternate AAC damage, an unavailable targeted repair, or a lost good track fails the live runner.
 - Confirmed in source: `GetRepairSummary` filters `action LIKE 'repaired %'`, excluding successful `partially repaired ...` rows. Live partial-repair counter assertions expose this instead of accepting the undercount.
 
 Final live counts and any additional findings are recorded in the dated run artifacts and appended below after completion. No product fix is bundled into this harness audit.

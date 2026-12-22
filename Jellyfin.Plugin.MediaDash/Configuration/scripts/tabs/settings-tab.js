@@ -473,7 +473,7 @@
                                         '<input id="mdRepairAudioReencode" type="checkbox" class="mdInsetCheck" />' +
                                         '<span style="font-size:13px;font-weight:600;">4. Re-encode audio only</span>' +
                                     '</span>' +
-                                    '<span class="mdFieldHint mdInsetRowHint">When the file\'s only audio track is broken. Copies video, minutes not hours.</span>' +
+                                    '<span class="mdFieldHint mdInsetRowHint">Repairs a broken sole audio track or one confirmed damaged AAC track in a supported MP4. Keeps the video and other tracks in a targeted AAC repair.</span>' +
                                 '</label>' +
                                 '<label class="mdInsetRow--stack" style="cursor:pointer;">' +
                                     '<span class="mdInsetRowMain">' +

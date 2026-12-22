@@ -59,6 +59,18 @@ public sealed class FfprobeStreamInfo
     [JsonPropertyName("duration")]
     public string? Duration { get; set; }
 
+    /// <summary>Gets or sets the audio channel count.</summary>
+    [JsonPropertyName("channels")]
+    public int? Channels { get; set; }
+
+    /// <summary>Gets or sets the audio sample rate.</summary>
+    [JsonPropertyName("sample_rate")]
+    public string? SampleRate { get; set; }
+
+    /// <summary>Gets or sets the audio channel layout.</summary>
+    [JsonPropertyName("channel_layout")]
+    public string? ChannelLayout { get; set; }
+
     /// <summary>
     /// Gets or sets the number of frames the container declares for this stream, when known.
     /// Populated free from the container header on MP4 and many MKVs. Absent on MPEG-TS, live streams
