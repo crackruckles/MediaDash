@@ -242,6 +242,24 @@ public sealed class PlayabilityScanner : ProbingScannerBase
             reason = "no-audio";
             detail = "The file contains no audio stream.";
         }
+        else if (contentKind == MediaContentKind.Video
+            && string.Equals(probe.Format?.FormatName, "asf", StringComparison.OrdinalIgnoreCase)
+            && !probe.TryGetDuration(out _)
+            && AsfPacketExtent.TryGetMajorShortfall(path, out var missing, out var expected))
+        {
+            return new Issue
+            {
+                DetailsJson = JsonSerializer.Serialize(new
+                {
+                    reason = "asf-packets-missing",
+                    detail = "The WMV/ASF file ends before a substantial portion of its declared media packets. Some players may fail to start or play only the surviving part.",
+                    technical = FormattableString.Invariant($"ASF Data Object: {missing} of {expected} declared media bytes missing."),
+                    fixerAvailable = false
+                }),
+                SuggestedFix = "Replace the file with a complete copy. MediaDash cannot restore the missing media.",
+                SizeSavings = 0
+            };
+        }
         else if (!Config.ThoroughPlayabilityCheck)
         {
             var decodeError = await Ffprobe.CheckSampledPlaybackAsync(path, probe, cancellationToken).ConfigureAwait(false);

@@ -97,6 +97,31 @@ public sealed class PlayabilityFalsePositiveTests : IDisposable
     public async Task UnknownContainerDurationStillRequiresAnAudioDecode()
         => await Assert.ThrowsAsync<InvalidOperationException>(() => Evaluate(new Audio(), new FfprobeData { Format = new FfprobeFormat { Duration = "N/A" }, Streams = new[] { new FfprobeStreamInfo { CodecType = "audio", Duration = "120" } } }));
 
+    [Fact]
+    public async Task MissingAsfPacketDataWithoutDurationIsReportedWithoutOfferingRepair()
+    {
+        var path = Path.ChangeExtension(_path, ".wmv");
+        var bytes = AsfPacketExtentTests.Build(590);
+        File.WriteAllBytes(path, bytes);
+        try
+        {
+            var probe = new FfprobeData
+            {
+                Format = new FfprobeFormat { FormatName = "asf" },
+                Streams = new[] { new FfprobeStreamInfo { CodecType = "video", CodecName = "wmv2" } }
+            };
+            var result = await Evaluate(new Video { Path = path }, probe, path);
+            Assert.NotNull(result);
+            Assert.True(result.IsReportOnly);
+            Assert.Contains("asf-packets-missing", result.DetailsJson, StringComparison.Ordinal);
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Theory]
     [InlineData("Permission denied")]
     [InlineData("Input/output error")]
@@ -104,7 +129,7 @@ public sealed class PlayabilityFalsePositiveTests : IDisposable
     public async Task StorageReadFailureDoesNotFlagMediaAsCorrupt(string message)
         => Assert.Null(await Evaluate(new Video(), new FfprobeData { Error = new FfprobeError { Message = message } }));
 
-    private async Task<Issue?> Evaluate(BaseItem item, FfprobeData probe)
+    private async Task<Issue?> Evaluate(BaseItem item, FfprobeData probe, string? path = null)
     {
         var db = new MediaDashDb(_path + ".db");
         if (item is Photo)
@@ -117,7 +142,7 @@ public sealed class PlayabilityFalsePositiveTests : IDisposable
         var ffprobe = new FfprobeService(encoder, db.Probes, NullLogger<FfprobeService>.Instance);
         var scanner = new PlayabilityScanner(ffprobe, new BookProbeService(db.Probes), new ComicProbeService(db.Probes), NullLogger<PlayabilityScanner>.Instance);
         return await (Task<Issue?>)typeof(PlayabilityScanner).GetMethod("EvaluateAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(scanner, new object[] { item, _path, probe, CancellationToken.None })!;
+            .Invoke(scanner, new object[] { item, path ?? _path, probe, CancellationToken.None })!;
     }
 
     [Theory]

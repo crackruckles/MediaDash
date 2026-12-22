@@ -93,6 +93,11 @@ public sealed class PlayabilityFixer : IFixer
     /// <inheritdoc />
     public async Task<FixResult> FixAsync(Issue issue, IProgress<double>? progress, CancellationToken cancellationToken)
     {
+        if (issue.IsReportOnly)
+        {
+            return FixResult.Refused(FixReason.UnsupportedFormat, "No repair is available for this finding; the file was left unchanged.");
+        }
+
         var config = Plugin.Instance!.Configuration;
         if (!File.Exists(issue.Path))
         {
