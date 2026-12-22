@@ -22,6 +22,8 @@ namespace Jellyfin.Plugin.MediaDash.Probing;
 /// </summary>
 public sealed class FfprobeService
 {
+    internal const string CorroboratedTailMarker = "FFmpeg corroborated a truncated tail.";
+
     // Seconds decoded at the start, middle and end by the sampled (non-Thorough) playability check.
     // Was 30; 10 cuts the decode work to a third while still crossing several keyframe intervals.
     private const int SampledWindowSeconds = 10;
@@ -654,9 +656,10 @@ public sealed class FfprobeService
             {
                 return string.Format(
                     CultureInfo.InvariantCulture,
-                    "Decoded only {0:F2}s of the final {1:F0}s; FFmpeg corroborated a truncated tail.{2}{3}",
+                    "Decoded only {0:F2}s of the final {1:F0}s; {2}{3}{4}",
                     decodedTail,
                     tailWindowSeconds,
+                    CorroboratedTailMarker,
                     string.IsNullOrEmpty(diagnostics) ? string.Empty : "\n",
                     diagnostics);
             }

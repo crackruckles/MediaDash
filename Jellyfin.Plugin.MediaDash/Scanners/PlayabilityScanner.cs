@@ -265,9 +265,11 @@ public sealed class PlayabilityScanner : ProbingScannerBase
             if (decodeError is not null)
             {
                 reason = "decode-error";
-                detail = isAudioOnly
-                    ? "The audio stream is damaged and the decoder rejected part of it."
-                    : "The decoder reported damage in the video or audio.";
+                detail = decodeError.Contains(FfprobeService.CorroboratedTailMarker, StringComparison.Ordinal)
+                    ? "The file stops before its advertised ending. A repair may make the surviving portion easier to play, but cannot restore missing content."
+                    : isAudioOnly
+                        ? "The audio stream is damaged and the decoder rejected part of it."
+                        : "The decoder reported damage in the video or audio.";
                 technical = decodeError;
             }
             else
