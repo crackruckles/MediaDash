@@ -45,7 +45,9 @@ internal sealed class TvdbReachabilityStartupCheck : IHostedService, IDisposable
     public void Dispose() => _cts?.Dispose();
 
     internal static bool TvdbChecksEnabled(PluginConfiguration? config)
-        => config is null || config.DuplicateFixMode != FixMode.Off || config.UngroupedFixMode != FixMode.Off;
+        => config is not null
+            && !string.IsNullOrWhiteSpace(config.TvdbApiKey)
+            && (config.DuplicateFixMode != FixMode.Off || config.UngroupedFixMode != FixMode.Off);
 
     private async Task RunAsync(CancellationToken cancellationToken)
     {

@@ -233,6 +233,11 @@
                                     <select is="emby-select" id="mdWizDupDisp" class="emby-select-withcolor emby-select" data-disp-for="DuplicateDisposal"></select>
                                 </div>
                             </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel" for="mdWizTvdbApiKey">TVDb v4 API key (optional)</label>
+                                <input id="mdWizTvdbApiKey" type="password" is="emby-input" autocomplete="off" spellcheck="false" placeholder="Leave blank to skip online TVDb lookups" aria-describedby="mdWizTvdbHint" />
+                                <div id="mdWizTvdbHint" class="fieldDescription">Use your own key that works without a subscriber PIN. It can improve duplicate detection and folder grouping, especially when Jellyfin is missing metadata or copies use different names. Leave blank to keep using local metadata and filenames without contacting TVDb.</div>
+                            </div>
                         </div>
 
                         <div class="mdWizStep" data-step="3">

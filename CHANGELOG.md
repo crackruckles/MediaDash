@@ -6,6 +6,8 @@ The Jellyfin plugin catalog also shows the changelog for each version — open *
 
 ## 1.0.8.3 (unreleased)
 
+- Removed the bundled TVDb key. Setup and Duplicate settings accept your own optional key to improve duplicate and folder matches; blank uses local metadata only.
+
 ### Fixes and improvements
 
 - Format Compatibility no longer offers conversions for media types turned off in Settings. Changing a conversion setting refreshes its findings. (#104)

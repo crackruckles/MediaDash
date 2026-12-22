@@ -243,6 +243,7 @@
                 });
 
                 deps.view.querySelector('#mdWizDupKeeper').value = deps.keeperPresetFromConfig(c.KeeperPolicyOrder);
+                deps.view.querySelector('#mdWizTvdbApiKey').value = c.TvdbApiKey || '';
                 deps.view.querySelector('#mdWizThorough').checked = c.ThoroughPlayabilityCheck !== false;
                 deps.view.querySelector('#mdWizMaxRes').value = String(c.MaxResolutionHeight || 1080);
                 deps.view.querySelector('#mdWizCodec').value = c.PreferredCodec || 'hevc';
@@ -347,6 +348,7 @@
                     case 2:
                         c.DuplicateFixMode = deps.view.querySelector('#mdWizDupMode').value;
                         c.DuplicateDisposal = deps.view.querySelector('#mdWizDupDisp').value;
+                        c.TvdbApiKey = deps.view.querySelector('#mdWizTvdbApiKey').value.trim();
                         c.KeeperPolicyOrder = deps.KEEPER_PRESETS[deps.view.querySelector('#mdWizDupKeeper').value] || deps.KEEPER_PRESETS.quality;
                         break;
                     case 3:

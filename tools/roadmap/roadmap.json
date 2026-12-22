@@ -73,6 +73,16 @@
   ],
   "items": [
     {
+      "id": "i-1083-optional-tvdb-key",
+      "title": "Make TVDb lookups opt-in with a user key",
+      "notes": "The production preview repeatedly logged a rejected TVDb credential. Remove the bundled key and avoid external TVDb requests when not configured. Keep local identity matching and existing custom keys. Explain the accuracy benefit of optional TVDb lookup in Setup and Duplicate settings, with a pointer from folder grouping.",
+      "kind": "bug",
+      "versionId": "v-1-0-8-3",
+      "createdAt": "2026-12-22T23:03:19.000Z",
+      "updatedAt": "2026-12-22T23:03:19.000Z",
+      "completedAt": null
+    },
+    {
       "id": "i-1083-blind-playability-safety",
       "title": "Reject damaged repair outputs and verify intentional track delays",
       "notes": "Independent 107-file corpus recovered a WMA remux that MediaDash called successful even though a full FFmpeg decode rejected a short audio packet. Playability repair now requires strict staged decode of every real video/audio stream before publishing; normal scan tolerance and separate truncated MP3 packet verification remain. The corpus also exposed a healthy short Matroska file with delayed audio whose combined decode clock ends at the earlier video endpoint. For that exact timeline shape, independently confirm strict decode reaches both declared endpoints before clearing the duration-only warning, keeping real decode errors and truncation reports. Preserve original and Undo behavior. Severely truncated seekable WMV/ASF can expose stream headers but no playable duration. Require matching fixed-packet Data Object and File Properties evidence before reporting substantial missing payload; report only, preserve the file, and do not misclassify optional missing index, small tails or broadcasts. Re-run exact-host acceptance before release.",

@@ -329,8 +329,11 @@ public sealed class MediaIdentityTests
         }
     }
 
-    [Fact]
-    public async Task AnEmptySettingUsesTheBuiltInProjectKey()
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("  ", 0)]
+    [InlineData("  personal-test-key  ", 1)]
+    public async Task ExternalTvdbLookupsRequireAPersonalKey(string key, int expectedLogins)
     {
         var root = Directory.CreateTempSubdirectory("md-identity-key-");
         try
@@ -341,9 +344,13 @@ public sealed class MediaIdentityTests
             var service = new MediaIdentityService(db.Identities, client, NullLogger.Instance);
             var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "TV", "Unknown Show S01E01 1080p")).FullName;
             BaseItem[] items = [new Series { Id = Guid.NewGuid(), Name = "Unknown Show", Path = folder }];
-            await service.ResolveSeriesMastersAsync(items, new PluginConfiguration { TvTargetPath = Path.Combine(root.FullName, "TV") }, CancellationToken.None);
-            Assert.Equal(1, handler.Logins);
-            Assert.Contains(TvdbClient.ProjectApiKey, handler.LoginBody, StringComparison.Ordinal);
+            await service.ResolveSeriesMastersAsync(items, new PluginConfiguration { TvTargetPath = Path.Combine(root.FullName, "TV"), TvdbApiKey = key }, CancellationToken.None);
+            Assert.Equal(expectedLogins, handler.Logins);
+            Assert.Equal(expectedLogins, handler.Searches);
+            if (expectedLogins > 0)
+            {
+                Assert.Contains("personal-test-key", handler.LoginBody, StringComparison.Ordinal);
+            }
         }
         finally
         {

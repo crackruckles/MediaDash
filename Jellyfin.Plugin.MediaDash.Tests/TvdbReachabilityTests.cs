@@ -148,12 +148,14 @@ public sealed class TvdbReachabilityTests
     }
 
     [Theory]
-    [InlineData(FixMode.Off, FixMode.Off, false)]
-    [InlineData(FixMode.ManualApprove, FixMode.Off, true)]
-    [InlineData(FixMode.Off, FixMode.Automatic, true)]
-    public void StartupTestOnlyRunsWhenAFeatureUsesTvdb(FixMode duplicates, FixMode ungrouped, bool expected)
+    [InlineData(FixMode.Off, FixMode.Off, "test-key", false)]
+    [InlineData(FixMode.ManualApprove, FixMode.Off, "test-key", true)]
+    [InlineData(FixMode.Off, FixMode.Automatic, "test-key", true)]
+    [InlineData(FixMode.ManualApprove, FixMode.Automatic, "", false)]
+    [InlineData(FixMode.ManualApprove, FixMode.Automatic, "  ", false)]
+    public void StartupTestOnlyRunsWhenAFeatureUsesConfiguredTvdb(FixMode duplicates, FixMode ungrouped, string key, bool expected)
     {
-        var config = new PluginConfiguration { DuplicateFixMode = duplicates, UngroupedFixMode = ungrouped };
+        var config = new PluginConfiguration { DuplicateFixMode = duplicates, UngroupedFixMode = ungrouped, TvdbApiKey = key };
         Assert.Equal(expected, TvdbReachabilityStartupCheck.TvdbChecksEnabled(config));
     }
 
@@ -192,7 +194,7 @@ public sealed class TvdbUnreachableGroupingTests
             var show = new Series { Id = Guid.NewGuid(), Name = "Some Unidentified Show", Path = folder };
             var service = new MediaIdentityService(db.Identities, client, NullLogger.Instance, () => new List<Series> { show });
 
-            var masters = await service.ResolveSeriesMastersAsync([], new PluginConfiguration { TvTargetPath = Path.Combine(root.FullName, "TV") }, CancellationToken.None);
+            var masters = await service.ResolveSeriesMastersAsync([], new PluginConfiguration { TvTargetPath = Path.Combine(root.FullName, "TV"), TvdbApiKey = "test-key" }, CancellationToken.None);
 
             Assert.Empty(masters);
             Assert.Equal(0, tvdb.Logins);

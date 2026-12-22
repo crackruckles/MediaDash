@@ -20,10 +20,6 @@ namespace Jellyfin.Plugin.MediaDash.Metadata;
 /// </summary>
 public sealed class TvdbClient : IDisposable
 {
-    // MediaDash's free TVDb project key. It is meant to be public: TVDb rate-limits it per IP
-    // address, so every server using it has its own allowance.
-    internal const string ProjectApiKey = "39fbe6b9-d3ae-4566-95bf-6e3fac2f1231";
-
     // 60 ms between request starts = at most 16.7 requests per second.
     internal static readonly TimeSpan DefaultMinInterval = TimeSpan.FromMilliseconds(60);
 

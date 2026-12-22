@@ -348,10 +348,10 @@ public sealed partial class DuplicateScanner : IScanner
             return guides;
         }
 
-        var apiKey = string.IsNullOrWhiteSpace(Config.TvdbApiKey) ? Metadata.TvdbClient.ProjectApiKey : Config.TvdbApiKey.Trim();
+        var apiKey = Config.TvdbApiKey?.Trim() ?? string.Empty;
         // Null until the first series that needs a TVDb episode list; then TVDb is tested once
         // (issue #81) so an unreachable TVDb is skipped instead of costing a timeout.
-        bool? online = _tvdb is null ? false : null;
+        bool? online = _tvdb is null || apiKey.Length == 0 ? false : null;
         foreach (var seriesId in groupKeys.Select(SeriesTvdbId).OfType<int>().Distinct())
         {
             if (_identities.TryGetEpisodeGuide(seriesId, TimeSpan.FromDays(7), out var cached))

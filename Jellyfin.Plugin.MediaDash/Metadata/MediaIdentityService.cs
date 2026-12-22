@@ -74,7 +74,7 @@ public sealed partial class MediaIdentityService
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(config);
-        var apiKey = _tvdb is null ? null : string.IsNullOrWhiteSpace(config.TvdbApiKey) ? TvdbClient.ProjectApiKey : config.TvdbApiKey.Trim();
+        var apiKey = _tvdb is null || string.IsNullOrWhiteSpace(config.TvdbApiKey) ? null : config.TvdbApiKey.Trim();
         if (apiKey is not null && !await _tvdb!.IsAvailableAsync(cancellationToken).ConfigureAwait(false))
         {
             // Issue #81: TVDb can't be reached. Skip it for this scan instead of waiting on timeouts;

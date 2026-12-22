@@ -249,7 +249,7 @@
                 AudioLanguage: 'Embedded audio tracks whose language is NOT in your allowed-languages list. The fixer remuxes the file without them (one ffmpeg pass, original recycled).',
                 Stale: 'Content nobody has played in your configured threshold days (default 365). Only items you mark Remove in Issues are eligible for removal.',
                 Misplaced: 'A movie sitting in a TV library folder, or a TV episode sitting in a Movies library folder. The fixer moves the file to the correct library, preserving timestamps so Recently Added stays honest.',
-                Ungrouped: 'Loose media files or oddly-named folders that should sit under a per-title (or per-franchise) parent folder. The fixer creates the correct folder and moves files in — handles year-suffixed reboots and franchise disambiguation.',
+                Ungrouped: 'Loose media files or oddly-named folders that should sit under a per-title (or per-franchise) parent folder. The fixer creates the correct folder and moves files in — handles year-suffixed reboots and franchise disambiguation. To improve series matching when metadata is missing, add your optional TVDb API key under Duplicate files.',
                 MissingSubtitles: 'Files with no subtitle track in any of your kept languages. The fixer downloads a matching subtitle via the subtitle providers configured in Jellyfin.',
                 MalwareRisk: 'Flags executable or script extensions and non-video disc images for review. It does not detect malware.',
                 LargeTrickplay: 'Scrub-bar preview thumbnails Jellyfin generated as raw JPG. The fixer re-encodes to WebP, typically halving the disk footprint per title with no visible quality loss.',
@@ -388,6 +388,11 @@
                             '<span class="mdFieldHint">Compares resolution, then codec, then bitrate; ties go to the smaller file.</span>' +
                         '</div>' +
                         disposalField('Duplicate', 'The worse copy goes to') +
+                        '<div class="mdField" style="grid-column:1/-1;">' +
+                            '<label for="mdTvdbApiKey">TVDb v4 API key (optional)</label>' +
+                            '<input id="mdTvdbApiKey" type="password" is="emby-input" autocomplete="off" spellcheck="false" placeholder="Leave blank to skip online TVDb lookups" aria-describedby="mdTvdbHint" />' +
+                            '<span class="mdFieldHint" id="mdTvdbHint">Use your own key that works without a subscriber PIN. It can improve duplicate detection and folder grouping when Jellyfin is missing metadata or copies use different names. Leave blank to use local metadata and filenames without contacting TVDb.</span>' +
+                        '</div>' +
                         '<div class="mdField" style="grid-column:1/-1;">' +
                             '<label for="mdDuplicateMinAge" title="Freshly-imported items can transiently self-duplicate while Jellyfin\'s metadata scrape catches up. This grace period skips items younger than N days.">Wait N days after import</label>' +
                             '<input id="mdDuplicateMinAge" type="number" min="0" max="365" is="emby-input" />' +
@@ -691,10 +696,6 @@
                                 '<label for="mdComicsTarget" title="Optional. Comic archive files (CBZ / CBR / CB7 — currently classified as Book by Jellyfin) found outside a comics library get moved here. Empty = ignore comic misplacement.">Comics destination (optional)</label>' +
                                 '<input id="mdComicsTarget" type="text" is="emby-input" placeholder="empty leaves comics where they sit" />' +
                                 libShortcutRowHtml('mdComicsTarget', 'books') +
-                            '</div>' +
-                            '<div class="mdField">' +
-                                '<label for="mdTvdbApiKey" title="Optional. MediaDash looks up series and movies Jellyfin could not match on TVDb, so every folder of the same title is grouped into one master folder. It uses a built-in key; enter your own only if you want to. Requests are limited to about 16 per second and answers are cached.">TVDb API key (optional)</label>' +
-                                '<input id="mdTvdbApiKey" type="password" is="emby-input" autocomplete="off" placeholder="empty uses the built-in MediaDash key" />' +
                             '</div>' +
                             '<div class="mdField">' +
                                 '<label for="mdPicturesTarget" title="Optional. Photo / Picture items found outside a photo library get moved here. Empty = ignore picture misplacement.">Pictures destination (optional)</label>' +

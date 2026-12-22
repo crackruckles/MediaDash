@@ -590,7 +590,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>
     /// Gets or sets an optional personal TVDb v4 API key. Series and movies Jellyfin could not identify
     /// are looked up on TVDb (at most ~16 requests/second, answers cached) so grouping can merge every
-    /// folder of the same title into one master folder. Empty uses MediaDash's built-in project key.
+    /// folder of the same title into one master folder. Empty disables external TVDb lookups.
     /// </summary>
     public string TvdbApiKey { get; set; }
 

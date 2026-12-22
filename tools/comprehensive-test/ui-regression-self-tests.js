@@ -1230,3 +1230,24 @@ test('Jellyfin mount events do not make Settings look edited', () => {
     assert.equal(edits, 2);
     assert.match(code, /input\.value = btn\.getAttribute\('data-path'\);\s*markSettingsDirty\(\)/);
 });
+test('optional TVDb key is discoverable in setup and the Duplicate scanner, and wizard saves or clears it', () => {
+    assert.match(html, /data-step="2"[\s\S]*?id="mdWizTvdbApiKey" type="password"[\s\S]*?can improve duplicate detection and folder grouping/);
+    const settings = source('tabs/settings-tab.js');
+    assert.match(settings, /function taskBody\(key\)\s*\{\s*if \(key === 'Duplicate'\)[\s\S]*?id="mdTvdbApiKey" type="password"/);
+    assert.equal((settings.match(/id="mdTvdbApiKey"/g) || []).length, 1);
+    assert.match(settings, /c\.TvdbApiKey = view\.querySelector\('#mdTvdbApiKey'\)\.value\.trim\(\)/);
+    assert.doesNotMatch(settings, /built-in MediaDash key/);
+    const wizard = source('wizard.js');
+    const start = wizard.indexOf('function wizApplyStepToConfig(');
+    const end = wizard.indexOf('            function applyAnalyticsToggle(', start + 10);
+    assert.ok(start >= 0 && end > start);
+    const fields = { '#mdWizDupMode': { value: 'ManualApprove' }, '#mdWizDupDisp': { value: 'RecycleBin' }, '#mdWizDupKeeper': { value: 'quality' }, '#mdWizTvdbApiKey': { value: '  test-only-key  ' } };
+    const ctx = { deps: { view: { querySelector: selector => fields[selector] }, KEEPER_PRESETS: { quality: [] } } };
+    vm.runInNewContext(wizard.slice(start, end), ctx);
+    const cfg = {};
+    ctx.wizApplyStepToConfig(2, cfg);
+    assert.equal(cfg.TvdbApiKey, 'test-only-key');
+    fields['#mdWizTvdbApiKey'].value = '   ';
+    ctx.wizApplyStepToConfig(2, cfg);
+    assert.equal(cfg.TvdbApiKey, '');
+});
