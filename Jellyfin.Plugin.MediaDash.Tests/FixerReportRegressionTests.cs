@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text;
 using Jellyfin.Plugin.MediaDash.Fixers;
+using Jellyfin.Plugin.MediaDash.Probing;
 using Xunit;
 
 namespace Jellyfin.Plugin.MediaDash.Tests;
@@ -27,6 +28,26 @@ public sealed class FixerReportRegressionTests
     {
         string[] args = { "-i", "input.mkv", "-c", "copy", "-c:a", "aac", "output.mkv" };
         Assert.Contains("-re", FfmpegExecutor.InjectRealtimeThrottle(args));
+    }
+
+    [Theory]
+    [InlineData(0, true, "png", 0)]
+    [InlineData(1, true, "png", 1)]
+    [InlineData(2, true, "png", -1)]
+    [InlineData(1, false, "png", -1)]
+    [InlineData(1, true, "h264", -1)]
+    public void CoverStrip_RequiresOneRecognizedAttachedImage(int count, bool attached, string codec, int status)
+    {
+        var audio = new FfprobeStreamInfo { CodecType = "audio" };
+        var image = new FfprobeStreamInfo
+        {
+            CodecType = "video",
+            CodecName = codec,
+            Disposition = new System.Collections.Generic.Dictionary<string, int>() { ["attached_pic"] = attached ? 1 : 0 }
+        };
+        var probe = new FfprobeData { Streams = new[] { audio }.Concat(Enumerable.Repeat(image, count)).ToArray() };
+        Assert.Equal(status, EmbeddedCoverArtFixer.GetSingleCoverStream(probe, out _));
+        Assert.Equal(-1, EmbeddedCoverArtFixer.GetSingleCoverStream(null, out _));
     }
 
     [Theory]

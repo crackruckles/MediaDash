@@ -148,10 +148,30 @@ public sealed class EmbeddedCoverArtFixer : IFixer
             return FixResult.NoChange(FixReason.NothingToRemove, "No audio file in the folder currently has an embedded cover — nothing to extract.");
         }
 
+        Dictionary<string, string>? approvedInputs = null;
+        if (config.EmbeddedCoverStripFromAudio)
+        {
+            approvedInputs = await VerifySharedCoverAsync(audioFiles, sourceForExtract, cancellationToken).ConfigureAwait(false);
+            if (approvedInputs is null)
+            {
+                return FixResult.Refused(
+                    FixReason.UnsupportedFormat,
+                    "The tracks have different artwork, or their artwork could not be verified. Nothing was written or removed. Turn off stripping to extract a folder cover without changing the tracks.");
+            }
+        }
+
         var extractError = await ExtractCoverViaWebpAsync(sourceForExtract, coverPath, cancellationToken).ConfigureAwait(false);
         if (extractError is not null)
         {
             return FixResult.Fail(FixReason.ProcessFailed, "Cover extraction failed; the folder is untouched.", TranscodeFixer.Truncate(extractError));
+        }
+
+        if (approvedInputs is not null
+            && Scanners.SuspiciousFileScanner.ReadIdentity(sourceForExtract) != approvedInputs[sourceForExtract])
+        {
+            return FixResult.Refused(
+                FixReason.SourceChanged,
+                "The artwork source changed during extraction. A folder cover was written, but none of the audio tracks were modified.");
         }
 
         long freed = 0;
@@ -170,10 +190,15 @@ public sealed class EmbeddedCoverArtFixer : IFixer
                 progress?.Report(i / (double)audioFiles.Count);
 
                 var target = audioFiles[i];
+                if (approvedInputs is null || !approvedInputs.TryGetValue(target, out var approvedIdentity))
+                {
+                    continue;
+                }
+
                 StripResult stripResult;
                 try
                 {
-                    stripResult = await StripEmbeddedCoverAsync(target, config.GetDisposal(IssueType.EmbeddedCoverArt), cancellationToken).ConfigureAwait(false);
+                    stripResult = await StripEmbeddedCoverAsync(target, approvedIdentity, config.GetDisposal(IssueType.EmbeddedCoverArt), cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -252,6 +277,101 @@ public sealed class EmbeddedCoverArtFixer : IFixer
         return null;
     }
 
+    // Strip only a single verified attached image per track. Stream-copy hashes prove the
+    // encoded artwork is identical without loading image pixels or audio packets into memory.
+    private async Task<Dictionary<string, string>?> VerifySharedCoverAsync(
+        IReadOnlyList<string> audioFiles,
+        string extractSource,
+        CancellationToken cancellationToken)
+    {
+        var verified = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? shared = null;
+        try
+        {
+            foreach (var path in audioFiles)
+            {
+                var identity = Scanners.SuspiciousFileScanner.ReadIdentity(path);
+                var probe = await _ffprobe.ProbeAsync(path, cancellationToken).ConfigureAwait(false);
+                var status = GetSingleCoverStream(probe, out var video);
+                if (status < 0 || identity is null || identity != Scanners.SuspiciousFileScanner.ReadIdentity(path))
+                {
+                    return null;
+                }
+
+                if (status == 0)
+                {
+                    continue;
+                }
+
+                var temp = Path.GetTempFileName();
+                try
+                {
+                    var args = new List<string> { "-abort_on", "empty_output", "-i", path, "-map", "0:v:0", "-c", "copy", "-f", "hash", "-hash", "sha256", temp };
+                    if (await _ffmpeg.RunAsync(args, CommandTimeout, cancellationToken).ConfigureAwait(false) is not null)
+                    {
+                        return null;
+                    }
+
+                    var hash = (await File.ReadAllTextAsync(temp, cancellationToken).ConfigureAwait(false)).Trim();
+                    if (hash.Length != 71 || !hash.StartsWith("SHA256=", StringComparison.Ordinal)
+                        || !System.Linq.Enumerable.All(hash.AsSpan(7).ToArray(), Uri.IsHexDigit)
+                        || identity != Scanners.SuspiciousFileScanner.ReadIdentity(path))
+                    {
+                        return null;
+                    }
+
+                    var fingerprint = video!.CodecName + ":" + hash;
+                    shared ??= fingerprint;
+                    if (shared != fingerprint)
+                    {
+                        return null;
+                    }
+
+                    verified.Add(path, identity);
+                }
+                finally
+                {
+                    SafeDelete(temp);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Could not verify album cover equivalence for {Path}", extractSource);
+            return null;
+        }
+
+        return verified.TryGetValue(extractSource, out var sourceIdentity)
+            && sourceIdentity == Scanners.SuspiciousFileScanner.ReadIdentity(extractSource) ? verified : null;
+    }
+
+    // -1 means unsafe to strip, 0 means no video, 1 means one attached image.
+    internal static int GetSingleCoverStream(FfprobeData? probe, out FfprobeStreamInfo? cover)
+    {
+        cover = null;
+        if (probe?.Streams is null || probe.Error is not null || CountAudioStreams(probe) == 0)
+        {
+            return -1;
+        }
+
+        foreach (var stream in probe.Streams)
+        {
+            if (stream.CodecType != "video")
+            {
+                continue;
+            }
+
+            if (cover is not null || !stream.IsAttachedPicture)
+            {
+                return -1;
+            }
+
+            cover = stream;
+        }
+
+        return cover is null ? 0 : HasEmbeddedCoverStream(probe) ? 1 : -1;
+    }
+
     // Three-step conversion: raw dump → webp → jpg. Bigger command surface than a naive
     // `ffmpeg -i in -c:v copy cover.jpg` but the roundtrip through webp shrinks the final size
     // meaningfully on covers that come embedded as bloated mjpeg or oversized png.
@@ -321,7 +441,7 @@ public sealed class EmbeddedCoverArtFixer : IFixer
                 || message.Contains("permission", StringComparison.OrdinalIgnoreCase)
                 || message.Contains("read-only", StringComparison.OrdinalIgnoreCase));
 
-    private async Task<StripResult> StripEmbeddedCoverAsync(string audioPath, DisposalMethod disposal, CancellationToken cancellationToken)
+    private async Task<StripResult> StripEmbeddedCoverAsync(string audioPath, string approvedIdentity, DisposalMethod disposal, CancellationToken cancellationToken)
     {
         FfprobeData? probe;
         try
@@ -371,6 +491,10 @@ public sealed class EmbeddedCoverArtFixer : IFixer
         var audioInfo = new FileInfo(audioPath);
         var expectedSourceLength = audioInfo.Exists ? audioInfo.Length : 0;
         var expectedSourceMtimeTicks = audioInfo.Exists ? audioInfo.LastWriteTimeUtc.Ticks : 0;
+        if (Scanners.SuspiciousFileScanner.ReadIdentity(audioPath) != approvedIdentity)
+        {
+            return StripResult.Failed("source changed since its artwork was verified; original preserved.");
+        }
 
         try
         {
@@ -430,7 +554,12 @@ public sealed class EmbeddedCoverArtFixer : IFixer
                     // policy stack so cover-strip aborts when EmbeddedCoverArt is toggled off or
                     // the audio folder gets a Never-modify rule mid-sweep.
                     var currentConfig = _configProvider.GetSnapshot();
-                    if (currentConfig.DryRun)
+                    if (Scanners.SuspiciousFileScanner.ReadIdentity(audioPath) != approvedIdentity)
+                    {
+                        return PolicyDecision.Refuse(FixReason.SourceChanged);
+                    }
+
+                    if (currentConfig.DryRun || !currentConfig.EmbeddedCoverStripFromAudio)
                     {
                         return PolicyDecision.Refuse(FixReason.TypeDisabled);
                     }
