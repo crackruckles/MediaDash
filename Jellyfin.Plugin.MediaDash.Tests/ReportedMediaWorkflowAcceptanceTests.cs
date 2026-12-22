@@ -659,9 +659,10 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CorroboratedAacSalvagesOnlyTheSoleAudioTrackWithoutBroadeningDrop(bool multipleAudio)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    public async Task CorroboratedAacSalvagesOnlyTheSoleAudioTrackWithoutBroadeningDrop(bool multipleAudio, int damagedAudio)
     {
         var path = Path.Combine(_root, "light-aac-damage.mp4");
         var args = new List<string>
@@ -678,7 +679,7 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
         await Run(args.ToArray());
         var videoHash = await StreamHash(path, "v:0");
         var probePath = Path.Combine(Path.GetDirectoryName(_ffmpeg)!, "ffprobe" + Path.GetExtension(_ffmpeg));
-        using var packets = JsonDocument.Parse(await RunProgram(probePath, "-v", "error", "-select_streams", "a:0",
+        using var packets = JsonDocument.Parse(await RunProgram(probePath, "-v", "error", "-select_streams", $"a:{damagedAudio}",
             "-show_packets", "-show_entries", "packet=pos,size", "-of", "json", path));
         var frames = packets.RootElement.GetProperty("packets").EnumerateArray().ToArray();
         var originalBytes = File.ReadAllBytes(path);
@@ -693,12 +694,12 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
             }
         }
 
-        Assert.Null(await _probe.DecodeSoleAacForReencodeAsync(path, 1, default));
-        Assert.Null(await _probe.DecodeSoleAacForReencodeAsync(path, 99, default));
+        Assert.Null(await _probe.ConfirmAacPacketDamageAsync(path, 1 + damagedAudio, default));
+        Assert.Null(await _probe.ConfirmAacPacketDamageAsync(path, 99, default));
         File.WriteAllBytes(path, originalBytes);
         var original = Hash(path);
-        Assert.Null(await _probe.DecodeStreamAsync(path, 1, default));
-        Assert.NotNull(await _probe.DecodeSoleAacForReencodeAsync(path, 1, default));
+        Assert.Null(await _probe.DecodeStreamAsync(path, 1 + damagedAudio, default));
+        Assert.NotNull(await _probe.ConfirmAacPacketDamageAsync(path, 1 + damagedAudio, default));
 
         _config.ThoroughPlayabilityCheck = true;
         _config.RepairAttemptRemux = false;
@@ -709,7 +710,14 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
         var scanner = new PlayabilityScanner(_probe, new BookProbeService(_db.Probes), new ComicProbeService(_db.Probes), NullLogger<PlayabilityScanner>.Instance);
         var movie = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = path };
         var found = await scanner.ScanAsync([movie], new Progress<double>(), default);
-        Assert.Single(found);
+        var finding = Assert.Single(found);
+        if (damagedAudio == 1)
+        {
+            Assert.True(finding.IsReportOnly);
+            Assert.Contains("Audio stream 2", finding.DetailsJson);
+            Assert.Equal(original, Hash(path));
+            return;
+        }
         _db.Issues.ReplaceDetectedIssues(IssueType.Playability, found);
         var issue = Assert.Single(_db.Issues.GetIssues());
         Assert.Equal(StatusTransitionResult.Applied, _db.Issues.TryTransitionIssueStatus(issue.Id, [IssueStatus.Detected], IssueStatus.Queued));

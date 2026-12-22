@@ -215,6 +215,7 @@ public sealed class PlayabilityScanner : ProbingScannerBase
         }
 
         string? renameToExt = null;
+        var reportOnlyTrackDamage = false;
         if (probe.Error is not null || probe.Streams is null || probe.Streams.Count == 0)
         {
             reason = "unreadable";
@@ -274,7 +275,7 @@ public sealed class PlayabilityScanner : ProbingScannerBase
             }
             else
             {
-                var brokenAudio = await Ffprobe.FindBrokenAudioStreamAsync(path, probe, useCache: true, cancellationToken).ConfigureAwait(false);
+                var brokenAudio = await Ffprobe.FindBrokenAudioStreamAsync(path, probe, useCache: true, cancellationToken, detectAdditionalAac: true).ConfigureAwait(false);
                 if (brokenAudio is { } audio)
                 {
                     reason = "decode-error";
@@ -284,6 +285,7 @@ public sealed class PlayabilityScanner : ProbingScannerBase
                         audio.Stream.Index,
                         audio.Stream.Language ?? audio.Stream.CodecName ?? "unknown");
                     technical = audio.Error;
+                    reportOnlyTrackDamage = FfprobeService.HasRepeatedAacPacketRejections(audio.Error, audio.Stream.Index);
                 }
             }
         }
@@ -309,10 +311,14 @@ public sealed class PlayabilityScanner : ProbingScannerBase
         var isMismatch = reason == "container-extension-mismatch";
         var detailsJson = isMismatch
             ? JsonSerializer.Serialize(new { reason, detail, technical, rename_to_ext = renameToExt })
-            : JsonSerializer.Serialize(new { reason, detail, technical });
+            : reportOnlyTrackDamage
+                ? JsonSerializer.Serialize(new { reason, detail, technical, fixerAvailable = false })
+                : JsonSerializer.Serialize(new { reason, detail, technical });
         var suggestedFix = isMismatch
             ? "The file plays but its extension doesn't match its container. Approve to rename it to a matching extension — the file is not moved and is not deleted."
-            : "Approve to try repair. If repair fails, the file is kept and returns here for you to review or delete.";
+            : reportOnlyTrackDamage
+                ? "MediaDash found a damaged audio track but cannot safely repair it without risking other tracks. Try another audio track or replace the file with a healthy copy."
+                : "Approve to try repair. If repair fails, the file is kept and returns here for you to review or delete.";
         return new Issue
         {
             DetailsJson = detailsJson,

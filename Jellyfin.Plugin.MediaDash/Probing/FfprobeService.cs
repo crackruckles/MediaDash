@@ -491,7 +491,7 @@ public sealed class FfprobeService
     public Task<(FfprobeStreamInfo Stream, string Error)?> FindBrokenAudioStreamAsync(string path, FfprobeData probe, CancellationToken cancellationToken)
         => FindBrokenAudioStreamAsync(path, probe, useCache: false, cancellationToken);
 
-    internal async Task<(FfprobeStreamInfo Stream, string Error)?> FindBrokenAudioStreamAsync(string path, FfprobeData probe, bool useCache, CancellationToken cancellationToken)
+    internal async Task<(FfprobeStreamInfo Stream, string Error)?> FindBrokenAudioStreamAsync(string path, FfprobeData probe, bool useCache, CancellationToken cancellationToken, bool detectAdditionalAac = false)
     {
         var audioStreams = probe.Streams?.Where(s => string.Equals(s.CodecType, "audio", StringComparison.OrdinalIgnoreCase)).ToList();
         if (audioStreams is null || audioStreams.Count < 2)
@@ -501,7 +501,12 @@ public sealed class FfprobeService
 
         cancellationToken.ThrowIfCancellationRequested();
         var indexes = audioStreams.Select(stream => stream.Index.ToString(CultureInfo.InvariantCulture)).ToArray();
-        var tracks = string.Join(',', indexes);
+        var inspectAac = detectAdditionalAac
+            && string.Equals(Path.GetExtension(path), ".mp4", StringComparison.OrdinalIgnoreCase)
+            && probe.Format?.FormatName?.Split(',').Contains("mp4", StringComparer.OrdinalIgnoreCase) == true
+            && audioStreams.Any(IsAac);
+        // Never reuse a clean result from the pre-existing, more tolerant policy.
+        var tracks = (inspectAac ? "aac-evidence-v1:" : string.Empty) + string.Join(',', indexes);
         var before = useCache ? ReadAudioDecodeStamp(path, tracks) : null;
         if (before is { } cached && _probes.HasCleanAudioDecode(path, cached.Size, cached.Modified, cached.Signature))
         {
@@ -517,7 +522,7 @@ public sealed class FfprobeService
         }
 
         args.AddRange(["-f", "null", "-"]);
-        var combinedError = await RunFfmpegDecodeAsync(args.ToArray(), expectedSeconds: 0, tolerantContainer: true, cancellationToken).ConfigureAwait(false);
+        var combinedError = await RunFfmpegDecodeAsync(args.ToArray(), expectedSeconds: 0, tolerantContainer: true, cancellationToken, detectCombinedAac: inspectAac).ConfigureAwait(false);
         if (combinedError is null)
         {
             CacheSuccessfulTrackDecode(path, tracks, before);
@@ -527,6 +532,12 @@ public sealed class FfprobeService
         foreach (var stream in audioStreams)
         {
             var error = await DecodeStreamAsync(path, stream.Index, cancellationToken).ConfigureAwait(false);
+            if (error is null && inspectAac && IsAac(stream)
+                && HasRepeatedAacPacketRejections(combinedError, stream.Index))
+            {
+                error = await ConfirmAacPacketDamageAsync(path, stream.Index, cancellationToken).ConfigureAwait(false);
+            }
+
             if (error is not null)
             {
                 return (stream, error);
@@ -535,6 +546,9 @@ public sealed class FfprobeService
 
         throw new InvalidOperationException("The combined audio decode failed, but the individual tracks decoded successfully.");
     }
+
+    private static bool IsAac(FfprobeStreamInfo stream)
+        => string.Equals(stream.CodecName, "aac", StringComparison.OrdinalIgnoreCase);
 
     private void CacheSuccessfulTrackDecode(string path, string signature, (long Size, long Modified, string Signature)? before)
     {
@@ -583,9 +597,9 @@ public sealed class FfprobeService
             cancellationToken).ConfigureAwait(false);
     }
 
-    // Only the sole-AAC re-encode rung uses this fresh, stream-bound evidence. Generic
+    // Fresh, stream-bound evidence for a diagnostic or the sole-AAC re-encode rung. Generic
     // stream-removal checks intentionally use DecodeStreamAsync and keep their old policy.
-    internal Task<string?> DecodeSoleAacForReencodeAsync(string path, int streamIndex, CancellationToken cancellationToken)
+    internal Task<string?> ConfirmAacPacketDamageAsync(string path, int streamIndex, CancellationToken cancellationToken)
     {
         var idx = streamIndex.ToString(CultureInfo.InvariantCulture);
         return RunFfmpegDecodeAsync(
@@ -593,10 +607,10 @@ public sealed class FfprobeService
             expectedSeconds: 0,
             tolerantContainer: true,
             cancellationToken,
-            soleAacStreamIndex: streamIndex);
+            confirmedAacStreamIndex: streamIndex);
     }
 
-    private async Task<string?> RunFfmpegDecodeAsync(string[] args, double expectedSeconds, bool tolerantContainer, CancellationToken cancellationToken, bool requireEveryStream = true, double tailWindowSeconds = 0, int? soleAacStreamIndex = null)
+    private async Task<string?> RunFfmpegDecodeAsync(string[] args, double expectedSeconds, bool tolerantContainer, CancellationToken cancellationToken, bool requireEveryStream = true, double tailWindowSeconds = 0, int? confirmedAacStreamIndex = null, bool detectCombinedAac = false)
     {
         var encoderPath = _mediaEncoder.EncoderPath;
         if (string.IsNullOrEmpty(encoderPath))
@@ -659,12 +673,18 @@ public sealed class FfprobeService
                 && (HasRepeatedCodecDamage(stderr, diagnostics)
                     || (HasTruncationMarker(diagnostics)
                         && !(excessiveErrors == false && IsMinorMatroskaTailOnly(stderr, diagnostics, tailWindowSeconds, decodedTail))));
-            if (soleAacStreamIndex is int selectedAudioStream)
+            if (confirmedAacStreamIndex is int selectedAudioStream)
             {
                 return process.ExitCode == 0 && excessiveErrors.HasValue
                     && HasRepeatedAacPacketRejections(diagnostics, selectedAudioStream)
                     ? diagnostics
                     : null;
+            }
+
+            if (detectCombinedAac && process.ExitCode == 0 && excessiveErrors.HasValue
+                && HasRepeatedAacPacketRejections(diagnostics))
+            {
+                return diagnostics;
             }
 
             if (process.ExitCode != 0 || markerTriggered || excessiveErrors == true)

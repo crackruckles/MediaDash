@@ -857,7 +857,7 @@ public sealed class PlayabilityFixer : IFixer
 
             try
             {
-                if (await _ffprobe.DecodeSoleAacForReencodeAsync(issue.Path, audio.Index, cancellationToken).ConfigureAwait(false) is null)
+                if (await _ffprobe.ConfirmAacPacketDamageAsync(issue.Path, audio.Index, cancellationToken).ConfigureAwait(false) is null)
                 {
                     return null;
                 }
