@@ -249,7 +249,7 @@ public sealed class FfprobeService
     {
         cancellationToken.ThrowIfCancellationRequested();
         probe.TryGetDuration(out var duration);
-        var signature = string.Create(CultureInfo.InvariantCulture, $"sampled-v2:{duration:R}");
+        var signature = string.Create(CultureInfo.InvariantCulture, $"sampled-v3:{duration:R}");
         var before = ReadAudioDecodeStamp(path, signature);
         if (before is { } cached && _probes.HasCleanAudioDecode(path, cached.Size, cached.Modified, cached.Signature))
         {
@@ -304,7 +304,7 @@ public sealed class FfprobeService
             string[] tail = audioVideoEnd is double end && end > windowSeconds && end < durationSeconds - 1
                 ? ["-ss", (end - windowSeconds).ToString("0.###", CultureInfo.InvariantCulture), "-i", path, "-t", window]
                 : ["-sseof", "-" + window, "-i", path];
-            error = await RunFfmpegDecodeAsync(ConcatArgs(input, tail, ConcatArgs(streamSelect, ["-f", "null", "-"], [])), expectedSeconds: 0, tolerantContainer: false, cancellationToken, requireEveryStream: false).ConfigureAwait(false);
+            error = await RunFfmpegDecodeAsync(ConcatArgs(input, tail, ConcatArgs(streamSelect, ["-f", "null", "-"], [])), expectedSeconds: 0, tolerantContainer: false, cancellationToken, requireEveryStream: false, tailWindowSeconds: windowSeconds).ConfigureAwait(false);
         }
 
         return error;
@@ -581,7 +581,7 @@ public sealed class FfprobeService
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<string?> RunFfmpegDecodeAsync(string[] args, double expectedSeconds, bool tolerantContainer, CancellationToken cancellationToken, bool requireEveryStream = true)
+    private async Task<string?> RunFfmpegDecodeAsync(string[] args, double expectedSeconds, bool tolerantContainer, CancellationToken cancellationToken, bool requireEveryStream = true, double tailWindowSeconds = 0)
     {
         var encoderPath = _mediaEncoder.EncoderPath;
         if (string.IsNullOrEmpty(encoderPath))
@@ -638,11 +638,27 @@ public sealed class FfprobeService
             // Tolerant containers (AVI) rely on exit code only — AVI's framing routinely triggers
             // "Truncating packet" warnings on perfectly playable files, so treating that as an
             // error was flagging every non-trivial AVI (field report A8).
-            var markerTriggered = !tolerantContainer && (HasTruncationMarker(diagnostics) || HasRepeatedCodecDamage(stderr, diagnostics));
             var excessiveErrors = HasExcessiveDecodeErrors(stderr);
+            var decodedTail = tailWindowSeconds > 0 ? ParseLastTimeSeconds(stderr) : null;
+            var markerTriggered = !tolerantContainer
+                && (HasRepeatedCodecDamage(stderr, diagnostics)
+                    || (HasTruncationMarker(diagnostics)
+                        && !(excessiveErrors == false && IsMinorMatroskaTailOnly(stderr, diagnostics, tailWindowSeconds, decodedTail))));
             if (process.ExitCode != 0 || markerTriggered || excessiveErrors == true)
             {
                 return string.IsNullOrWhiteSpace(diagnostics) ? "ffmpeg exited with an error" : diagnostics;
+            }
+
+            if (!tolerantContainer && excessiveErrors.HasValue
+                && HasCorroboratedTailLoss(stderr, diagnostics, tailWindowSeconds, decodedTail))
+            {
+                return string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Decoded only {0:F2}s of the final {1:F0}s; FFmpeg corroborated a truncated tail.{2}{3}",
+                    decodedTail,
+                    tailWindowSeconds,
+                    string.IsNullOrEmpty(diagnostics) ? string.Empty : "\n",
+                    diagnostics);
             }
 
             if (excessiveErrors is null)
@@ -766,6 +782,30 @@ public sealed class FfprobeService
             .GroupBy(m => m.Groups[1].Value, StringComparer.Ordinal)
             .Any(g => g.Take(3).Count() == 3);
     }
+
+    // A tail seek alone is not reliable; demand a material shortfall and a specific demuxer
+    // signal. This avoids false alarms on keyframe-imprecise seeks and ordinary VBR files.
+    internal static bool HasCorroboratedTailLoss(string stderr, string diagnostics, double window, double? decoded)
+    {
+        if (window <= 0 || decoded is not double seconds || window - seconds < Math.Max(3, window * 0.25))
+        {
+            return false;
+        }
+
+        return TailLogMatches(stderr, @"^\[(?:in#\d+/)?mp3 @ (?:0x)?[0-9a-fA-F]+\] \[warning\] filesize and duration do not match \(growing file\?\)\r?$")
+            || (TailLogMatches(stderr, @"^\[(?:in#\d+/)?flv @ (?:0x)?[0-9a-fA-F]+\] \[warning\] Packet corrupt \(stream = \d+, dts = -?\d+\)\.\r?$")
+                && TailLogMatches(diagnostics, @"^\[h264 @ (?:0x)?[0-9a-fA-F]+\] \[error\] Invalid NAL unit size \(\d+ > \d+\)\.\r?$"));
+    }
+
+    // Preserve the Matroska truncation signal except for a near-complete measured tail with
+    // no additional errors or decoder rejects. Material truncation remains actionable.
+    internal static bool IsMinorMatroskaTailOnly(string stderr, string diagnostics, double window, double? decoded)
+        => window > 0 && decoded is double seconds && seconds >= window - Math.Min(1, window * 0.05)
+            && TailLogMatches(diagnostics, @"\A\[(?:in#\d+/)?matroska,webm @ (?:0x)?[0-9a-fA-F]+\] \[error\] File ended prematurely\r?\z")
+            && !TailLogMatches(stderr, @"\b[1-9]\d* decode errors\b");
+
+    private static bool TailLogMatches(string text, string pattern)
+        => Regex.IsMatch(text, pattern, RegexOptions.Multiline | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     internal static bool HasDecodeInfrastructureError(string diagnostics)
     {

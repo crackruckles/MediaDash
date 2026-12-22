@@ -186,6 +186,7 @@ public sealed class MediaDashDbTests : IDisposable
     [Theory]
     [InlineData(0)]
     [InlineData(17)]
+    [InlineData(18)]
     public void SchemaMigrationClearsStaleDecodeCache(int installedVersion)
     {
         _db.StoreDecode("A", 1, 2, "stale error from old check");
@@ -196,7 +197,7 @@ public sealed class MediaDashDbTests : IDisposable
         {
             connection.Open();
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = installedVersion == 17 ? "PRAGMA user_version = 17" : "PRAGMA user_version = 0";
+            cmd.CommandText = installedVersion switch { 17 => "PRAGMA user_version = 17", 18 => "PRAGMA user_version = 18", _ => "PRAGMA user_version = 0" };
             cmd.ExecuteNonQuery();
         }
 

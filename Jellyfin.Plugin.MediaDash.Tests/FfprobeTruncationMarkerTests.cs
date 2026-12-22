@@ -20,6 +20,33 @@ public sealed class FfprobeTruncationMarkerTests
     }
 
     [Fact]
+    public void TailLossRequiresBothContainerSpecificEvidenceAndMaterialShortfall()
+    {
+        const string mp3 = "[mp3 @ 0x1] [warning] filesize and duration do not match (growing file?)";
+        const string flv = "[flv @ 0x1] [warning] Packet corrupt (stream = 0, dts = 48000).";
+        const string codec = "[h264 @ 0x2] [error] Invalid NAL unit size (1298 > 978).";
+        Assert.True(FfprobeService.HasCorroboratedTailLoss(mp3, "", 30, 11.95));
+        Assert.True(FfprobeService.HasCorroboratedTailLoss(flv, codec, 30, 17.86));
+        Assert.False(FfprobeService.HasCorroboratedTailLoss(mp3, "", 30, 29.25));
+        Assert.False(FfprobeService.HasCorroboratedTailLoss(flv, "", 30, 17.86));
+        Assert.False(FfprobeService.HasCorroboratedTailLoss("", codec, 30, 17.86));
+        Assert.False(FfprobeService.HasCorroboratedTailLoss("[info] title : " + mp3, "", 30, 11.95));
+        Assert.False(FfprobeService.HasCorroboratedTailLoss(mp3, "", 30, null));
+    }
+
+    [Fact]
+    public void MinorMatroskaTailRequiresNearCompleteOutputWithNoOtherDamage()
+    {
+        const string marker = "[in#0/matroska,webm @ 0x1] [error] File ended prematurely";
+        const string totals = "[verbose] 100 frames decoded; 0 decode errors;";
+        Assert.True(FfprobeService.IsMinorMatroskaTailOnly(totals, marker, 30, 29.25));
+        Assert.False(FfprobeService.IsMinorMatroskaTailOnly(totals, marker, 30, 28.75));
+        Assert.False(FfprobeService.IsMinorMatroskaTailOnly(totals, marker, 30, null));
+        Assert.False(FfprobeService.IsMinorMatroskaTailOnly(totals.Replace("0 decode", "1 decode"), marker, 30, 29.25));
+        Assert.False(FfprobeService.IsMinorMatroskaTailOnly(totals, marker + "\n[h264 @ 0x2] [error] decoder failed", 30, 29.25));
+    }
+
+    [Fact]
     public void RepeatedAacPacketRejectionsRequireSameStreamAndInvalidData()
     {
         const string error = "[aist#0:1/aac @ 0x1] [dec:aac @ 0x2] [error] Error submitting packet to decoder: Invalid data found when processing input";
