@@ -659,9 +659,15 @@ public sealed class FfprobeService
                 && (HasRepeatedCodecDamage(stderr, diagnostics)
                     || (HasTruncationMarker(diagnostics)
                         && !(excessiveErrors == false && IsMinorMatroskaTailOnly(stderr, diagnostics, tailWindowSeconds, decodedTail))));
-            var soleAacDamage = soleAacStreamIndex is int selectedAudioStream
-                && excessiveErrors.HasValue && HasRepeatedAacPacketRejections(diagnostics, selectedAudioStream);
-            if (process.ExitCode != 0 || markerTriggered || excessiveErrors == true || soleAacDamage)
+            if (soleAacStreamIndex is int selectedAudioStream)
+            {
+                return process.ExitCode == 0 && excessiveErrors.HasValue
+                    && HasRepeatedAacPacketRejections(diagnostics, selectedAudioStream)
+                    ? diagnostics
+                    : null;
+            }
+
+            if (process.ExitCode != 0 || markerTriggered || excessiveErrors == true)
             {
                 return string.IsNullOrWhiteSpace(diagnostics) ? "ffmpeg exited with an error" : diagnostics;
             }

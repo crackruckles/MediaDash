@@ -693,6 +693,8 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
             }
         }
 
+        Assert.Null(await _probe.DecodeSoleAacForReencodeAsync(path, 1, default));
+        Assert.Null(await _probe.DecodeSoleAacForReencodeAsync(path, 99, default));
         File.WriteAllBytes(path, originalBytes);
         var original = Hash(path);
         Assert.Null(await _probe.DecodeStreamAsync(path, 1, default));
