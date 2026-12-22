@@ -26,7 +26,16 @@ public sealed class AsfPacketExtentTests
         Assert.Equal(expected ? 1000UL : 0, declared);
     }
 
-    internal static byte[] Build(int present, uint flags = 2, int dataCount = 10, bool matchId = true)
+    [Fact]
+    public void MatchingZeroFileIdsFromFfmpegStillRequireExtentEvidence()
+    {
+        using var file = new MemoryStream(Build(590, fileId: Guid.Empty));
+        Assert.True(AsfPacketExtent.TryGetMajorShortfall(file, out var missing, out var declared));
+        Assert.Equal(410UL, missing);
+        Assert.Equal(1000UL, declared);
+    }
+
+    internal static byte[] Build(int present, uint flags = 2, int dataCount = 10, bool matchId = true, Guid? fileId = null)
     {
         const int data = 134;
         var file = new byte[data + 50 + present];
@@ -35,7 +44,7 @@ public sealed class AsfPacketExtentTests
         Put32(file, 24, 1);
         new Guid("8cabdca1-a947-11cf-8ee4-00c00c205365").TryWriteBytes(file.AsSpan(30));
         Put64(file, 46, 104);
-        var id = Guid.Parse("98345ee8-c1a5-4bb4-a3c4-5431dd585ec8");
+        var id = fileId ?? Guid.Parse("98345ee8-c1a5-4bb4-a3c4-5431dd585ec8");
         id.TryWriteBytes(file.AsSpan(54));
         Put64(file, 70, data + 1050 + 120);
         Put64(file, 86, 10);

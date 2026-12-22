@@ -78,7 +78,8 @@ internal static class AsfPacketExtent
                 packetCount = U64(properties[32..]);
                 packetSize = U32(properties[68..]);
                 // File Properties: seekable, not broadcast, fixed-size packets.
-                if (fileId == Guid.Empty || U32(properties[64..]) != 2 || packetCount < 4
+                // Some FFmpeg muxed ASF files use the all-zero File ID in both objects.
+                if (U32(properties[64..]) != 2 || packetCount < 4
                     || packetSize == 0 || packetSize != U32(properties[72..]))
                 {
                     return false;
