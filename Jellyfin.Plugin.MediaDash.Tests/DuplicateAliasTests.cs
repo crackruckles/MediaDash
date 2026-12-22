@@ -188,11 +188,60 @@ public sealed class DuplicateAliasTests : IDisposable
         var original = System.Text.Encoding.UTF8.GetBytes(content);
         var path = Write("subtitle.ass", original);
         var fixer = new SubtitleFontFixer(_guard, NullLogger<SubtitleFontFixer>.Instance, NewRecycleBin());
-        var result = await fixer.FixAsync(new Issue { Type = IssueType.SubtitleFonts, Path = path }, null, default);
+        var result = await fixer.FixAsync(new Issue { Type = IssueType.SubtitleFonts, Path = path, DetailsJson = "{\"forceFontActive\":false}" }, null, default);
         Assert.True(result.Success, result.Message);
         Assert.NotNull(result.RecyclePath);
         Assert.Equal(original, File.ReadAllBytes(result.RecyclePath!));
         Assert.DoesNotContain("fontname:", File.ReadAllText(path));
+    }
+
+    [Theory]
+    [InlineData("Courier New", "Arial")]
+    [InlineData("", "Arial")]
+    [InlineData(null, "Arial")]
+    public async Task SubtitleFonts_ChangedForceTargetRefreshesWithoutRewriting(string? approvedFont, string currentFont)
+    {
+        var content = "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Noto Sans,20\n[Events]\nDialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n[Fonts]\n" + AssSubtitleFileTests.TestFontBlock("Unused_R0.ttf", "Unused Family");
+        var original = System.Text.Encoding.UTF8.GetBytes(content);
+        var path = Write("subtitle.ass", original);
+        var fixer = new SubtitleFontFixer(_guard, NullLogger<SubtitleFontFixer>.Instance, NewRecycleBin());
+        var approval = new Issue
+        {
+            Type = IssueType.SubtitleFonts,
+            ItemId = Guid.NewGuid(),
+            Path = path,
+            DetailsJson = approvedFont is null ? "{\"forceFontActive\":true}" : JsonSerializer.Serialize(new { forceFont = approvedFont })
+        };
+        _config.SubtitleForceFont = currentFont;
+        var result = await fixer.FixAsync(approval, null, default);
+        Assert.True(result.IsFindingRefresh);
+        Assert.Null(result.RecyclePath);
+        Assert.Equal(original, File.ReadAllBytes(path));
+        var fresh = Assert.IsType<Issue>(result.ReplacementFinding);
+        Assert.Equal(approval.ItemId, fresh.ItemId);
+        Assert.Equal(IssueStatus.Detected, fresh.Status);
+        Assert.Contains(currentFont, fresh.SuggestedFix);
+        Assert.True(SubtitleFontFixer.MatchesApprovedFont(fresh.DetailsJson, currentFont));
+        var applied = await fixer.FixAsync(fresh, null, default);
+        Assert.True(applied.Success, applied.Message);
+        Assert.Contains(currentFont, File.ReadAllText(path));
+        Assert.NotNull(applied.RecyclePath);
+        Assert.Equal(original, File.ReadAllBytes(applied.RecyclePath!));
+    }
+
+    [Fact]
+    public async Task SubtitleFonts_DisablingForceWithSmallReclaimRetiresOldApproval()
+    {
+        var content = "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Noto Sans,20\n[Fonts]\n" + AssSubtitleFileTests.TestFontBlock("Unused_R0.ttf", "Unused Family");
+        var original = System.Text.Encoding.UTF8.GetBytes(content);
+        var path = Write("subtitle.ass", original);
+        var fixer = new SubtitleFontFixer(_guard, NullLogger<SubtitleFontFixer>.Instance, NewRecycleBin());
+        _config.SubtitleForceFont = string.Empty;
+        var result = await fixer.FixAsync(new Issue { Type = IssueType.SubtitleFonts, Path = path, DetailsJson = "{\"forceFont\":\"Arial\"}" }, null, default);
+        Assert.True(result.IsFindingRefresh);
+        Assert.Null(result.ReplacementFinding);
+        Assert.Null(result.RecyclePath);
+        Assert.Equal(original, File.ReadAllBytes(path));
     }
 
     [Fact]
@@ -201,7 +250,7 @@ public sealed class DuplicateAliasTests : IDisposable
         byte[] original = [0x5B, 0x45, 0x76, 0x65, 0x6E, 0x74, 0x73, 0x5D, 0x0A, 0xE9];
         var path = Write("legacy.ass", original);
         var fixer = new SubtitleFontFixer(_guard, NullLogger<SubtitleFontFixer>.Instance, NewRecycleBin());
-        var result = await fixer.FixAsync(new Issue { Type = IssueType.SubtitleFonts, Path = path }, null, default);
+        var result = await fixer.FixAsync(new Issue { Type = IssueType.SubtitleFonts, Path = path, DetailsJson = "{\"forceFontActive\":false}" }, null, default);
         Assert.Equal(FixReason.UnsupportedFormat, result.Reason);
         Assert.Equal(original, File.ReadAllBytes(path));
     }

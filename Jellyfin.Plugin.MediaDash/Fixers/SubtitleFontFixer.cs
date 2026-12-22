@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.MediaDash.Data;
+using Jellyfin.Plugin.MediaDash.Scanners;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MediaDash.Fixers;
@@ -80,6 +82,16 @@ public sealed class SubtitleFontFixer : IFixer
         if (embedded.Count == 0)
         {
             return Task.FromResult(FixResult.NoChange(FixReason.NothingToRemove, "Nothing to remove any more — this subtitle has no embedded fonts."));
+        }
+
+        if (!MatchesApprovedFont(issue.DetailsJson, forceFont))
+        {
+            var finding = SubtitleFontScanner.BuildFinding(issue.ItemId, issue.Path, forceFont);
+            var refresh = FixResult.RefreshedFinding(finding);
+            refresh.Message = finding is null
+                ? "Subtitle font settings changed since approval; this file no longer needs the action."
+                : "Subtitle font settings changed since approval. Nothing was changed; review the new finding.";
+            return Task.FromResult(refresh);
         }
 
         long before;
@@ -227,6 +239,34 @@ public sealed class SubtitleFontFixer : IFixer
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best-effort cleanup — orphan sweep on the next FixTask cycle picks up strays.
+        }
+    }
+
+    internal static bool MatchesApprovedFont(string? details, string forceFont)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(details ?? "{}");
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (root.TryGetProperty("forceFont", out var configured))
+            {
+                return configured.ValueKind == JsonValueKind.String
+                    && string.Equals(configured.GetString(), forceFont, StringComparison.Ordinal);
+            }
+
+            // A legacy plain unused-font approval is still compatible with plain mode.
+            return forceFont.Length == 0
+                && root.TryGetProperty("forceFontActive", out var legacy)
+                && legacy.ValueKind == JsonValueKind.False;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 }

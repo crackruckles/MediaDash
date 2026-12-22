@@ -54,7 +54,6 @@ public sealed class SubtitleFontScanner : IScanner
         var issues = new List<Issue>();
         var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var forceFont = Plugin.Instance?.Configuration.SubtitleForceFont?.Trim() ?? string.Empty;
-        var forceFontActive = !string.IsNullOrEmpty(forceFont);
 
         var videos = items.OfType<Video>()
             .Where(v => !string.IsNullOrEmpty(v.Path))
@@ -73,47 +72,11 @@ public sealed class SubtitleFontScanner : IScanner
                 }
 
                 using var operation = ScheduledTasks.RunDiagnostics.Track("read and parse subtitle sidecar", examinesFile: true);
-                var result = MeasureReclaim(sidecar, forceFontActive);
-                if (result is null)
+                var finding = BuildFinding(video.Id, sidecar, forceFont);
+                if (finding is not null)
                 {
-                    continue;
+                    issues.Add(finding);
                 }
-
-                if (!forceFontActive && result.ReclaimBytes < ReclaimFloorBytes)
-                {
-                    continue;
-                }
-
-                if (result.ReclaimBytes <= 0)
-                {
-                    continue;
-                }
-
-                issues.Add(new Issue
-                {
-                    Type = Type,
-                    ItemId = video.Id,
-                    Path = sidecar,
-                    Status = IssueStatus.Detected,
-                    DetectedAtUtc = DateTime.UtcNow,
-                    SizeSavings = result.ReclaimBytes,
-                    DetailsJson = JsonSerializer.Serialize(new
-                    {
-                        unusedFontCount = result.UnusedFontCount,
-                        totalFontCount = result.TotalFontCount,
-                        forceFontActive
-                    }),
-                    SuggestedFix = string.Format(
-                        CultureInfo.InvariantCulture,
-                        forceFontActive
-                            ? "Force font \"{2}\" and drop all {1} embedded font(s) from {3} (approx. {0} bytes freed)."
-                            : "Strip {0} bytes of unused embedded font(s) ({4} of {1}) from {3}.",
-                        result.ReclaimBytes,
-                        result.TotalFontCount,
-                        forceFont,
-                        Path.GetFileName(sidecar),
-                        result.UnusedFontCount)
-                });
             }
 
             progress.Report((i + 1) * 100.0 / Math.Max(videos.Count, 1));
@@ -122,6 +85,44 @@ public sealed class SubtitleFontScanner : IScanner
         progress.Report(100);
         _logger.LogInformation("SubtitleFontScanner: {Count} sidecar(s) have reclaimable embedded fonts.", issues.Count);
         return Task.FromResult<IReadOnlyList<Issue>>(issues);
+    }
+
+    internal static Issue? BuildFinding(Guid itemId, string sidecar, string forceFont)
+    {
+        var forceFontActive = !string.IsNullOrEmpty(forceFont);
+        var result = MeasureReclaim(sidecar, forceFontActive);
+        if (result is null || result.ReclaimBytes <= 0
+            || (!forceFontActive && result.ReclaimBytes < ReclaimFloorBytes))
+        {
+            return null;
+        }
+
+        return new Issue
+        {
+            Type = IssueType.SubtitleFonts,
+            ItemId = itemId,
+            Path = sidecar,
+            Status = IssueStatus.Detected,
+            DetectedAtUtc = DateTime.UtcNow,
+            SizeSavings = result.ReclaimBytes,
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                unusedFontCount = result.UnusedFontCount,
+                totalFontCount = result.TotalFontCount,
+                forceFontActive,
+                forceFont
+            }),
+            SuggestedFix = string.Format(
+                CultureInfo.InvariantCulture,
+                forceFontActive
+                    ? "Force font \"{2}\" and drop all {1} embedded font(s) from {3} (approx. {0} bytes freed)."
+                    : "Strip {0} bytes of unused embedded font(s) ({4} of {1}) from {3}.",
+                result.ReclaimBytes,
+                result.TotalFontCount,
+                forceFont,
+                Path.GetFileName(sidecar),
+                result.UnusedFontCount)
+        };
     }
 
     /// <summary>
