@@ -60,6 +60,9 @@ public sealed class FfprobeTruncationMarkerTests
         Assert.False(FfprobeService.HasRepeatedCodecDamage(populated, populated + "\n" + error.Replace("0:1", "0:2")));
         Assert.False(FfprobeService.HasRepeatedCodecDamage(populated, populated + "\n" + error.Replace("Invalid data found when processing input", "Operation not permitted")));
         Assert.True(FfprobeService.HasRepeatedCodecDamage(populated, populated + "\n" + error));
+        Assert.True(FfprobeService.HasRepeatedAacPacketRejections(populated + "\n" + error, 1));
+        Assert.False(FfprobeService.HasRepeatedAacPacketRejections(populated + "\n" + error, 2));
+        Assert.False(FfprobeService.HasRepeatedAacPacketRejections(populated + "\n" + error.Replace("0:1", "1:1"), 1));
     }
 
     [Fact]

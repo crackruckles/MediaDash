@@ -835,23 +835,38 @@ public sealed class PlayabilityFixer : IFixer
         }
 
         var brokenIndexes = await brokenLazy.Value.ConfigureAwait(false);
-        if (brokenIndexes.Count == 0)
-        {
-            return null;
-        }
-
         var brokenSet = brokenIndexes.ToHashSet();
-
-        // The sole audio must be broken, and every video stream must decode cleanly.
-        // If video is also broken, only rung 4's full re-encode can salvage it.
-        if (!brokenSet.Contains(audioStreams[0].Index))
-        {
-            return null;
-        }
-
         if (videoStreams.Any(v => brokenSet.Contains(v.Index)))
         {
             return null;
+        }
+
+        var audio = audioStreams[0];
+        if (!brokenSet.Contains(audio.Index))
+        {
+            // The scan can prove repeated AAC packet rejection even when fewer than 2% of
+            // packets failed. Recheck it only for a supported sole-track re-encode, never for
+            // the generic drop-stream rung or for AVI / other tolerant formats.
+            if (brokenIndexes.Count != 0 || videoStreams.Count == 0
+                || !string.Equals(audio.CodecName, "aac", StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(Path.GetExtension(issue.Path), ".mp4", StringComparison.OrdinalIgnoreCase)
+                || originalProbe.Format?.FormatName?.Split(',').Contains("mp4", StringComparer.OrdinalIgnoreCase) != true)
+            {
+                return null;
+            }
+
+            try
+            {
+                if (await _ffprobe.DecodeSoleAacForReencodeAsync(issue.Path, audio.Index, cancellationToken).ConfigureAwait(false) is null)
+                {
+                    return null;
+                }
+            }
+            catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+            {
+                _logger.LogWarning(ex, "Sole AAC decode recheck was inconclusive for {Path}", issue.Path);
+                return null;
+            }
         }
 
         var ext = Path.GetExtension(issue.Path).TrimStart('.');

@@ -658,6 +658,82 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
         Assert.Single(await scanner.ScanAsync([item], new Progress<double>(), default));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CorroboratedAacSalvagesOnlyTheSoleAudioTrackWithoutBroadeningDrop(bool multipleAudio)
+    {
+        var path = Path.Combine(_root, "light-aac-damage.mp4");
+        var args = new List<string>
+        {
+            "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=24:duration=12",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=12", "-map", "0:v:0", "-map", "1:a:0",
+        };
+        if (multipleAudio)
+        {
+            args.AddRange(["-map", "1:a:0"]);
+        }
+
+        args.AddRange(["-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-movflags", "+faststart", path]);
+        await Run(args.ToArray());
+        var videoHash = await StreamHash(path, "v:0");
+        var probePath = Path.Combine(Path.GetDirectoryName(_ffmpeg)!, "ffprobe" + Path.GetExtension(_ffmpeg));
+        using var packets = JsonDocument.Parse(await RunProgram(probePath, "-v", "error", "-select_streams", "a:0",
+            "-show_packets", "-show_entries", "packet=pos,size", "-of", "json", path));
+        var frames = packets.RootElement.GetProperty("packets").EnumerateArray().ToArray();
+        var originalBytes = File.ReadAllBytes(path);
+        var random = new Random(22);
+        foreach (var packet in frames.Skip(frames.Length / 3).Take(8))
+        {
+            var position = int.Parse(packet.GetProperty("pos").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+            var size = int.Parse(packet.GetProperty("size").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+            for (var j = 12; j < size; j++)
+            {
+                originalBytes[position + j] ^= (byte)random.Next(1, 256);
+            }
+        }
+
+        File.WriteAllBytes(path, originalBytes);
+        var original = Hash(path);
+        Assert.Null(await _probe.DecodeStreamAsync(path, 1, default));
+        Assert.NotNull(await _probe.DecodeSoleAacForReencodeAsync(path, 1, default));
+
+        _config.ThoroughPlayabilityCheck = true;
+        _config.RepairAttemptRemux = false;
+        _config.RepairAttemptDropStreams = true;
+        _config.RepairAttemptContainerCoerce = false;
+        _config.RepairAttemptAudioReencode = true;
+        _config.RepairAttemptReencode = false;
+        var scanner = new PlayabilityScanner(_probe, new BookProbeService(_db.Probes), new ComicProbeService(_db.Probes), NullLogger<PlayabilityScanner>.Instance);
+        var movie = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = path };
+        var found = await scanner.ScanAsync([movie], new Progress<double>(), default);
+        Assert.Single(found);
+        _db.Issues.ReplaceDetectedIssues(IssueType.Playability, found);
+        var issue = Assert.Single(_db.Issues.GetIssues());
+        Assert.Equal(StatusTransitionResult.Applied, _db.Issues.TryTransitionIssueStatus(issue.Id, [IssueStatus.Detected], IssueStatus.Queued));
+        var result = await Execute(_db.Issues.GetIssue(issue.Id)!, NewPlayabilityFixer());
+        if (multipleAudio)
+        {
+            Assert.False(result.Success);
+            Assert.Equal(original, Hash(path));
+            Assert.Null(result.RecyclePath);
+            return;
+        }
+
+        Assert.True(result.Success, result.Message);
+        Assert.Contains("audio re-encoded", result.Message, StringComparison.Ordinal);
+        Assert.Equal(videoHash, await StreamHash(path, "v:0"));
+        await Decode(path);
+        var decoded = (await _probe.ProbeAsync(path, default))!;
+        Assert.Single(decoded.Streams!, stream => stream.CodecType == "audio");
+        Assert.NotNull(result.RecyclePath);
+        Assert.Equal(original, Hash(result.RecyclePath));
+        var history = Assert.Single(_db.History.GetHistory());
+        var restore = new RestoreService(_db, _db.History, _db.RestoreOps, _bin, _guard, _monitor, NullLogger<RestoreService>.Instance, _protection);
+        Assert.True(restore.RestoreFromHistory(history.Id, true).Success);
+        Assert.Equal(original, Hash(path));
+    }
+
     [Fact]
     public async Task PartialMp3VerificationRefusesAnOutputThatDiscardsAudio()
     {

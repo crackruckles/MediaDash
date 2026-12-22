@@ -583,7 +583,20 @@ public sealed class FfprobeService
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<string?> RunFfmpegDecodeAsync(string[] args, double expectedSeconds, bool tolerantContainer, CancellationToken cancellationToken, bool requireEveryStream = true, double tailWindowSeconds = 0)
+    // Only the sole-AAC re-encode rung uses this fresh, stream-bound evidence. Generic
+    // stream-removal checks intentionally use DecodeStreamAsync and keep their old policy.
+    internal Task<string?> DecodeSoleAacForReencodeAsync(string path, int streamIndex, CancellationToken cancellationToken)
+    {
+        var idx = streamIndex.ToString(CultureInfo.InvariantCulture);
+        return RunFfmpegDecodeAsync(
+            ["-i", path, "-map", "0:" + idx, "-f", "null", "-"],
+            expectedSeconds: 0,
+            tolerantContainer: true,
+            cancellationToken,
+            soleAacStreamIndex: streamIndex);
+    }
+
+    private async Task<string?> RunFfmpegDecodeAsync(string[] args, double expectedSeconds, bool tolerantContainer, CancellationToken cancellationToken, bool requireEveryStream = true, double tailWindowSeconds = 0, int? soleAacStreamIndex = null)
     {
         var encoderPath = _mediaEncoder.EncoderPath;
         if (string.IsNullOrEmpty(encoderPath))
@@ -646,7 +659,9 @@ public sealed class FfprobeService
                 && (HasRepeatedCodecDamage(stderr, diagnostics)
                     || (HasTruncationMarker(diagnostics)
                         && !(excessiveErrors == false && IsMinorMatroskaTailOnly(stderr, diagnostics, tailWindowSeconds, decodedTail))));
-            if (process.ExitCode != 0 || markerTriggered || excessiveErrors == true)
+            var soleAacDamage = soleAacStreamIndex is int selectedAudioStream
+                && excessiveErrors.HasValue && HasRepeatedAacPacketRejections(diagnostics, selectedAudioStream);
+            if (process.ExitCode != 0 || markerTriggered || excessiveErrors == true || soleAacDamage)
             {
                 return string.IsNullOrWhiteSpace(diagnostics) ? "ffmpeg exited with an error" : diagnostics;
             }
@@ -773,7 +788,6 @@ public sealed class FfprobeService
         const RegexOptions Options = RegexOptions.Multiline | RegexOptions.CultureInvariant;
         const string MacroblockError = @"^\[h264 @ ((?:0x)?[0-9a-fA-F]+)\] \[error\] error while decoding MB \d+ \d+(?:[ ,][^\r\n]*)?\r?$";
         const string Concealment = @"^\[h264 @ ((?:0x)?[0-9a-fA-F]+)\] \[info\] concealing [1-9]\d* DC, [1-9]\d* AC, [1-9]\d* MV errors in [IPB] frame\r?$";
-        const string AacRejected = @"^\[aist#(\d+:\d+)/aac @ (?:0x)?[0-9a-fA-F]+\] \[dec:aac @ (?:0x)?[0-9a-fA-F]+\] \[error\] Error submitting packet to decoder: Invalid data found when processing input\r?$";
         var timeout = TimeSpan.FromSeconds(1);
         var macroblocks = Regex.Matches(diagnostics, MacroblockError, Options, timeout)
             .GroupBy(m => m.Groups[1].Value, StringComparer.Ordinal)
@@ -781,9 +795,16 @@ public sealed class FfprobeService
         var concealedWithErrors = macroblocks.Count == 0 ? 0 : Regex.Matches(stderr, Concealment, Options, timeout)
             .GroupBy(m => m.Groups[1].Value, StringComparer.Ordinal)
             .Sum(g => Math.Min(g.Count(), macroblocks.GetValueOrDefault(g.Key)));
-        return concealedWithErrors >= 3 || Regex.Matches(diagnostics, AacRejected, Options, timeout)
+        return concealedWithErrors >= 3 || HasRepeatedAacPacketRejections(diagnostics);
+    }
+
+    internal static bool HasRepeatedAacPacketRejections(string diagnostics, int? streamIndex = null)
+    {
+        const string AacRejected = @"^\[aist#(\d+:\d+)/aac @ (?:0x)?[0-9a-fA-F]+\] \[dec:aac @ (?:0x)?[0-9a-fA-F]+\] \[error\] Error submitting packet to decoder: Invalid data found when processing input\r?$";
+        var selected = streamIndex is int index ? string.Create(CultureInfo.InvariantCulture, $"0:{index}") : null;
+        return Regex.Matches(diagnostics, AacRejected, RegexOptions.Multiline | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1))
             .GroupBy(m => m.Groups[1].Value, StringComparer.Ordinal)
-            .Any(g => g.Take(3).Count() == 3);
+            .Any(g => (selected is null || string.Equals(selected, g.Key, StringComparison.Ordinal)) && g.Take(3).Count() == 3);
     }
 
     // A tail seek alone is not reliable; demand a material shortfall and a specific demuxer
