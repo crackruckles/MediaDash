@@ -515,7 +515,7 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
         Assert.Equal(original, Hash(path));
         var identity = new FileInfo(path);
         var swap = (Task<FixResult?>)typeof(PlayabilityFixer).GetMethod("TrySwapRepairedAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(NewPlayabilityFixer(), [issue, output, "audio re-encoded", false, probe, identity.Length, identity.LastWriteTimeUtc.Ticks, CancellationToken.None, null])!;
+            .Invoke(NewPlayabilityFixer(), [issue, output, "audio re-encoded", false, probe, identity.Length, identity.LastWriteTimeUtc.Ticks, CancellationToken.None, null, null])!;
         var result = await swap;
         Assert.NotNull(result);
         Assert.True(result.Success, result.Message);
@@ -662,7 +662,7 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
     [InlineData(false, 0)]
     [InlineData(true, 0)]
     [InlineData(true, 1)]
-    public async Task CorroboratedAacSalvagesOnlyTheSoleAudioTrackWithoutBroadeningDrop(bool multipleAudio, int damagedAudio)
+    public async Task CorroboratedAacRepairsTheDamagedTrackWithoutDroppingStreams(bool multipleAudio, int damagedAudio)
     {
         var path = Path.Combine(_root, "light-aac-damage.mp4");
         var args = new List<string>
@@ -678,6 +678,7 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
         args.AddRange(["-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-movflags", "+faststart", path]);
         await Run(args.ToArray());
         var videoHash = await StreamHash(path, "v:0");
+        var healthyAudioHash = multipleAudio ? await StreamHash(path, $"a:{1 - damagedAudio}") : null;
         var probePath = Path.Combine(Path.GetDirectoryName(_ffmpeg)!, "ffprobe" + Path.GetExtension(_ffmpeg));
         using var packets = JsonDocument.Parse(await RunProgram(probePath, "-v", "error", "-select_streams", $"a:{damagedAudio}",
             "-show_packets", "-show_entries", "packet=pos,size", "-of", "json", path));
@@ -702,6 +703,7 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
         Assert.NotNull(await _probe.ConfirmAacPacketDamageAsync(path, 1 + damagedAudio, default));
 
         _config.ThoroughPlayabilityCheck = true;
+        _config.PlayabilityFixMode = FixMode.ManualApprove;
         _config.RepairAttemptRemux = false;
         _config.RepairAttemptDropStreams = true;
         _config.RepairAttemptContainerCoerce = false;
@@ -711,37 +713,61 @@ public sealed class ReportedMediaWorkflowAcceptanceTests : IDisposable
         var movie = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = path };
         var found = await scanner.ScanAsync([movie], new Progress<double>(), default);
         var finding = Assert.Single(found);
-        if (damagedAudio == 1)
-        {
-            Assert.True(finding.IsReportOnly);
-            Assert.Contains("Audio stream 2", finding.DetailsJson);
-            Assert.Equal(original, Hash(path));
-            return;
-        }
+        Assert.False(finding.IsReportOnly);
         _db.Issues.ReplaceDetectedIssues(IssueType.Playability, found);
         var issue = Assert.Single(_db.Issues.GetIssues());
         Assert.Equal(StatusTransitionResult.Applied, _db.Issues.TryTransitionIssueStatus(issue.Id, [IssueStatus.Detected], IssueStatus.Queued));
         var result = await Execute(_db.Issues.GetIssue(issue.Id)!, NewPlayabilityFixer());
-        if (multipleAudio)
+        Assert.True(result.Success, result.Message);
+        Assert.Contains(multipleAudio ? "damaged AAC track re-encoded" : "audio re-encoded", result.Message, StringComparison.Ordinal);
+        Assert.Equal(videoHash, await StreamHash(path, "v:0"));
+        if (healthyAudioHash is not null)
         {
-            Assert.False(result.Success);
-            Assert.Equal(original, Hash(path));
-            Assert.Null(result.RecyclePath);
-            return;
+            Assert.Equal(healthyAudioHash, await StreamHash(path, $"a:{1 - damagedAudio}"));
         }
 
-        Assert.True(result.Success, result.Message);
-        Assert.Contains("audio re-encoded", result.Message, StringComparison.Ordinal);
-        Assert.Equal(videoHash, await StreamHash(path, "v:0"));
         await Decode(path);
         var decoded = (await _probe.ProbeAsync(path, default))!;
-        Assert.Single(decoded.Streams!, stream => stream.CodecType == "audio");
+        Assert.Equal(multipleAudio ? 2 : 1, decoded.Streams!.Count(stream => stream.CodecType == "audio"));
         Assert.NotNull(result.RecyclePath);
         Assert.Equal(original, Hash(result.RecyclePath));
         var history = Assert.Single(_db.History.GetHistory());
         var restore = new RestoreService(_db, _db.History, _db.RestoreOps, _bin, _guard, _monitor, NullLogger<RestoreService>.Instance, _protection);
         Assert.True(restore.RestoreFromHistory(history.Id, true).Success);
         Assert.Equal(original, Hash(path));
+    }
+
+    [Fact]
+    public async Task MatroskaWithLegallyDelayedAudioIsNotReportedAsTruncated()
+    {
+        var path = Path.Combine(_root, "delayed.mkv");
+        await Run("-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=12:duration=6",
+            "-itsoffset", "0.75", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=6",
+            "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", path);
+        var probe = (await _probe.ProbeAsync(path, default))!;
+        Assert.True(probe.TryGetDuration(out var duration));
+        Assert.InRange(duration, 6.7, 6.9);
+        await Decode(path);
+        Assert.Null(await _probe.CheckSampledPlaybackAsync(path, probe, default));
+        Assert.Null(await _probe.DecodeCheckAsync(path, duration, default));
+    }
+
+    [Fact]
+    public async Task TruncatedWmaMustNotPublishRemuxWithAnInvalidAudioPacket()
+    {
+        var path = Path.Combine(_root, "truncated.wma");
+        await Run("-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=6",
+            "-c:a", "wmav2", path);
+        var bytes = File.ReadAllBytes(path);
+        File.WriteAllBytes(path, bytes[..(bytes.Length * 58 / 100)]);
+        var before = Hash(path);
+        var probe = (await _probe.ProbeAsync(path, default))!;
+        var task = (Task<(string Path, (double, double, double)? PartialLoss)?>)typeof(PlayabilityFixer)
+            .GetMethod("TryRung1Async", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(NewPlayabilityFixer(), [new Issue { Path = path }, probe, CancellationToken.None])!;
+
+        Assert.Null(await task);
+        Assert.Equal(before, Hash(path));
     }
 
     [Fact]

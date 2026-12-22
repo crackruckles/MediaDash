@@ -59,6 +59,10 @@ public sealed class FfprobeStreamInfo
     [JsonPropertyName("duration")]
     public string? Duration { get; set; }
 
+    /// <summary>Gets or sets the stream's starting presentation time in seconds.</summary>
+    [JsonPropertyName("start_time")]
+    public string? StartTime { get; set; }
+
     /// <summary>Gets or sets the audio channel count.</summary>
     [JsonPropertyName("channels")]
     public int? Channels { get; set; }

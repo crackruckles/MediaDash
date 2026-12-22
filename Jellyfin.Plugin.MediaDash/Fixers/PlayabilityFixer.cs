@@ -641,8 +641,7 @@ public sealed class PlayabilityFixer : IFixer
             return "Stream inventory, audio metadata or duration changed.";
         }
 
-        string[] strictDecode = ["-xerror", "-i", output, "-map", "0:v", "-map", "0:a", "-f", "null", "-"];
-        var decodeError = await _ffmpeg.RunAsync(strictDecode, RepairRungTimeout, cancellationToken, recordDiagnosticOnFailure: false).ConfigureAwait(false);
+        var decodeError = await StrictlyDecodeRepairOutputAsync(output, cancellationToken).ConfigureAwait(false);
         if (decodeError is not null)
         {
             return decodeError;
@@ -1241,7 +1240,19 @@ public sealed class PlayabilityFixer : IFixer
         }
 
         var brokenAudio = await _ffprobe.FindBrokenAudioStreamAsync(outputPath, outputProbe, cancellationToken).ConfigureAwait(false);
-        return brokenAudio?.Error;
+        // A tolerant scan may let one invalid packet pass so it does not flag every
+        // playable file. Never use that tolerance to publish a staged repair: a WMA
+        // stream-copy remux reproduced an invalid packet in an otherwise clean output.
+        return brokenAudio?.Error
+            ?? await StrictlyDecodeRepairOutputAsync(outputPath, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task<string?> StrictlyDecodeRepairOutputAsync(string outputPath, CancellationToken cancellationToken)
+    {
+        // Uppercase V excludes attached album art; this checks the playable streams.
+        string[] args = ["-xerror", "-abort_on", "empty_output+empty_output_stream",
+            "-i", outputPath, "-map", "0:V?", "-map", "0:a?", "-f", "null", "-"];
+        return _ffmpeg.RunAsync(args, RepairRungTimeout, cancellationToken, recordDiagnosticOnFailure: false);
     }
 
     // Kept for backwards-compatible test access; wraps the shared FreeSpaceGuard used by every

@@ -137,6 +137,12 @@ public sealed class FfprobeService
         var cached = _probes.GetCachedDecode(path, fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks);
         if (cached is not null && !IsInfrastructureError(cached))
         {
+            if (!isAudioOnly && await VerifyShortMatroskaOffsetAsync(path, durationSeconds, cached, cancellationToken).ConfigureAwait(false))
+            {
+                _probes.StoreDecode(path, fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks, string.Empty);
+                return null;
+            }
+
             return cached.Length == 0 ? null : cached;
         }
 
@@ -166,7 +172,9 @@ public sealed class FfprobeService
             error = await DecodeWindowsAsync(path, durationSeconds, streamSelect, skipTailForShortFile: false, cancellationToken).ConfigureAwait(false);
         }
 
-        var result = string.IsNullOrWhiteSpace(error) ? null : error;
+        var result = string.IsNullOrWhiteSpace(error)
+            || (!isAudioOnly && await VerifyShortMatroskaOffsetAsync(path, durationSeconds, error, cancellationToken).ConfigureAwait(false))
+            ? null : error;
         _probes.StoreDecode(path, fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks, result ?? string.Empty);
         return result;
     }
@@ -268,6 +276,11 @@ public sealed class FfprobeService
         var error = isAvi
             ? await RunFfmpegDecodeAsync(ConcatArgs(hardware, ["-i", path, "-t", window], ConcatArgs(streams, ["-f", "null", "-"], [])), expectedSeconds: 0, tolerantContainer: true, cancellationToken).ConfigureAwait(false)
             : await DecodeWindowsAsync(path, duration, streams, skipTailForShortFile: true, cancellationToken, SampledWindowSeconds, hardware, probe.TryGetAudioVideoEnd(out var mediaEnd) ? mediaEnd : null).ConfigureAwait(false);
+        if (await VerifyShortMatroskaOffsetAsync(path, duration, error, cancellationToken, probe).ConfigureAwait(false))
+        {
+            error = null;
+        }
+
         if (error is null)
         {
             CacheSuccessfulTrackDecode(path, signature, before);
@@ -275,6 +288,65 @@ public sealed class FfprobeService
 
         return error;
     }
+
+    private async Task<bool> VerifyShortMatroskaOffsetAsync(string path, double duration, string? error, CancellationToken cancellationToken, FfprobeData? probe = null)
+    {
+        // FFmpeg's combined progress can stop at the earlier (video) track's end.
+        // Recheck only a pure duration discrepancy on a short MKV, and only when a
+        // later audio start explains the whole gap. Do not suppress decoder or EOF errors.
+        if (!ShouldSampleWholeFile(duration)
+            || !Path.GetExtension(path).Equals(".mkv", StringComparison.OrdinalIgnoreCase)
+            || error is null || !error.StartsWith("Decoded only ", StringComparison.Ordinal)
+            || !error.EndsWith("the container claims more content than the file actually holds.", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        probe ??= await ProbeAsync(path, cancellationToken).ConfigureAwait(false);
+        if (probe is not { Error: null, Streams: { } streams }
+            || probe.Format?.FormatName?.Split(',').Contains("matroska", StringComparer.OrdinalIgnoreCase) != true)
+        {
+            return false;
+        }
+
+        var playable = streams.Where(s => (s.CodecType is "audio" or "video") && !s.IsAttachedPicture).ToArray();
+        if (playable.Length != 2
+            || playable.FirstOrDefault(s => s.CodecType == "audio") is not { } audio
+            || playable.FirstOrDefault(s => s.CodecType == "video") is not { } video
+            || !double.TryParse(audio.StartTime, NumberStyles.Float, CultureInfo.InvariantCulture, out var audioStart)
+            || !double.TryParse(video.StartTime, NumberStyles.Float, CultureInfo.InvariantCulture, out var videoStart)
+            || !double.IsFinite(audioStart) || !double.IsFinite(videoStart)
+            || Math.Abs(videoStart) > 0.1 || audioStart - videoStart <= 0.25
+            || !TryMatroskaTrackEnd(audio, out var audioEnd) || !TryMatroskaTrackEnd(video, out var videoEnd)
+            || Math.Abs(audioEnd - duration) > 0.2
+            || Math.Abs((audioEnd - videoEnd) - (audioStart - videoStart)) > 0.2)
+        {
+            return false;
+        }
+
+        try
+        {
+            foreach (var (stream, expectedEnd) in new[] { (video, videoEnd), (audio, audioEnd) })
+            {
+                var selected = "0:" + stream.Index.ToString(CultureInfo.InvariantCulture);
+                string[] args = ["-xerror", "-i", path, "-map", selected, "-f", "null", "-"];
+                if (await RunFfmpegDecodeAsync(args, expectedEnd, tolerantContainer: false, cancellationToken).ConfigureAwait(false) is not null)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            _logger.LogDebug(ex, "Could not corroborate a Matroska track offset for {Path}", path);
+            return false;
+        }
+    }
+
+    private static bool TryMatroskaTrackEnd(FfprobeStreamInfo stream, out double end)
+        => FfprobeData.TryParseTagDuration(stream.Tags is { } tags && tags.TryGetValue("DURATION", out var value) ? value : null, out end);
 
     private async Task<string?> DecodeWindowsAsync(string path, double durationSeconds, string[] streamSelect, bool skipTailForShortFile, CancellationToken cancellationToken, int windowSeconds = 30, string[]? inputArgs = null, double? audioVideoEnd = null)
     {
