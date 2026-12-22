@@ -26,6 +26,11 @@ public sealed class FfprobeTruncationMarkerTests
         const string flv = "[flv @ 0x1] [warning] Packet corrupt (stream = 0, dts = 48000).";
         const string codec = "[h264 @ 0x2] [error] Invalid NAL unit size (1298 > 978).";
         Assert.True(FfprobeService.HasCorroboratedTailLoss(mp3, "", 30, 11.95));
+        var genericMp3 = mp3.Replace("[mp3 @", "[in#0 @");
+        const string mp3Summary = "\n[in#0/mp3 @ 0x3] [verbose]   Input stream #0:0 (audio): 500 packets read; 500 frames decoded;";
+        Assert.True(FfprobeService.HasCorroboratedTailLoss(genericMp3 + mp3Summary, "", 30, 11.97));
+        Assert.False(FfprobeService.HasCorroboratedTailLoss(genericMp3, "", 30, 11.97));
+        Assert.False(FfprobeService.HasCorroboratedTailLoss(genericMp3 + mp3Summary.Replace("0/mp3", "0/flv"), "", 30, 11.97));
         Assert.True(FfprobeService.HasCorroboratedTailLoss(flv, codec, 30, 17.86));
         Assert.False(FfprobeService.HasCorroboratedTailLoss(mp3, "", 30, 29.25));
         Assert.False(FfprobeService.HasCorroboratedTailLoss(flv, "", 30, 17.86));

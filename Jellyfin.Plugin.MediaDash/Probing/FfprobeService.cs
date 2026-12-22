@@ -792,7 +792,12 @@ public sealed class FfprobeService
             return false;
         }
 
-        return TailLogMatches(stderr, @"^\[(?:in#\d+/)?mp3 @ (?:0x)?[0-9a-fA-F]+\] \[warning\] filesize and duration do not match \(growing file\?\)\r?$")
+        const string Mp3SizeWarning = @"\[warning\] filesize and duration do not match \(growing file\?\)\r?$";
+        // Newer FFmpeg uses a generic input prefix for this diagnostic; require an MP3
+        // input summary in that case so a similar warning from another demuxer is not enough.
+        return TailLogMatches(stderr, @"^\[(?:in#0/)?mp3 @ (?:0x)?[0-9a-fA-F]+\] " + Mp3SizeWarning)
+            || (TailLogMatches(stderr, @"^\[in#0 @ (?:0x)?[0-9a-fA-F]+\] " + Mp3SizeWarning)
+                && TailLogMatches(stderr, @"^\[in#0/mp3 @ (?:0x)?[0-9a-fA-F]+\] \[verbose\][ \t]+Input stream #0:\d+ \(audio\):"))
             || (TailLogMatches(stderr, @"^\[(?:in#\d+/)?flv @ (?:0x)?[0-9a-fA-F]+\] \[warning\] Packet corrupt \(stream = \d+, dts = -?\d+\)\.\r?$")
                 && TailLogMatches(diagnostics, @"^\[h264 @ (?:0x)?[0-9a-fA-F]+\] \[error\] Invalid NAL unit size \(\d+ > \d+\)\.\r?$"));
     }
