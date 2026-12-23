@@ -76,6 +76,22 @@ function environment(items) {
 }
 const settled = () => new Promise(resolve => setImmediate(resolve));
 
+test('Recycle Bin lists retained size separately from recorded savings', async () => {
+    const e = environment([
+        { BinPath: '/bin/reencoded', FileName: 'reencoded', SizeBytes: 900, LibraryBytesSaved: 300 },
+        { BinPath: '/bin/unchanged', FileName: 'unchanged', SizeBytes: 25, LibraryBytesSaved: 0 },
+        { BinPath: '/bin/larger', FileName: 'larger', SizeBytes: 44, LibraryBytesSaved: -12 },
+        { BinPath: '/bin/legacy', FileName: 'legacy', SizeBytes: 74 }
+    ]);
+    e.tab.activate();
+    await settled();
+    const html = e.node('#mdBinList').innerHTML;
+    assert.match(html, /In bin: 900<[^]*Library saved: 300</);
+    assert.match(html, /In bin: 25<[^]*Library saved: 0</);
+    assert.match(html, /In bin: 44<[^]*Library grew: 12</);
+    assert.match(html, /In bin: 74<[^]*Library savings: not recorded</);
+});
+
 test('Legacy restores use bounded batches and count failures inside HTTP200 results', async () => {
     const md = helpers(), sizes = [], singles = [];
     const items = Array.from({ length: 123 }, (_, i) => ({ BinPath: '/bin/' + i, OriginalPath: '/media/' + i }));

@@ -17,6 +17,12 @@ public sealed class RecycleBinItem
     /// <summary>Gets or sets the file size in bytes.</summary>
     public long SizeBytes { get; set; }
 
+    /// <summary>
+    /// Gets or sets the recorded library size reduction, not disk space reclaimed while the
+    /// original is still in the bin. Negative means the fix grew the library file; null means unknown.
+    /// </summary>
+    public long? LibraryBytesSaved { get; set; }
+
     /// <summary>Gets or sets when the file was recycled (UTC).</summary>
     public DateTime RecycledAtUtc { get; set; }
 

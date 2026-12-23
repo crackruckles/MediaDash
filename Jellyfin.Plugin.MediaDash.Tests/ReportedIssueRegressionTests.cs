@@ -85,6 +85,34 @@ public sealed class ReportedIssueRegressionTests : IDisposable
     }
 
     [Fact]
+    public void RecycleBinSeparatesFileLengthFromPrimaryFixSavings()
+    {
+        var library = Library();
+        var paths = Proxy<IApplicationPaths>((method, _) => method.Name == "get_DataPath" ? _root : null);
+        var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History, library);
+        var source = Path.Combine(Media, "original.mp3");
+        var legacy = Path.Combine(Media, "legacy.mp3");
+        File.WriteAllBytes(source, new byte[900]);
+        File.WriteAllBytes(legacy, new byte[74]);
+        var recycled = bin.MoveToBin(source);
+        var withoutHistory = bin.MoveToBin(legacy);
+        var fixedAt = DateTime.UtcNow;
+        _db.History.AddHistory(new HistoryEntry { Path = source, RecyclePath = recycled, Success = true, FixedAtUtc = fixedAt, BytesFreed = 300 });
+        _db.History.AddHistory(new HistoryEntry { Path = source, RecyclePath = recycled, Success = true, FixedAtUtc = fixedAt, BytesFreed = 0 });
+        var controller = new MediaDashController(_db, _db.Issues, _db.History, null!, bin, null!, library,
+            null!, [], [], null!, new LibraryGuard(library), new RunState(), null!, null!, null!);
+
+        var response = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(controller.GetRecycleBinItems().Result);
+        var rows = Assert.IsAssignableFrom<IReadOnlyList<RecycleBinItem>>(response.Value);
+        var repaired = Assert.Single(rows, row => row.BinPath == recycled);
+        Assert.Equal(900, repaired.SizeBytes);
+        Assert.Equal(300, repaired.LibraryBytesSaved);
+        var old = Assert.Single(rows, row => row.BinPath == withoutHistory);
+        Assert.Equal(74, old.SizeBytes);
+        Assert.Null(old.LibraryBytesSaved);
+    }
+
+    [Fact]
     public async Task Issue106_CustomBinAndRetainedOwnedBatchAreExcludedWithoutBreakingExplicitRestore()
     {
         var library = Library();

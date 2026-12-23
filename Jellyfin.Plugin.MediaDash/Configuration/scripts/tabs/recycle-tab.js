@@ -219,6 +219,10 @@
                     var recycledAt = new Date(f.RecycledAtUtc);
                     var recycledAgo = describeRelativeAgo(recycledAt);
                     var purge = describeRetention(f.AutoPurgesAtUtc);
+                    var saved = f.LibraryBytesSaved;
+                    var savingsLine = saved == null ? 'Library savings: not recorded'
+                        : saved < 0 ? 'Library grew: ' + bytes(-saved)
+                        : 'Library saved: ' + bytes(saved);
 
                     var actionLine = f.ActionText
                         ? '<div class="mdBinRowAction2" title="' + esc(f.ActionText) + '">' + esc(f.ActionText) + '</div>'
@@ -248,7 +252,9 @@
                             actionLine +
                             helpBubble +
                         '</div>' +
-                        '<div class="mdBinRowSize">' + esc(bytes(f.SizeBytes)) + '</div>' +
+                        '<div class="mdBinRowSize"><div>In bin: ' + esc(bytes(f.SizeBytes)) + '</div>' +
+                            '<div title="Change to library size from the fix. This original still occupies space in the bin.">' +
+                                esc(savingsLine) + '</div></div>' +
                         '<div class="mdBinRowDate">' + esc(recycledAt.toLocaleDateString()) + '</div>' +
                         '<div class="mdBinRowAction">' + restoreBtn + locationBtn + deleteBtn + '</div>' +
                         '<div class="mdBinRowFooter"><span class="mdBinRowMsg"></span></div>' +

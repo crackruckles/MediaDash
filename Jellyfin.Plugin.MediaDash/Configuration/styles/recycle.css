@@ -101,6 +101,11 @@
 }
 #MediaDashConfigPage .mdBinRowFile { grid-area: file; }
 #MediaDashConfigPage .mdBinRowSize { grid-area: size; }
+#MediaDashConfigPage .mdBinRowSize > div + div {
+    margin-top: 4px;
+    font: 500 12px Figtree, sans-serif;
+    color: var(--md-meta);
+}
 #MediaDashConfigPage .mdBinRowDate { grid-area: date; }
 #MediaDashConfigPage .mdBinRowAction { grid-area: action; }
 #MediaDashConfigPage .mdBinRowFooter { grid-area: footer; min-height: 0; }

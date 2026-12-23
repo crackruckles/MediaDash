@@ -2059,7 +2059,18 @@ public class MediaDashController : ControllerBase
         var byRecyclePath = _history.GetActiveRecycleEntries()
             .Where(h => !h.Restored && !string.IsNullOrEmpty(h.RecyclePath))
             .GroupBy(h => h.RecyclePath!, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(h => h.FixedAtUtc).First(), OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            .ToDictionary(
+                g => g.Key,
+                g =>
+                {
+                    var history = g.OrderByDescending(h => h.FixedAtUtc).First();
+                    // The primary row is written first; companion rows can share its path and timestamp,
+                    // but record zero to avoid double-counting. Leave existing restore routing unchanged.
+                    var savings = g.Where(h => h.Success && h.FixedAtUtc == history.FixedAtUtc)
+                        .OrderBy(h => h.Id).FirstOrDefault()?.BytesFreed;
+                    return (History: history, LibraryBytesSaved: savings);
+                },
+                OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         var retentionDays = Plugin.Instance?.Configuration.RecycleBinRetentionDays ?? 0;
         return Ok(_recycleBin.ListContents(limit: all ? int.MaxValue : 500)
@@ -2078,8 +2089,10 @@ public class MediaDashController : ControllerBase
                     item.AutoPurgesAtUtc = e.RecycledAtUtc.AddDays(retentionDays);
                 }
 
-                if (byRecyclePath.TryGetValue(e.BinPath, out var h))
+                if (byRecyclePath.TryGetValue(e.BinPath, out var match))
                 {
+                    var h = match.History;
+                    item.LibraryBytesSaved = match.LibraryBytesSaved;
                     item.HistoryId = h.Id;
                     item.OriginalPath = h.Path;
                     item.Provenance = RecycleProvenance.History;
