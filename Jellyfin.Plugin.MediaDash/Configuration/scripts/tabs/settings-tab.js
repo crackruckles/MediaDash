@@ -15,6 +15,9 @@
             // load-completion gate — belt-and-braces `checked` attributes on the specific
             // inputs are added below but don't scale to future settings; this gate does.
             var mdConfigLoaded = false;
+            var mdFormHydrated = false;
+            var mdSettingsLoad = null;
+            var mdSettingsLoadToken = null;
 
 
             // Field report D2 default order — mirrors FixTask.DefaultFixerRank on the server so
@@ -1624,7 +1627,7 @@
                     // Jellyfin's controls also dispatch change events while mounting.
                     // Only real form edits (or explicit actions below) should block hydration.
                     var onEdit = function (event) {
-                        if (event.isTrusted) markSettingsDirty();
+                        if (mdFormHydrated && event.isTrusted) markSettingsDirty();
                     };
                     form.addEventListener('input', onEdit);
                     form.addEventListener('change', onEdit);
@@ -1908,7 +1911,29 @@
             }
 
 
+            function showSettingsLoadState(state) {
+                var view = deps.view;
+                var form = view.querySelector('#mdSettingsForm');
+                var notice = view.querySelector('#mdSettingsLoadNotice');
+                var status = view.querySelector('#mdSettingsLoadStatus');
+                var retry = view.querySelector('#mdSettingsLoadRetry');
+                if (form) {
+                    form.inert = !mdFormHydrated;
+                    form.querySelectorAll('button[type="submit"]').forEach(function (button) {
+                        button.disabled = state !== 'ready';
+                    });
+                }
+                if (notice) notice.hidden = state === 'ready';
+                if (retry) retry.hidden = state !== 'failed';
+                if (status) status.textContent = state === 'loading' ? 'Loading saved settings…'
+                    : state === 'failed' ? 'Settings could not finish loading. Your saved settings have not changed.' : '';
+            }
+
             function loadSettings() {
+                var token = deps.lifetime.current();
+                if (mdSettingsLoad && mdSettingsLoadToken === token) return mdSettingsLoad;
+                mdSettingsLoadToken = token;
+                showSettingsLoadState('loading');
                 if (!mdSettingsDirty) mdConfigLoaded = false;
                 if (deps.recycleTab) deps.recycleTab.refreshInfo();
                 deps.loadEnv().then(function (env) {
@@ -1926,7 +1951,8 @@
                 });
                 populateLanguageDatalist();
                 populateGenreDatalist();
-                deps.api.configuration(deps.PLUGIN_ID).then(function (c) {
+                mdSettingsLoad = deps.api.configuration(deps.PLUGIN_ID).then(function (c) {
+                    if (!c || typeof c !== 'object' || !Object.prototype.hasOwnProperty.call(c, 'DuplicateFixMode')) throw new Error('Settings response was not an object.');
                     // Invariant: server config apply must not clobber local unsaved edits.
                     // Reproduced live in the 06-C.3 QA sweep (2026-09-23) — toggling a
                     // checkbox then Overview → Settings silently reverted the toggle
@@ -1936,8 +1962,9 @@
                     // mdConfigLoaded = true, otherwise an edit that lands before the
                     // very first hydration completes locks Save forever.
                     var dirtyBeforeApply = mdSettingsDirty;
-                    if (!dirtyBeforeApply) {
+                    if (!mdFormHydrated || !dirtyBeforeApply) {
                         applyConfigToForm(deps.view, c);
+                        mdFormHydrated = true;
                         // One-shot subForce change listener install: loadSettings runs on wizard
                         // finish AND every Settings tab activation. ponytail: current addEventListener
                         // multiplies with each re-run; syncSubForceFontFace is idempotent so it's
@@ -1960,12 +1987,15 @@
                         dirtyBeforeApply && deps.view.querySelector('#mdStaleExcludedLibs .mdStaleExcludeLib') ? Promise.resolve() : loadStaleExcludedLibraries(c)
                     ]).then(function () {
                         mdConfigLoaded = true;
+                        showSettingsLoadState('ready');
                     });
                 }).catch(function () {
                     mdConfigLoaded = false;
-                    var message = deps.view.querySelector('#mdSaveMsg');
-                    if (message) message.textContent = 'Settings could not finish loading. Reopen Settings to retry.';
+                    showSettingsLoadState('failed');
+                }).finally(function () {
+                    if (mdSettingsLoadToken === token) mdSettingsLoad = null;
                 });
+                return mdSettingsLoad;
             }
 
 
@@ -2263,6 +2293,9 @@
 
             function bindSettings() {
                     buildFixTypeRows();
+                    showSettingsLoadState('loading');
+                    var retry = deps.view.querySelector('#mdSettingsLoadRetry');
+                    if (retry) retry.addEventListener('click', loadSettings);
                     initSliders();
                     initSetNav();
                     deps.view.querySelector('#mdMaxRes').addEventListener('change', function () {

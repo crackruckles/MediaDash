@@ -1131,23 +1131,39 @@ test('bulk deletion keeps its approved source paths when navigation changes', as
 
 test('settings save stays blocked until both library controls finish hydrating', async () => {
     const code = source('tabs/settings-tab.js');
-    const start = code.indexOf('function loadSettings()');
+    const start = code.indexOf('function showSettingsLoadState(');
     const end = code.indexOf('// Renders one checkbox', start);
     const pending = [];
-    const ctx = { mdConfigLoaded: false, mdSettingsDirty: false,
+    let configRequest = () => Promise.resolve({ DuplicateFixMode: 'ManualApprove' });
+    let token = 1;
+    const retry = {};
+    const form = { querySelectorAll: () => [] };
+    const ctx = { mdConfigLoaded: false, mdSettingsDirty: false, mdFormHydrated: false, mdSettingsLoad: null, mdSettingsLoadToken: null,
         deps: { loadEnv: () => Promise.resolve({}), applySubtitleProviderHint() {},
-            view: { querySelector: () => null }, api: { configuration: () => Promise.resolve({}) }, lifetime: { timeout() {} } },
+            view: { querySelector: id => id === '#mdSettingsForm' ? form : id === '#mdSettingsLoadRetry' ? retry : null },
+            api: { configuration: () => configRequest() }, lifetime: { timeout() {}, current: () => token } },
         populateLanguageDatalist() {}, populateGenreDatalist() {}, applyConfigToForm() {},
         syncSliderLabels() {}, initTaskCardsAfterLoad() {}, markSettingsClean() {},
         loadLibraries: () => new Promise(resolve => pending.push(resolve)),
         loadStaleExcludedLibraries: () => new Promise(resolve => pending.push(resolve)) };
     vm.createContext(ctx); vm.runInContext(code.slice(start, end), ctx);
+    configRequest = () => new Promise(() => {}); // prior Jellyfin view dismissed mid-request
+    ctx.loadSettings();
+    assert.equal(form.inert, true);
+    token++;
+    configRequest = () => Promise.reject(new Error('request failed'));
+    await ctx.loadSettings();
+    assert.equal(form.inert, true);
+    assert.equal(retry.hidden, false);
+    configRequest = () => Promise.resolve({ DuplicateFixMode: 'ManualApprove' });
     ctx.loadSettings(); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(retry.hidden, true);
     assert.equal(ctx.mdConfigLoaded, false);
     pending[0](); await new Promise(resolve => setImmediate(resolve));
     assert.equal(ctx.mdConfigLoaded, false);
     pending[1](); await new Promise(resolve => setImmediate(resolve));
     assert.equal(ctx.mdConfigLoaded, true);
+    assert.equal(form.inert, false);
 });
 
 test('bulk move captures selection before the picker and source before the batch', async () => {
@@ -1243,12 +1259,14 @@ test('Jellyfin mount events do not make Settings look edited', () => {
     let edits = 0;
     const context = { deps: { view: { querySelector: () => ({
         addEventListener(name, listener) { events[name] = listener; }
-    }) } }, markSettingsDirty() { edits++; } };
+    }) } }, mdFormHydrated: false, markSettingsDirty() { edits++; } };
     vm.runInNewContext(code.slice(code.indexOf('function installUnsavedGuardOnce('), code.indexOf('function activateSettings(')), context);
     context.installUnsavedGuardOnce();
     events.change({ isTrusted: false });
-    events.input({ isTrusted: false });
+    events.input({ isTrusted: true });
     assert.equal(edits, 0);
+    context.mdFormHydrated = true;
+    events.input({ isTrusted: false });
     events.change({ isTrusted: true });
     events.input({ isTrusted: true });
     assert.equal(edits, 2);

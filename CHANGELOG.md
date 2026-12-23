@@ -10,6 +10,7 @@ The Jellyfin plugin catalog also shows the changelog for each version — open *
 
 ### Fixes and improvements
 
+- Settings waits for saved modes before enabling edits, highlights the saved choice on load, and offers a retry if loading fails.
 - Collapsed stale TV show cards now show the most recent episode play across the whole series, including episodes that are not stale.
 - Setup checks read and write access for selected library folders in one click. The walkthrough also clarifies thorough playback checks, HDR protection, TVDb matching and current format conversion support.
 - Format Compatibility no longer offers conversions for media types turned off in Settings. Changing a conversion setting refreshes its findings. (#104)

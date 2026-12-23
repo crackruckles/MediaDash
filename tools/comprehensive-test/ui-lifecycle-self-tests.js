@@ -408,42 +408,43 @@ function createSettingsDirtyHarness() {
         deps: {
             loadEnv: function () { return { then: function () {} }; },
             view: { querySelector: function () { return null; } },
-            api: { configuration: function () { return { then: function (callback) { callback({}); return { catch: function () {} }; } }; } },
-            lifetime: { timeout: function () {} }
+            api: { configuration: function () { return Promise.resolve({ DuplicateFixMode: "ManualApprove" }); } },
+            lifetime: { timeout: function () {}, current: function () { return 1; } }
         },
         populateLanguageDatalist: function () {}, populateGenreDatalist: function () {},
         applyConfigToForm: function () { applied = true; }, syncSliderLabels: function () {},
         loadLibraries: function () { return Promise.resolve(); },
         loadStaleExcludedLibraries: function () { return Promise.resolve(); },
-        initTaskCardsAfterLoad: function () {}, mdConfigLoaded: false
+        initTaskCardsAfterLoad: function () {}, mdConfigLoaded: false, mdFormHydrated: false, mdSettingsLoad: null, mdSettingsLoadToken: null
     };
     vm.createContext(context);
     vm.runInContext(code.slice(code.indexOf('var mdSettingsDirty ='), code.indexOf('function installUnsavedGuardOnce()')), context);
-    vm.runInContext(code.slice(code.indexOf('function loadSettings()'), code.indexOf('// Renders one checkbox')), context);
+    vm.runInContext(code.slice(code.indexOf('function showSettingsLoadState('), code.indexOf('// Renders one checkbox')), context);
     return {
         isDirty: function () { return context.mdSettingsDirty; },
         markDirty: context.markSettingsDirty, markClean: context.markSettingsClean,
-        shouldApplyServerConfig: function () { applied = false; context.loadSettings(); return applied; }
+        shouldApplyServerConfig: async function () { applied = false; await context.loadSettings(); return applied; }
     };
 }
-(function dirtyTracker() {
+async function dirtyTracker() {
     console.log('# dirty tracking: contract');
     var d = createSettingsDirtyHarness();
     check('fresh tracker starts clean', d.isDirty() === false);
-    check('fresh tracker permits server config apply', d.shouldApplyServerConfig() === true);
+    check('fresh tracker permits server config apply', await d.shouldApplyServerConfig() === true);
     d.markDirty();
     check('markDirty flips isDirty true', d.isDirty() === true);
-    check('dirty tracker BLOCKS server config apply — the tab-back-clobber invariant', d.shouldApplyServerConfig() === false);
+    check('dirty tracker BLOCKS server config apply — the tab-back-clobber invariant', await d.shouldApplyServerConfig() === false);
     d.markClean();
     check('markClean flips isDirty back to false', d.isDirty() === false);
-    check('clean tracker permits server config apply again', d.shouldApplyServerConfig() === true);
+    check('clean tracker permits server config apply again', await d.shouldApplyServerConfig() === true);
     // A save that fails should NOT flip clean — the edits remain unsaved.
     d.markDirty();
     // (simulate a save-failed path where markClean is never called)
     check('failed save keeps dirty flag set (contract: only markClean clears it)', d.isDirty() === true);
-})();
+}
 
 Promise.resolve()
+    .then(dirtyTracker)
     .then(slowOldRequestAfterHide)
     .then(slowOldRequestAfterRestart)
     .then(reopenOwnedOnce)
