@@ -208,6 +208,30 @@ test('Stale cards show the added date and latest play, and distinguish never pla
     }
 });
 
+test('Collapsed stale cards show series playback, not the stale episode date', async () => {
+    const e = issuesEnvironment(undefined, { StaleDisposal: 'RecycleBin' });
+    const last = '2026-12-21T12:00:00Z';
+    const earlier = '2026-02-01T12:00:00Z';
+    const episode = (id, series, details) => ({
+        Id: id, Type: 'Stale', Status: 'Detected', StaleSeriesId: series.repeat(32),
+        StaleSeriesName: 'Show ' + series, FileName: id + '.mkv', DetailsJson: JSON.stringify(details)
+    });
+    e.tab.activate();
+    e.pending[0].resolve([
+        episode(1, 'a', {lastPlayedUtc: earlier, seriesLastPlayedUtc: last}),
+        episode(2, 'a', {seriesLastPlayedUtc: earlier}),
+        episode(3, 'b', {seriesLastPlayedUtc: null}),
+        episode(4, 'c', {lastPlayedUtc: earlier})
+    ]);
+    await new Promise(setImmediate);
+    const [, watched, never, legacy] = e.node('#mdIssueList').innerHTML.split('<section class="mdCard mdStaleShow">');
+    const display = value => new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    assert(watched.includes('Last played: ' + display(last)));
+    assert(!watched.includes(display(earlier)));
+    assert.match(never, /Never played/);
+    assert.doesNotMatch(legacy, /Last played|Never played/);
+});
+
 test('Stale episodes group by Jellyfin series ID without mixing identically named shows', async () => {
     const e = issuesEnvironment(undefined, { StaleDisposal: 'RecycleBin' });
     const episode = (id, seriesId, name, status = 'Detected') => ({

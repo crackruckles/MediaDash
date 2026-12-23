@@ -200,6 +200,15 @@
                     shows.set(show.seriesId, show);
                     rows.push(show);
                 }
+                var details = staleDetails(issue);
+                if (details.seriesLastPlayedUtc === null && show.lastPlayedUtc === undefined) {
+                    show.lastPlayedUtc = null;
+                } else if (typeof details.seriesLastPlayedUtc === 'string') {
+                    var latest = Date.parse(details.seriesLastPlayedUtc);
+                    if (Number.isFinite(latest) && (!show.lastPlayedUtc || latest > Date.parse(show.lastPlayedUtc))) {
+                        show.lastPlayedUtc = details.seriesLastPlayedUtc;
+                    }
+                }
                 show.episodes.push(issue);
             });
             return rows;
@@ -215,7 +224,10 @@
                 (removeCount ? '' : ' disabled title="' + esc(labels.noEpisodesToRemove) + '"') + '>' +
                 esc(removeCount ? fmt(labels.removeEpisodes, removeCount) : labels.action) + '</button>' +
                 '<button is="emby-button" type="button" class="raised mdStaleIgnore" data-stale-action="Dismiss" data-series="' + id + '">' + esc(fmt(labels.ignoreEpisodes, show.episodes.length)) + '</button></div>';
-            return '<section class="mdCard mdStaleShow"><div class="mdStaleShowHeader"><div><strong>' + esc(show.name) + '</strong>' +
+            var lastPlayed = show.lastPlayedUtc === undefined ? '' :
+                ' <span class="fieldDescription"> &middot; ' + esc(show.lastPlayedUtc === null ? labels.neverPlayed :
+                    labels.lastPlayed + ': ' + staleDateOrUnknown(show.lastPlayedUtc, labels)) + '</span>';
+            return '<section class="mdCard mdStaleShow"><div class="mdStaleShowHeader"><div><strong>' + esc(show.name) + '</strong>' + lastPlayed +
                 '<div class="fieldDescription">' + esc(fmt(labels.episodeCount, show.episodes.length)) +
                 (queuedCount ? ' · ' + esc(fmt(labels.queuedEpisodes, queuedCount)) : '') + '</div></div>' + actions + '</div>' +
                 '<details data-stale-show="' + id + '"' + (isOpen ? ' open' : '') + '><summary>' + esc(labels.episodes) + '</summary>' +
@@ -262,19 +274,22 @@
             });
         }
 
+        function staleDetails(issue) {
+            try { return JSON.parse(issue.DetailsJson || '{}') || {}; } catch (_) { return {}; }
+        }
+
+        function staleDateOrUnknown(value, labels) {
+            if (typeof value !== 'string' || !value) return labels.unknownDate;
+            var date = new Date(value);
+            return isNaN(date.getTime()) ? labels.unknownDate
+                : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+        }
+
         function staleDatesHtml(issue, labels) {
-            var details;
-            try { details = JSON.parse(issue.DetailsJson || '{}'); } catch (_) { /* Older or malformed findings may not carry dates. */ }
-            details = details || {};
-            function dateOrUnknown(value) {
-                if (typeof value !== 'string' || !value) return labels.unknownDate;
-                var date = new Date(value);
-                return isNaN(date.getTime()) ? labels.unknownDate
-                    : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-            }
+            var details = staleDetails(issue);
             var lastPlayed = details.neverPlayed === true && details.lastPlayedUtc == null
-                ? labels.neverPlayed : dateOrUnknown(details.lastPlayedUtc);
-            return '<div class="fieldDescription"><strong>' + esc(labels.added) + ':</strong> ' + esc(dateOrUnknown(details.addedUtc)) +
+                ? labels.neverPlayed : staleDateOrUnknown(details.lastPlayedUtc, labels);
+            return '<div class="fieldDescription"><strong>' + esc(labels.added) + ':</strong> ' + esc(staleDateOrUnknown(details.addedUtc, labels)) +
                 ' · <strong>' + esc(labels.lastPlayed) + ':</strong> ' + esc(lastPlayed) + '</div>';
         }
 

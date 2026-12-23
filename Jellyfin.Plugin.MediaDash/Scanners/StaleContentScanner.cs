@@ -4,11 +4,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.MediaDash.Configuration;
 using Jellyfin.Plugin.MediaDash.Data;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Logging;
 
@@ -98,6 +101,8 @@ public sealed class StaleContentScanner : IScanner
         }
 
         var issues = new List<Issue>();
+        var staleShows = new Dictionary<Guid, List<Issue>>();
+        var episodePlays = new Dictionary<Guid, DateTime?>();
 
         for (var i = 0; i < items.Count; i++)
         {
@@ -118,14 +123,10 @@ public sealed class StaleContentScanner : IScanner
                 continue;
             }
 
-            DateTime? mostRecentPlay = null;
-            foreach (var user in users)
+            var mostRecentPlay = MostRecentPlay(item, users);
+            if (item is Episode)
             {
-                var ud = _bridge.Value.GetUserData(user, item);
-                if (ud?.LastPlayedDate is DateTime lpd && (mostRecentPlay is null || lpd > mostRecentPlay))
-                {
-                    mostRecentPlay = lpd;
-                }
+                episodePlays[item.Id] = mostRecentPlay;
             }
 
             if (!IsStale(item.DateCreated, mostRecentPlay, cutoff))
@@ -143,7 +144,7 @@ public sealed class StaleContentScanner : IScanner
             }
 
             var daysUnwatched = (int)(DateTime.UtcNow - (mostRecentPlay ?? item.DateCreated)).TotalDays;
-            issues.Add(new Issue
+            var issue = new Issue
             {
                 Type = Type,
                 ItemId = item.Id,
@@ -162,9 +163,53 @@ public sealed class StaleContentScanner : IScanner
                 SuggestedFix = mostRecentPlay is null
                     ? "Nobody has ever played this. Delete it if you don't want it, or watch it to keep it."
                     : "Not played in a while. Delete it if you're done with it, or play it again to reset the timer."
-            });
+            };
+            issues.Add(issue);
+            if (item is Episode { SeriesId: var seriesId } && seriesId != Guid.Empty)
+            {
+                if (!staleShows.TryGetValue(seriesId, out var episodes))
+                {
+                    episodes = [];
+                    staleShows[seriesId] = episodes;
+                }
+
+                episodes.Add(issue);
+            }
 
             progress.Report((i + 1) * 100.0 / items.Count);
+        }
+
+        if (staleShows.Count > 0 && users.Count > 0)
+        {
+            try
+            {
+                // Resolve from Jellyfin's index, rather than the filtered scan candidates.
+                // Fresh, protected or excluded episodes can still show that the series is watched.
+                var allEpisodes = _libraryManager.GetItemList(new InternalItemsQuery
+                {
+                    IncludeItemTypes = [BaseItemKind.Episode],
+                    IsVirtualItem = false,
+                    Recursive = true,
+                }).OfType<Episode>();
+                var lastPlays = LatestSeriesPlays(
+                    staleShows.Keys.ToHashSet(),
+                    allEpisodes,
+                    episode => episodePlays.TryGetValue(episode.Id, out var known) ? known : MostRecentPlay(episode, users),
+                    cancellationToken);
+                foreach (var (seriesId, lastPlay) in lastPlays)
+                {
+                    foreach (var issue in staleShows[seriesId])
+                    {
+                        var details = JsonNode.Parse(issue.DetailsJson)!.AsObject();
+                        details["seriesLastPlayedUtc"] = lastPlay?.ToString("O");
+                        issue.DetailsJson = details.ToJsonString();
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is MissingMethodException or TargetInvocationException or InvalidOperationException)
+            {
+                _logger.LogWarning(ex, "StaleContentScanner: could not add series playback summaries; individual stale findings are retained");
+            }
         }
 
         progress.Report(100);
@@ -188,6 +233,50 @@ public sealed class StaleContentScanner : IScanner
         }
 
         return mostRecentPlay is null || mostRecentPlay <= cutoff;
+    }
+
+    internal static IReadOnlyDictionary<Guid, DateTime?> LatestSeriesPlays(
+        IReadOnlySet<Guid> seriesIds,
+        IEnumerable<Episode> episodes,
+        Func<Episode, DateTime?> readLastPlay,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<Guid, DateTime?>();
+        foreach (var episode in episodes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var id = episode.SeriesId;
+            if (!seriesIds.Contains(id))
+            {
+                continue;
+            }
+
+            var play = readLastPlay(episode);
+            if (!result.TryGetValue(id, out var previous) || (play.HasValue && (!previous.HasValue || play > previous)))
+            {
+                result[id] = play;
+            }
+        }
+
+        return result;
+    }
+
+    private DateTime? MostRecentPlay(BaseItem item, IReadOnlyList<object> users)
+    {
+        DateTime? result = null;
+        foreach (var user in users)
+        {
+            if (_bridge.Value.GetUserData(user, item)?.LastPlayedDate is DateTime value)
+            {
+                value = value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+                if (!result.HasValue || value > result)
+                {
+                    result = value;
+                }
+            }
+        }
+
+        return result;
     }
 
     // ponytail: reflection-based bridge for User-touching APIs. Avoids the compile-time dependency on the
