@@ -1248,7 +1248,7 @@ public class MediaDashController : ControllerBase
             if (MediaMovePlanner.PolicyStamp(config, issue.Type) != movePlan.PolicyStamp)
             {
                 requiresRescan = true;
-                return "Move settings changed after this preview. Scan again and review the new plan before approval.";
+                return "Move settings changed since this preview was created. Scan now to rebuild the preview, then review it before approving. Scanning does not move files.";
             }
         }
 

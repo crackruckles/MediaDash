@@ -123,6 +123,29 @@ public sealed class FixApprovalTests : IDisposable
         Assert.Equal(IssueStatus.Detected, _db.GetIssueStatus(issue.Id));
     }
 
+    [Fact]
+    public void ChangedMoveSettingsExplainWhyARescanIsNeededWithoutAllowingApproval()
+    {
+        _config.UngroupedFixMode = FixMode.ManualApprove;
+        var source = Path.Combine(_root, "Movie.mkv");
+        var destination = Path.Combine(_root, "Movie (2020)", "Movie.mkv");
+        File.WriteAllText(source, "original");
+        var issue = MediaMoveTestApproval.Create(_db, _config, [], IssueType.Ungrouped, source, destination);
+        Assert.NotNull(MediaMovePlan.ReadIssue(issue));
+        _db.Issues.TryTransitionIssueStatus(issue.Id, [IssueStatus.Queued], IssueStatus.Detected);
+        _config.MusicTargetPath = Path.Combine(_root, "Music");
+
+        var listed = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<IssueDto>>(Assert.IsType<OkObjectResult>(_controller.GetIssues().Result).Value));
+        Assert.True(listed.FixRequiresRescan);
+        Assert.Contains("Move settings changed", listed.FixBlockedReason!);
+        Assert.Contains("Scan now to rebuild the preview", listed.FixBlockedReason!);
+        Assert.Contains("Scanning does not move files", listed.FixBlockedReason!);
+        Assert.IsType<ConflictObjectResult>(_controller.ApproveIssue(issue.Id));
+        Assert.Equal(IssueStatus.Detected, _db.GetIssueStatus(issue.Id));
+        Assert.Equal("original", File.ReadAllText(source));
+        Assert.False(File.Exists(destination));
+    }
+
     [Theory]
     [InlineData("single", false)]
     [InlineData("bulk", false)]

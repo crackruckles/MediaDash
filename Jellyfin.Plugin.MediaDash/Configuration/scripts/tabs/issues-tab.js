@@ -477,8 +477,10 @@
                         ' · <strong>' + dismissLabel + ':</strong> ' + esc(strings.dismissHint);
                 }
                 var keeperPath = '';
+                var rescanReason = !isDismissed && !isQueued && i.FixRequiresRescan && i.FixBlockedReason;
+                var rescanReasonId = 'mdIssueRescanReason-' + esc(i.Id);
                 if (!isDismissed && i.FixBlockedReason) {
-                    actionHint = esc(i.FixBlockedReason);
+                    actionHint = rescanReason ? '' : esc(i.FixBlockedReason);
                     if (!isQueued) {
                         actionButtons = verifyBtn +
                             (i.CanMoveAnyway
@@ -486,7 +488,8 @@
                             : i.NeedsSeason
                                 ? '<button is="emby-button" type="button" class="raised mdEnterSeason" data-id="' + i.Id + '" data-path="' + esc(i.Path) + '" title="' + esc(strings.enterSeasonHint) + '"><span>' + esc(strings.enterSeason) + '</span></button>'
                             : i.FixRequiresRescan
-                                ? '<button is="emby-button" type="button" class="raised mdIssueRescan" data-type="' + esc(i.Type) + '"><span>' + esc(strings.scanNowLabel) + '</span></button>'
+                                ? '<button is="emby-button" type="button" class="raised mdIssueRescan" data-type="' + esc(i.Type) + '"' +
+                                    (rescanReason ? ' aria-describedby="' + rescanReasonId + '"' : '') + '><span>' + esc(strings.scanNowLabel) + '</span></button>'
                                 : (i.Type === 'Stale' ? '' : '<button is="emby-button" type="button" class="raised mdIssueSettings"><span>' + esc(strings.fixSettings) + '</span></button>')) +
                             '<button is="emby-button" type="button" class="raised mdDismiss" data-id="' + i.Id + '"><span>' + esc(strings.dismiss) + '</span></button>';
                     }
@@ -519,9 +522,10 @@
                             '</div>' +
                             pathBlock +
                             (i.Type === 'Stale' ? staleDatesHtml(i, t) : '') +
-                            '<div class="mdIssueHint">' + esc(isMissingArtwork ? strings.missingArtworkHint : i.SuggestedFix) +
-                                (i.SizeSavings > 0 ? ' <span class="mdIssueSavings">(' + esc(bytes(i.SizeSavings)) + ')</span>' : '') +
-                            '</div>' +
+                            (rescanReason
+                                ? '<div class="mdIssueRescanReason" id="' + rescanReasonId + '">' + esc(rescanReason) + '</div>'
+                                : '<div class="mdIssueHint">' + esc(isMissingArtwork ? strings.missingArtworkHint : i.SuggestedFix) +
+                                    (i.SizeSavings > 0 ? ' <span class="mdIssueSavings">(' + esc(bytes(i.SizeSavings)) + ')</span>' : '') + '</div>') +
                             ns.MediaDash.movePreviewHtml(i, strings, false) +
                         '</div>' +
                         '<div class="mdIssueActions">' + actionButtons + '</div>' +
@@ -535,7 +539,7 @@
                                 '<span class="material-icons" style="font-size:15px;vertical-align:middle;margin-right:.3em;">' + icon + '</span>' +
                                 esc(w.Message) + '</div>';
                         }).join('') : '') +
-                        '<div class="mdIssueActionHint">' + actionHint + '</div>' +
+                        (actionHint ? '<div class="mdIssueActionHint">' + actionHint + '</div>' : '') +
                         (i.LastAttemptSuccess === false && i.LastAttemptMessage
                             ? '<div class="fieldDescription" style="margin-top:.3em;color:var(--md-text-danger);"><span class="material-icons" style="font-size:15px;vertical-align:middle;">error_outline</span> Last attempt failed: ' + esc(i.LastAttemptMessage) + (i.LastAttemptAtUtc ? ' <span style="color:var(--md-ink-muted);">(' + esc(new Date(i.LastAttemptAtUtc).toLocaleString()) + ')</span>' : '') + '</div>'
                             : '') +

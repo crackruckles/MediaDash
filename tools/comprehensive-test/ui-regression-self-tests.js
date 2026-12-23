@@ -370,7 +370,8 @@ test('Legacy move findings offer a scan instead of settings or approval', async 
         FixBlockedReason: 'Re-scan this item before approval so you can review its complete, current move preview.' }]);
     await new Promise(setImmediate);
     const markup = e.node('#mdIssueList').innerHTML;
-    assert.match(markup, /mdIssueRescan/);
+    assert.match(markup, /id="mdIssueRescanReason-1">Re-scan this item before approval/);
+    assert.match(markup, /mdIssueRescan[^>]+aria-describedby="mdIssueRescanReason-1"/);
     assert.match(markup, /Scan now/);
     assert.doesNotMatch(markup, /mdIssueSettings|class="[^"]*mdApprove/);
     assert.equal(e.tab.filteredIds(true).length, 0);

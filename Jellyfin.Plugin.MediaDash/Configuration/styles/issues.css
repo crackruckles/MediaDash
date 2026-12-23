@@ -203,6 +203,14 @@
     margin-top: 12px; padding-left: 56px;
     display: flex; flex-direction: column; gap: 4px;
 }
+#MediaDashConfigPage .mdIssueRescanReason {
+    margin-top: .4em;
+    padding: .4em .6em;
+    border-inline-start: 3px solid var(--md-text-warn);
+    color: var(--md-ink);
+    font: 500 13px/1.5 Figtree, sans-serif;
+    overflow-wrap: anywhere;
+}
 #MediaDashConfigPage .mdIssueActionHint {
     font: 400 12.5px/1.5 Figtree, sans-serif;
     color: var(--md-meta);
