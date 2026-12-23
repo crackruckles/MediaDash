@@ -1309,3 +1309,12 @@ test('setup explains thorough checks, defaults HDR protection on, and distinguis
     assert.match(step(9), /TVDb v4 project key[\s\S]*improve duplicate detection and folder grouping[\s\S]*not required for the sorter/);
     assert.match(step(15), /Video conversion today:[\s\S]*RMVB[\s\S]*MKV[\s\S]*Broader conversion[\s\S]*planned, not available here yet/);
 });
+
+test('wizard language labels target visible chip entry fields, not hidden values', () => {
+    for (const id of ['mdWizAudioLangs', 'mdWizSubLangs']) {
+        assert(html.includes('for="' + id + 'Text"'));
+        assert(html.includes('id="' + id + 'Text" type="text"'));
+        assert(html.includes('type="hidden" id="' + id + '"'));
+        assert(!html.includes('for="' + id + '"'));
+    }
+});

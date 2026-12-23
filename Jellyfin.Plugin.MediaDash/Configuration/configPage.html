@@ -358,10 +358,10 @@
                             <p class="mdWizIntro">Removes audio and subtitle tracks you don't understand. A file's only remaining audio track is never removed, and tracks with no language tag are always kept.</p>
                             <div class="mdWizGrid">
                                 <div class="inputContainer">
-                                    <label class="inputLabel inputLabelUnfocused" for="mdWizAudioLangs">Audio languages to keep</label>
+                                    <label class="inputLabel inputLabelUnfocused" for="mdWizAudioLangsText">Audio languages to keep</label>
                                     <div class="mdChipInput" data-chip-input="mdWizAudioLangs">
                                         <span class="mdChipInputRender"></span>
-                                        <input type="text" class="mdChipInputText" list="mdLangList" placeholder="Type or pick a language…" />
+                                        <input id="mdWizAudioLangsText" type="text" class="mdChipInputText" list="mdLangList" placeholder="Type or pick a language…" />
                                         <input type="hidden" id="mdWizAudioLangs" value="" />
                                     </div>
                                     <div class="fieldDescription">Press Enter or comma to add each language. Empty leaves audio cleanup off.</div>
@@ -371,10 +371,10 @@
                                     <select is="emby-select" id="mdWizAudioMode" class="emby-select-withcolor emby-select" data-mode-for="AudioFixMode"></select>
                                 </div>
                                 <div class="inputContainer">
-                                    <label class="inputLabel inputLabelUnfocused" for="mdWizSubLangs">Subtitle languages to keep</label>
+                                    <label class="inputLabel inputLabelUnfocused" for="mdWizSubLangsText">Subtitle languages to keep</label>
                                     <div class="mdChipInput" data-chip-input="mdWizSubLangs">
                                         <span class="mdChipInputRender"></span>
-                                        <input type="text" class="mdChipInputText" list="mdLangList" placeholder="Type or pick a language…" />
+                                        <input id="mdWizSubLangsText" type="text" class="mdChipInputText" list="mdLangList" placeholder="Type or pick a language…" />
                                         <input type="hidden" id="mdWizSubLangs" value="" />
                                     </div>
                                     <div class="fieldDescription">Press Enter or comma to add each language. Empty leaves subtitle cleanup off.</div>
