@@ -10,6 +10,7 @@ The Jellyfin plugin catalog also shows the changelog for each version — open *
 
 ### Fixes and improvements
 
+- Setup checks read and write access for selected library folders in one click. The walkthrough also clarifies thorough playback checks, HDR protection, TVDb matching and current format conversion support.
 - Format Compatibility no longer offers conversions for media types turned off in Settings. Changing a conversion setting refreshes its findings. (#104)
 - FFmpeg errors explain what failed and what to check without guessing that the file is damaged. Playability keeps the first and last technical details without dumping repeated output into Issues. Failed repairs leave the original unchanged.
 

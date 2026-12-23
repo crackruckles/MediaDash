@@ -1518,6 +1518,42 @@ public class MediaDashController : ControllerBase
         return Ok(results);
     }
 
+    /// <summary>Tests selected configured library roots after an explicit setup action.</summary>
+    /// <param name="libraryIds">Selected Jellyfin library IDs, not file paths.</param>
+    /// <param name="cancellationToken">Request cancellation.</param>
+    /// <returns>Observed read and write results per selected location.</returns>
+    [HttpPost("LibraryAccessCheck/Selected")]
+    public async Task<ActionResult<IReadOnlyList<LibraryAccessResult>>> CheckSelectedLibraryAccess(
+        [FromBody] string[] libraryIds, CancellationToken cancellationToken = default)
+    {
+        if (libraryIds is null || libraryIds.Length is 0 or > 256)
+        {
+            return BadRequest();
+        }
+
+        var ids = new HashSet<string>(libraryIds, StringComparer.OrdinalIgnoreCase);
+        var idLookup = VirtualFolderIdentity.BuildIdLookup(_libraryManager);
+        var folders = Fixers.LibraryLocations.Folders(_libraryManager)
+            .Where(f => VirtualFolderIdentity.GetId(f, idLookup) is string id && ids.Contains(id))
+            .ToArray();
+        if (folders.Length != ids.Count)
+        {
+            return BadRequest();
+        }
+
+        var results = new List<LibraryAccessResult>();
+        foreach (var folder in folders)
+        {
+            foreach (var location in folder.Locations ?? [])
+            {
+                results.Add(await LibraryStorageDiagnostics.VerifySelectedRootAsync(
+                    folder.Name ?? string.Empty, location, _db.FallbackPath is null, cancellationToken).ConfigureAwait(false));
+            }
+        }
+
+        return Ok(results);
+    }
+
     /// <summary>Checks the existing recycle folder without creating it or writing test files.</summary>
     /// <param name="cancellationToken">Request cancellation.</param>
     /// <returns>Readability and mount state.</returns>

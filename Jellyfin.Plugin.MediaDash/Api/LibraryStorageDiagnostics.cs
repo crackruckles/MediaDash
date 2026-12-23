@@ -17,6 +17,9 @@ internal static class LibraryStorageDiagnostics
     private static readonly ConcurrentDictionary<string, Lazy<Task>> PendingReads =
         new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
+    private static readonly ConcurrentDictionary<string, Lazy<Task<bool>>> PendingWrites =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
     internal static async Task<LibraryAccessResult> ReadAsync(string name, string path, CancellationToken cancellationToken)
     {
         var result = new LibraryAccessResult { Name = name, Path = path };
@@ -123,6 +126,93 @@ internal static class LibraryStorageDiagnostics
         }
 
         return result;
+    }
+
+    internal static async Task<LibraryAccessResult> VerifySelectedRootAsync(
+        string name, string root, bool allowWrite, CancellationToken cancellationToken)
+    {
+        var result = await ReadAsync(name, root, cancellationToken).ConfigureAwait(false);
+        if (!result.CanRead)
+        {
+            return result;
+        }
+
+        if (result.WriteState == "ReadOnly")
+        {
+            result.Error = "The filesystem is read-only.";
+            return result;
+        }
+
+        var before = await LibraryMountContinuity.ProbeAsync(root, cancellationToken).ConfigureAwait(false);
+        if (!allowWrite || !Path.IsPathFullyQualified(root) || before.State != LibraryMountContinuity.StorageState.Ready
+            || !before.Directory
+            || Scanners.SystemFolderFilter.IsInsideSystemEntry(root)
+            || Scanners.SystemFolderFilter.IsInsideDisposableEntry(root))
+        {
+            result.Error = "Write access was not verified because this location could not be safely tested.";
+            return result;
+        }
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // A blocked SMB call cannot be stopped safely. Bound the request, not the OS
+            // call, and reuse the outstanding operation rather than retrying a mutation.
+            var work = PendingWrites.GetOrAdd(root, static candidate => new Lazy<Task<bool>>(() => Task.Run(() => WriteTemporaryFile(candidate))));
+            var write = work.Value;
+            _ = write.ContinueWith(
+                completed =>
+                {
+                    _ = completed.Exception;
+                    PendingWrites.TryRemove(new KeyValuePair<string, Lazy<Task<bool>>>(root, work));
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            var removed = await write.WaitAsync(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+
+            var after = await LibraryMountContinuity.ProbeAsync(root, cancellationToken).ConfigureAwait(false);
+            if (before != after || !removed)
+            {
+                result.WriteState = "ProbeFailed";
+                result.Error = "The folder changed or the temporary probe was not removed.";
+                return result;
+            }
+
+            result.CanWrite = true;
+            result.WriteState = "VerifiedTemporaryFile";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            result.WriteState = "ProbeFailed";
+            result.Error = "Jellyfin could not create, write and remove a temporary file. Check permissions, mount health and free space.";
+        }
+        catch (TimeoutException)
+        {
+            result.WriteState = "ProbeFailed";
+            result.Error = "The temporary write did not finish in time. Check whether the share is responsive.";
+        }
+
+        return result;
+    }
+
+    private static bool WriteTemporaryFile(string root)
+    {
+        if (LibraryGuard.HasReparsePointAncestor(root))
+        {
+            throw new IOException("The probe root became a link.");
+        }
+
+        var path = Path.Combine(root, ".mediadash-access-" + Guid.NewGuid().ToString("N") + ".probe");
+        // Exclusive creation never opens existing files. Tie cleanup to the open file,
+        // rather than attempting an extra delete through a potentially changed mount.
+        using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1, FileOptions.DeleteOnClose))
+        {
+            file.WriteByte(1);
+            file.Flush();
+        }
+
+        return !LibraryGuard.HasReparsePointAncestor(root) && !File.Exists(path);
     }
 
     private static void CheckRead(string path)

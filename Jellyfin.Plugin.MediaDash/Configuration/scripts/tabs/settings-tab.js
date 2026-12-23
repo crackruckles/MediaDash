@@ -391,7 +391,7 @@
                         '<div class="mdField" style="grid-column:1/-1;">' +
                             '<label for="mdTvdbApiKey">TVDb v4 API key (optional)</label>' +
                             '<input id="mdTvdbApiKey" type="password" is="emby-input" autocomplete="off" spellcheck="false" placeholder="Leave blank to skip online TVDb lookups" aria-describedby="mdTvdbHint" />' +
-                            '<span class="mdFieldHint" id="mdTvdbHint">Use your own key that works without a subscriber PIN. It can improve duplicate detection and folder grouping when Jellyfin is missing metadata or copies use different names. Leave blank to use local metadata and filenames without contacting TVDb.</span>' +
+                            '<span class="mdFieldHint" id="mdTvdbHint">Use a TVDb v4 project key authorised for this use that works without a PIN. A standard TVDb subscription PIN will not work here. It can improve duplicate detection and folder grouping when Jellyfin is missing metadata or copies use different names. Leave blank to use local metadata and filenames without contacting TVDb.</span>' +
                         '</div>' +
                         '<div class="mdField" style="grid-column:1/-1;">' +
                             '<label for="mdDuplicateMinAge" title="Freshly-imported items can transiently self-duplicate while Jellyfin\'s metadata scrape catches up. This grace period skips items younger than N days.">Wait N days after import</label>' +

@@ -1190,6 +1190,16 @@
       "versionId": "backlog",
       "createdAt": "2026-11-04T12:56:26.084Z",
       "updatedAt": "2026-11-04T12:56:26.084Z"
+    },
+    {
+      "id": "i-backlog-video-ffmpeg-compatibility",
+      "title": "Convert video Jellyfin cannot play when FFmpeg can decode it",
+      "notes": "Expand the existing opt-in Format Compatibility video converter beyond RMVB-to-MKV. A repeatable Jellyfin playback failure plus a fresh, bounded successful FFmpeg decode must point to an incompatible container or codec; warnings, a normal need to transcode, or a single client/network/storage/encoder failure are not enough. Prefer lossless remux when possible, otherwise offer a compatible re-encode with a track/quality preview and explicit approval. Preserve the original on failure, refuse ambiguous inputs, verify all intended streams, chapters, HDR/colour handling, duration and seeking through actual Jellyfin playback, and prove byte-exact Undo before enabling any replacement. Quick Target Sweep can supply evidence, not approve conversion. Test playable controls, isolated transcode failure, verified convertible inputs, attached tracks and subtitles, unsupported inputs, cancellation, low space and NAS failures. This is future scope, not part of 1.0.8.3.",
+      "kind": "feature",
+      "versionId": "backlog",
+      "createdAt": "2026-12-23T04:38:41Z",
+      "updatedAt": "2026-12-23T04:38:41Z",
+      "completedAt": null
     }
   ]
 }

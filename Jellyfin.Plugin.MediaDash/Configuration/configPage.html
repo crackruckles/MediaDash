@@ -206,10 +206,10 @@
                             <p class="mdWizIntro">Only the libraries ticked here are scanned. Untick a library and MediaDash won't touch any file inside it. Leave everything ticked to include all your movie and TV libraries.</p>
                             <div id="mdWizLibraries" style="margin:.4em 0 .8em;"></div>
                             <div style="margin:.6em 0 .3em;">
-                                <button is="emby-button" type="button" id="mdWizCheckAccess" class="mdActionBtn" title="Reads and writes a tiny probe file inside each ticked library folder to confirm Jellyfin has the permissions it needs. Nothing is left behind."><span class="material-icons">verified_user</span><span>Check library access</span></button>
-                                <span class="fieldDescription">Confirms Jellyfin can read AND write the ticked libraries. Fixes fail silently if the underlying files aren't writable by the user Jellyfin runs as.</span>
+                                <button is="emby-button" type="button" id="mdWizCheckAccess" class="mdActionBtn" title="Checks read and write access for each selected library using a temporary probe. No media files are changed."><span class="material-icons">verified_user</span><span>Check library access</span></button>
+                                <span class="fieldDescription">Shows separate Read and Write results for each selected library. A pass checks the library folder, not the permissions on every media file.</span>
                             </div>
-                            <div id="mdWizAccessResults" style="display:none;margin:.4em 0 .8em;"></div>
+                            <div id="mdWizAccessResults" role="status" aria-live="polite" style="display:none;margin:.4em 0 .8em;"></div>
                         </div>
 
                         <div class="mdWizStep" data-step="2">
@@ -236,7 +236,7 @@
                             <div class="inputContainer">
                                 <label class="inputLabel" for="mdWizTvdbApiKey">TVDb v4 API key (optional)</label>
                                 <input id="mdWizTvdbApiKey" type="password" is="emby-input" autocomplete="off" spellcheck="false" placeholder="Leave blank to skip online TVDb lookups" aria-describedby="mdWizTvdbHint" />
-                                <div id="mdWizTvdbHint" class="fieldDescription">Use your own key that works without a subscriber PIN. It can improve duplicate detection and folder grouping, especially when Jellyfin is missing metadata or copies use different names. Leave blank to keep using local metadata and filenames without contacting TVDb.</div>
+                                <div id="mdWizTvdbHint" class="fieldDescription">Use a TVDb v4 project key authorised for this use that works without a PIN. It can improve duplicate detection and folder grouping, especially when Jellyfin is missing metadata or copies use different names. Leave blank to keep using local metadata and filenames without contacting TVDb.</div>
                             </div>
                         </div>
 
@@ -258,7 +258,7 @@
                                     <input id="mdWizThorough" type="checkbox" is="emby-checkbox" />
                                     <span>Thorough playability check (recommended)</span>
                                 </label>
-                                <div class="fieldDescription">On adds full multi-track audio and interleave checks. Off samples video and all audio tracks in short windows. Sampled checks can miss damage between windows.</div>
+                                <div class="fieldDescription">When on adds full multi-track audio and interleave checks. When off samples video and all audio tracks in short windows. Sampled checks can miss damage between windows but dramatically speed up the check.</div>
                             </div>
                         </div>
 
@@ -311,7 +311,7 @@
                                 </div>
                                 <div class="checkboxContainer checkboxContainer-withDescription" style="flex:1 1 22em;margin:0;">
                                     <label class="emby-checkbox-label">
-                                        <input id="mdWizSkipHdr" type="checkbox" is="emby-checkbox" />
+                                        <input id="mdWizSkipHdr" type="checkbox" is="emby-checkbox" checked />
                                         <span>Skip HDR files (recommended)</span>
                                     </label>
                                     <div class="fieldDescription">Re-encoding HDR without proper color-space handling destroys metadata. Leave on unless you know you want to touch HDR content.</div>
@@ -417,6 +417,7 @@
                         <div class="mdWizStep" data-step="9">
                             <h3><span class="material-icons" style="color:#f97316;">drive_file_move</span>Media sorter</h3>
                             <p class="mdWizIntro">Spots files in the wrong folder (a movie under TV, or a TV episode under Movies) and moves them where they belong. Set both target folders to turn the sorter on; leave either empty and it stays off.</p>
+                            <p class="fieldDescription">If you already have an authorised TVDb v4 project key that works without a PIN, add it in the Duplicate copies step. It can improve duplicate detection and folder grouping when Jellyfin metadata is missing or file names differ. It is not required for the sorter; a standard TVDb subscription PIN will not work here.</p>
                             <div class="mdWizGrid">
                                 <div class="inputContainer">
                                     <label class="inputLabel inputLabelUnfocused" for="mdWizMoviesTarget">Movies folder</label>
@@ -564,7 +565,8 @@
 
                         <div class="mdWizStep" data-step="15">
                             <h3><span class="material-icons" style="color:var(--md-text-warn);">sync_alt</span>Convert files Jellyfin can't display</h3>
-                            <p class="mdWizIntro">Some files in your library might be in formats Jellyfin's browser player can't open directly — like MOBI ebooks, CBR comics, HEIC photos, or RMVB videos. MediaDash can detect them and (optionally) convert them to formats that just work.</p>
+                            <p class="mdWizIntro">MediaDash can flag selected formats that Jellyfin cannot display or play as-is. Examples include MOBI ebooks, CBR comics and HEIC images. Supported examples: MOBI to EPUB (requires Calibre), CBR to CBZ, HEIC to JPG, and WMA to MP3. Conversion is separate from fixing a damaged file.</p>
+                            <p class="fieldDescription"><strong>Video conversion today:</strong> FFmpeg can repackage supported RMVB files into MKV without re-encoding their tracks. This is not a general video repair or conversion tool. Broader conversion for files Jellyfin cannot play is planned, not available here yet.</p>
                             <div class="checkboxContainer checkboxContainer-withDescription" style="margin-bottom:.5em;">
                                 <label class="emby-checkbox-label">
                                     <input id="mdWizFormatManualApprove" type="radio" name="mdWizFormatMode" value="ManualApprove" checked />
@@ -577,7 +579,7 @@
                                     <input id="mdWizFormatAutomatic" type="radio" name="mdWizFormatMode" value="Automatic" />
                                     <span>Automatic per-kind</span>
                                 </label>
-                                <div class="fieldDescription">Enables converters for ebooks, comics, images, music, and videos. Conversions run automatically after each scan. Calibre is required for ebook conversion — if it's not installed, ebook files will be detected but skipped until you add it.</div>
+                                <div class="fieldDescription">Converts supported ebook, comic, image, audio and RMVB formats automatically after a scan. Ebook conversion requires Calibre; without it, MediaDash still flags eligible ebooks but skips conversion.</div>
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label class="emby-checkbox-label">

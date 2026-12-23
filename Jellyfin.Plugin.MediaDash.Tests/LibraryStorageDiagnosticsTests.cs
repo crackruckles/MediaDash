@@ -32,5 +32,27 @@ public sealed class LibraryStorageDiagnosticsTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(folder));
     }
 
+    [Fact]
+    public async Task SetupWriteCheckNeedsNoScratchAndLeavesExistingMediaUntouched()
+    {
+        var media = Path.Combine(_root, "owned-video.mkv");
+        await File.WriteAllTextAsync(media, "fixture");
+        var result = await LibraryStorageDiagnostics.VerifySelectedRootAsync("Test", _root, true, default);
+        Assert.True(result.CanRead);
+        Assert.True(result.CanWrite, result.Error);
+        Assert.Equal("VerifiedTemporaryFile", result.WriteState);
+        Assert.Equal("fixture", await File.ReadAllTextAsync(media));
+        Assert.Equal(new[] { media }, Directory.GetFileSystemEntries(_root));
+    }
+
+    [Fact]
+    public async Task SetupWriteCheckDoesNotWriteWhenProbeIsDisabled()
+    {
+        var result = await LibraryStorageDiagnostics.VerifySelectedRootAsync("Test", _root, false, default);
+        Assert.True(result.CanRead);
+        Assert.False(result.CanWrite);
+        Assert.Empty(Directory.GetFileSystemEntries(_root));
+    }
+
     public void Dispose() => Directory.Delete(_root, recursive: true);
 }

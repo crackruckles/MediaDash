@@ -70,6 +70,7 @@ because a helper exists.
 
 | Card ID / feature | Required evidence before scheduling implementation |
 |---|---|
+| `i-backlog-video-ffmpeg-compatibility` - video conversion | Across supported Jellyfin hosts, verify a repeatable file-specific playback failure with successful FFmpeg decode, a normal transcode that must not be flagged, and a non-media failure. Check staged output in Jellyfin (play, seek, select tracks), validate stream inventory and HDR intent, confirm scope/approval, preserve originals on failure and prove byte-exact Undo. |
 | `i-bl-02` — legacy hardware decode | On each proposed GPU/backend, fixture for mpeg2/vc1 and an unsupported profile: demonstrate decode/scale/encode support, output integrity and bounded fallback. Compare throughput to software; mock argument tests alone cannot establish hardware support. Record driver/ffmpeg/device versions. |
 | `i-bl-03` — AMF/VideoToolbox decode | Demonstrate GPU-resident scaling on actual supported hardware and current bundled ffmpeg. Unsupported filter/device fails safely to the documented fallback. Measure throughput and decode integrity; no whitelist expansion based only on backend name. |
 | `i-bl-05` — configurable repair encoder | Define quality/HDR intent and allowed codecs first. Unsupported/invalid setting, unavailable hardware and old config select a safe documented outcome. Real fixtures verify stream retention, space, output validation and failure recovery for each offered encoder. |

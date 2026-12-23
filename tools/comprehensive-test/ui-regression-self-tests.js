@@ -1251,3 +1251,19 @@ test('optional TVDb key is discoverable in setup and the Duplicate scanner, and 
     ctx.wizApplyStepToConfig(2, cfg);
     assert.equal(cfg.TvdbApiKey, '');
 });
+
+test('setup explains thorough checks, defaults HDR protection on, and distinguishes planned video support', () => {
+    function step(n) {
+        return html.split('data-step="' + n + '"')[1].split('<div class="mdWizStep"')[0];
+    }
+    assert.match(step(3), /When on adds full multi-track audio and interleave checks\. When off samples video and all audio tracks in short windows\. Sampled checks can miss damage between windows but dramatically speed up the check\./);
+    assert.match(step(4), /id="mdWizSkipHdr"[^>]* checked/);
+    const hydrate = source('wizard.js').match(/deps\.view\.querySelector\('#mdWizSkipHdr'\)\.checked = c\.SkipHdrContent !== false;/)[0];
+    for (const [saved, expected] of [[undefined, true], [true, true], [false, false]]) {
+        const field = {};
+        vm.runInNewContext(hydrate, {c: {SkipHdrContent: saved}, deps: {view: {querySelector: () => field}}});
+        assert.equal(field.checked, expected);
+    }
+    assert.match(step(9), /TVDb v4 project key[\s\S]*improve duplicate detection and folder grouping[\s\S]*not required for the sorter/);
+    assert.match(step(15), /Video conversion today:[\s\S]*RMVB[\s\S]*MKV[\s\S]*Broader conversion[\s\S]*planned, not available here yet/);
+});
