@@ -64,7 +64,7 @@ public sealed class IssueDto
     /// <summary>Gets or sets the current setting, library or protection restriction that blocks approval, or null. Execution still rechecks safety.</summary>
     public string? FixBlockedReason { get; set; }
 
-    /// <summary>Gets or sets a value indicating that the scanner reported this for review only.</summary>
+    /// <summary>Gets or sets a value indicating whether the scanner reported this for review only.</summary>
     public bool ReportOnly { get; set; }
 
     /// <summary>Gets or sets a value indicating whether a fresh scan is required before this finding can be approved.</summary>
