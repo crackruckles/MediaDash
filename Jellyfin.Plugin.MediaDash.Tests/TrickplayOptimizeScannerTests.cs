@@ -14,6 +14,52 @@ public sealed class TrickplayOptimizeScannerTests
     private static readonly byte[] WebpHeader = System.Text.Encoding.ASCII.GetBytes("RIFF\0\0\0\0WEBP");
 
     [Fact]
+    public void FindManagedFolders_VisitsOnlyScopedLegacyAndCorrectlyShardedItemFolders()
+    {
+        var root = Directory.CreateTempSubdirectory("trickplay-managed-test-").FullName;
+        var item = Guid.Parse("abcd0100-0000-0000-0000-000000000000");
+        var legacyItem = Guid.Parse("beef0100-0000-0000-0000-000000000000");
+        var otherItem = Guid.Parse("abcd0200-0000-0000-0000-000000000000");
+        try
+        {
+            var managed = Directory.CreateDirectory(Path.Combine(root, "ab", item.ToString("D"))).FullName;
+            var legacy = Directory.CreateDirectory(Path.Combine(root, legacyItem.ToString("N"))).FullName;
+            Directory.CreateDirectory(Path.Combine(root, "ff", item.ToString("D")));
+            Directory.CreateDirectory(Path.Combine(root, "ab", otherItem.ToString("D")));
+            Directory.CreateDirectory(Path.Combine(root, "spare", item.ToString("D")));
+            Directory.CreateDirectory(Path.Combine(root, "ab", "more", item.ToString("D")));
+            var tiles = Directory.CreateDirectory(Path.Combine(managed, "320 - 10x10")).FullName;
+            File.WriteAllBytes(Path.Combine(tiles, "0.jpg"), JpgMagic);
+
+            var folders = TrickplayOptimizeScanner.FindManagedFolders(root, new HashSet<Guid> { item, legacyItem }, default).ToArray();
+
+            Assert.Equal(2, folders.Length);
+            Assert.Contains((managed, item), folders);
+            Assert.Contains((legacy, legacyItem), folders);
+            Assert.Equal((1, (long)JpgMagic.Length), TrickplayOptimizeScanner.MeasureConvertibleJpgs(managed));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void IsManagedItemFolder_RejectsWrongOwnerAndOutOfTreeLocations()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trickplay");
+        var item = Guid.Parse("abcd0100-0000-0000-0000-000000000000");
+        var folder = item.ToString("D");
+
+        Assert.True(TrickplayOptimizeScanner.IsManagedItemFolder(root, Path.Combine(root, "ab", folder), item));
+        Assert.True(TrickplayOptimizeScanner.IsManagedItemFolder(root, Path.Combine(root, folder), item));
+        Assert.False(TrickplayOptimizeScanner.IsManagedItemFolder(root, Path.Combine(root, "cd", folder), item));
+        Assert.False(TrickplayOptimizeScanner.IsManagedItemFolder(root, Path.Combine(root, "ab", folder, "320 - 10x10"), item));
+        Assert.False(TrickplayOptimizeScanner.IsManagedItemFolder(root, Path.Combine(root, "..", folder), item));
+        Assert.False(TrickplayOptimizeScanner.IsManagedItemFolder(root, Path.Combine(root, "ab", folder), Guid.NewGuid()));
+    }
+
+    [Fact]
     public void LooksLikeJpg_TrueForRealJpgHeader()
     {
         var tmp = Path.GetTempFileName();

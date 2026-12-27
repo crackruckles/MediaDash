@@ -198,7 +198,7 @@ vid "$m/Artwork Target (2020)/Artwork Target (2020).mkv" 640 360 8
 expect "metadata:Artwork Target (2020)" CorruptArtwork "prepare-golden zeroes this item's poster in Jellyfin's metadata folder" post-scan
 expect "metadata:0dd0dd0d0dd0dd0d0dd0dd0d0dd0dd0d" OrphanedDebris "prepare-golden adds a metadata folder for an item id Jellyfin does not know" post-scan
 vid "$m/Trickplay Target (2020)/Trickplay Target (2020).mkv" 640 360 30
-expect "trickplay:Trickplay Target (2020)" LargeTrickplay "KNOWN GAP: Jellyfin 10.11 and 12 shard trickplay as data/trickplay/<xx>/<id>; scanner expects data/trickplay/<id>" post-scan
+expect "trickplay:Trickplay Target (2020)" LargeTrickplay "Jellyfin 10.11 and 12 shard native trickplay as data/trickplay/<xx>/<id>; this is report-only" post-scan
 vid "$m/Stale Test (2015)/Stale Test (2015).mkv" 640 360 8
 expect "movies/Stale Test (2015)/Stale Test (2015).mkv" Stale "prepare-golden backdates DateCreated via the API" post-scan
 # Both are under the Quality ceiling. Heavy exercises a smaller replacement; Failed exercises refusal.

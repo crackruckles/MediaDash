@@ -58,12 +58,16 @@ public sealed class TrickplayOptimizeFixer : IFixer
     /// <inheritdoc />
     public async Task<FixResult> FixAsync(Issue issue, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        // Defence in depth: only touch trickplay folders in one of the two legitimate storage layouts.
-        // Anything else is refused with a clear reason so a bug elsewhere (a bad Issue.Path, a stray
-        // path from disk enumeration) can't turn into arbitrary file destruction.
+        // Do not permit stale findings to bypass the report-only policy for native managed tiles.
+        var dataRoot = Path.Combine(_appPaths.DataPath, "trickplay");
+        if (!string.IsNullOrEmpty(issue.Path) && LibraryGuard.IsUnder(Path.GetFullPath(issue.Path), dataRoot))
+        {
+            return FixResult.Refused(FixReason.UnsupportedFormat, "Jellyfin manages these preview thumbnails. MediaDash reports their size but leaves the files untouched.");
+        }
+
         if (!IsSafeTrickplayPath(issue.Path))
         {
-            return FixResult.Refused(FixReason.UnsupportedFormat, "Refused: this path is not a recognised Jellyfin trickplay folder (must sit under the trickplay data dir, or be a <basename>-trickplay folder inside a library): " + issue.Path);
+            return FixResult.Refused(FixReason.UnsupportedFormat, "Refused: this path is not a recognised Jellyfin trickplay folder (must be a <basename>.trickplay folder inside a library): " + issue.Path);
         }
 
         if (!Directory.Exists(issue.Path))
@@ -71,7 +75,7 @@ public sealed class TrickplayOptimizeFixer : IFixer
             return FixResult.Fail(FixReason.SourceMissing, "The trickplay folder no longer exists: " + issue.Path);
         }
 
-        var jpgs = Directory.EnumerateFiles(issue.Path, "*.jpg", SearchOption.AllDirectories)
+        var jpgs = Directory.EnumerateFiles(issue.Path, "*.jpg", TrickplayOptimizeScanner.SpriteEnumerationOptions())
             .Where(TrickplayOptimizeScanner.LooksLikeJpg)
             .ToList();
         if (jpgs.Count == 0)
@@ -160,10 +164,7 @@ public sealed class TrickplayOptimizeFixer : IFixer
     }
 
     /// <summary>
-    /// Confirms a path is one of the two legitimate trickplay folder layouts:
-    /// (a) somewhere under <c>&lt;DataPath&gt;/trickplay/</c> — Jellyfin's own data dir;
-    /// (b) a <c>&lt;basename&gt;-trickplay</c> folder that lives inside one of the configured library roots.
-    /// Anything else is refused; this is the last line of defence against a bad Issue.Path.
+    /// Confirms the target is a media-folder trickplay sidecar within a configured library.
     /// </summary>
     /// <param name="path">The trickplay folder path from the Issue.</param>
     /// <returns>True when the path is safe to touch.</returns>
@@ -174,22 +175,10 @@ public sealed class TrickplayOptimizeFixer : IFixer
             return false;
         }
 
-        var dataRoot = Path.Combine(_appPaths.DataPath, "trickplay");
-        if (LibraryGuard.IsUnder(Path.GetFullPath(path), dataRoot))
-        {
-            return true;
-        }
-
-        // Media-folder layout: the leaf directory must end in "-trickplay" AND the whole path must
-        // sit inside a library root. Ordering matters — LibraryGuard.IsInsideLibrary is the invariant,
-        // the suffix check just narrows scope to trickplay-shaped names inside that library.
         var leaf = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
-        if (!leaf.EndsWith(Scanners.TrickplayOptimizeScanner.SiblingSuffix, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        return _libraryGuard.IsInsideLibrary(path);
+        return leaf.EndsWith(TrickplayOptimizeScanner.SiblingSuffix, StringComparison.OrdinalIgnoreCase)
+            && _libraryGuard.IsInsideLibrary(path)
+            && !LibraryGuard.HasReparsePointAncestor(Path.GetFullPath(path));
     }
 
     private static long SafeLength(string path)

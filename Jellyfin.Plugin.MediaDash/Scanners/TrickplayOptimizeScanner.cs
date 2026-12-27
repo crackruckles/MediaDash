@@ -18,9 +18,9 @@ namespace Jellyfin.Plugin.MediaDash.Scanners;
 /// <summary>
 /// Flags trickplay directories that still contain raw JPG sprites. Re-encoding to WebP with
 /// the extension preserved (client sniffs magic bytes, never sees the change) typically halves the
-/// on-disk footprint. Covers both storage layouts Jellyfin supports:
-/// (a) data-folder — <c>&lt;DataPath&gt;/trickplay/&lt;itemId&gt;/</c> (default);
-/// (b) media-folder — <c>&lt;video-basename&gt;-trickplay/</c> alongside the video (opt-in server setting).
+/// on-disk footprint for media-folder tiles. Server-managed tiles are report-only. Covers both storage layouts Jellyfin supports:
+/// (a) data-folder — <c>&lt;DataPath&gt;/trickplay/&lt;prefix&gt;/&lt;itemId&gt;/</c> (default);
+/// (b) media-folder — <c>&lt;video-basename&gt;.trickplay/</c> alongside the video (opt-in server setting).
 /// </summary>
 public sealed class TrickplayOptimizeScanner : IScanner
 {
@@ -85,26 +85,16 @@ public sealed class TrickplayOptimizeScanner : IScanner
 
         var total = scoped.Count + 1;   // +1 for the data-folder pass, treated as a single step.
 
-        // (a) Data-folder layout: <DataPath>/trickplay/<itemId>/...
+        // Native Jellyfin shards by the first two hex digits of the item ID.
         var trickplayRoot = Path.Combine(_appPaths.DataPath, "trickplay");
-        if (Directory.Exists(trickplayRoot))
+        foreach (var (dir, itemId) in FindManagedFolders(trickplayRoot, scopedIds, cancellationToken))
         {
-            foreach (var dir in Directory.EnumerateDirectories(trickplayRoot))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var name = Path.GetFileName(dir);
-                if (!Guid.TryParse(name, out var itemId) || !scopedIds.Contains(itemId))
-                {
-                    continue;
-                }
-
-                TryAddIssue(dir, itemId, _libraryManager.GetItemById(itemId)?.Name ?? name);
-            }
+            TryAddIssue(dir, itemId, _libraryManager.GetItemById(itemId)?.Name ?? Path.GetFileName(dir), managed: true);
         }
 
         progress.Report(100.0 / total);
 
-        // (b) Media-folder layout: <video-basename>-trickplay/ alongside the video file.
+        // (b) Media-folder layout: <video-basename>.trickplay/ alongside the video file.
         // Per-library gating: if a library has SaveTrickplayWithMedia=false AND our 5-item sample probe
         // finds no legacy sidecars, skip the O(items) Directory.Exists loop for that library entirely.
         // The probe catches libraries where the user flipped the setting (old data left in the other spot).
@@ -128,7 +118,7 @@ public sealed class TrickplayOptimizeScanner : IScanner
         _logger.LogInformation("TrickplayOptimizeScanner: {Count} trickplay folder(s) have convertible sprites.", issues.Count);
         return Task.FromResult<IReadOnlyList<Issue>>(issues);
 
-        void TryAddIssue(string dir, Guid itemId, string displayName)
+        void TryAddIssue(string dir, Guid itemId, string displayName, bool managed = false)
         {
             if (_protection?.IsScannerBlocked(dir, Type) == true || _protection?.IsAnyDescendantProtected(dir, Type, scanners: true) == true)
             {
@@ -151,21 +141,74 @@ public sealed class TrickplayOptimizeScanner : IScanner
                 DetectedAtUtc = DateTime.UtcNow,
                 // Rough estimate: WebP q=80 lands at ~45% of source JPG on photographic content
                 // (see bench-trickplay.ps1). Actual savings replace this after the fixer runs.
-                SizeSavings = (long)(jpgBytes * 0.55),
+                SizeSavings = managed ? 0 : (long)(jpgBytes * 0.55),
                 DetailsJson = JsonSerializer.Serialize(new
                 {
                     fileCount = jpgCount,
-                    totalBytes = jpgBytes
+                    totalBytes = jpgBytes,
+                    fixerAvailable = !managed
                 }),
-                SuggestedFix = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "Re-encode {0} trickplay image{1} for \"{2}\" as WebP (keeps .jpg extension so clients don't notice).",
-                    jpgCount,
-                    jpgCount == 1 ? string.Empty : "s",
-                    displayName)
+                SuggestedFix = managed
+                    ? string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Jellyfin manages {0} MiB of preview thumbnails for this item. MediaDash leaves these files untouched.",
+                        (jpgBytes / 1048576.0).ToString("0.##", CultureInfo.InvariantCulture))
+                    : string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Re-encode {0} trickplay image{1} for \"{2}\" as WebP (keeps .jpg extension so clients don't notice).",
+                        jpgCount,
+                        jpgCount == 1 ? string.Empty : "s",
+                        displayName)
             });
         }
     }
+
+    internal static IEnumerable<(string Path, Guid ItemId)> FindManagedFolders(
+        string root, IReadOnlySet<Guid> scopedIds, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(root) || LibraryGuard.HasReparsePointAncestor(Path.GetFullPath(root)))
+        {
+            yield break;
+        }
+
+        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+        foreach (var dir in Directory.EnumerateDirectories(root, "*", options))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = Path.GetFileName(dir);
+            if (Guid.TryParse(name, out var itemId) && scopedIds.Contains(itemId))
+            {
+                // Preserve discovery of the unsharded layout.
+                yield return (dir, itemId);
+            }
+            else if (name.Length == 2 && name.All(Uri.IsHexDigit))
+            {
+                foreach (var itemDir in Directory.EnumerateDirectories(dir, "*", options))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (Guid.TryParse(Path.GetFileName(itemDir), out itemId)
+                        && scopedIds.Contains(itemId)
+                        && IsManagedItemFolder(root, itemDir, itemId))
+                    {
+                        yield return (itemDir, itemId);
+                    }
+                }
+            }
+        }
+    }
+
+    internal static bool IsManagedItemFolder(string root, string path, Guid itemId)
+    {
+        var parts = Path.GetRelativePath(root, path).Split(Path.DirectorySeparatorChar);
+        return itemId != Guid.Empty
+            && parts.Length is 1 or 2
+            && Guid.TryParse(parts[^1], out var folderId)
+            && folderId == itemId
+            && (parts.Length == 1 || string.Equals(parts[0], itemId.ToString("N")[..2], StringComparison.OrdinalIgnoreCase));
+    }
+
+    internal static EnumerationOptions SpriteEnumerationOptions() =>
+        new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
 
     /// <summary>
     /// Turns Jellyfin's <see cref="MediaBrowser.Model.Entities.VirtualFolderInfo"/> list into the
@@ -187,7 +230,7 @@ public sealed class TrickplayOptimizeScanner : IScanner
     /// Given the full scoped-item list and the per-library trickplay hints, returns just the videos whose
     /// libraries need the media-folder walk. Items in libraries with <c>SaveTrickplayWithMedia=true</c>
     /// are always included; items in the other libraries are included only when a
-    /// <see cref="ProbeSampleSize"/>-item sample finds any existing sibling <c>-trickplay</c> folder
+    /// <see cref="ProbeSampleSize"/>-item sample finds any existing sibling <c>.trickplay</c> folder
     /// (i.e., legacy data left after a setting flip). Items that don't match any known library location
     /// are always included as a safe fallback. Exposed internal for direct unit-testing.
     /// </summary>
@@ -250,7 +293,7 @@ public sealed class TrickplayOptimizeScanner : IScanner
     /// <summary>
     /// Pure gate for one library: returns true when the media-folder walk should happen for it.
     /// True when the library is configured for media-folder storage, OR when a bounded probe finds any
-    /// existing sibling <c>-trickplay</c> directory (legacy data). Exposed internal for direct unit-testing.
+    /// existing sibling <c>.trickplay</c> directory (legacy data). Exposed internal for direct unit-testing.
     /// </summary>
     /// <param name="saveTrickplayWithMedia">The library's current setting.</param>
     /// <param name="sampleVideoPaths">Videos in the library, used only up to <see cref="ProbeSampleSize"/>.</param>
@@ -287,7 +330,7 @@ public sealed class TrickplayOptimizeScanner : IScanner
     }
 
     /// <summary>
-    /// Derives the sibling <c>&lt;basename&gt;-trickplay</c> folder path for a video file, or null when
+    /// Derives the sibling <c>&lt;basename&gt;.trickplay</c> folder path for a video file, or null when
     /// the path can't be interpreted. Exposed internal for direct unit-testing.
     /// </summary>
     /// <param name="videoPath">Full path to the video file.</param>
@@ -325,7 +368,7 @@ public sealed class TrickplayOptimizeScanner : IScanner
         IEnumerable<FileInfo> files;
         try
         {
-            files = new DirectoryInfo(trickplayDir).EnumerateFiles("*.jpg", SearchOption.AllDirectories);
+            files = new DirectoryInfo(trickplayDir).EnumerateFiles("*.jpg", SpriteEnumerationOptions());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
