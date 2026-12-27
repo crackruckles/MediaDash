@@ -253,7 +253,7 @@ public sealed class StatusQueryService
         var config = Plugin.Instance!.Configuration;
         var queuedCount = _issues.GetIssues(status: IssueStatus.Queued).Count;
         var autoQueueableCount = _issues.GetIssues(status: IssueStatus.Detected)
-            .Count(i => config.GetFixMode(i.Type) == Configuration.FixMode.Automatic);
+            .Count(i => !i.IsReportOnly && config.GetFixMode(i.Type) == Configuration.FixMode.Automatic);
         var binContents = SafeGetBinContents();
         var fixSnapshot = _runState.ReadSnapshot(RunRole.Fix);
         var recurrences = _issues.GetRecurrences().Values.ToList();

@@ -53,6 +53,11 @@ public sealed class OrphanCleanupFixer : IFixer
             return Task.FromResult(FixResult.Refused(FixReason.MoveNeedsReview, "This path belongs to an unfinished move. Review that move before cleaning up its files."));
         }
 
+        if (issue.IsReportOnly)
+        {
+            return Task.FromResult(FixResult.NoChange(FixReason.NothingToRemove, OrphanCleanupScanner.GroupedLeftoverReviewMessage));
+        }
+
         var kind = ReadKind(issue.DetailsJson);
         if (kind is null)
         {

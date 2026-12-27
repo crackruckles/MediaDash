@@ -290,8 +290,47 @@ public sealed class OrphanMetadataSafetyTests : IDisposable
 
         var issue = Assert.Single(findings, issue => issue.Path == release);
         Assert.Equal(OrphanCleanupScanner.KindGroupedLeftover, OrphanCleanupFixer.ReadKind(issue.DetailsJson));
+        var needsReview = mode is "unique-art" or "unknown-file" or "unrelated-thumbnail" or "unrelated-nfo" or "suffix-thumbnail";
+        Assert.Equal(needsReview, issue.IsReportOnly);
+        if (needsReview)
+        {
+            Assert.Equal(0, issue.SizeSavings);
+            Assert.Null(OrphanRemovalObservation.ReadDigest(issue.DetailsJson));
+            Assert.Contains("Review the folder in Files", issue.SuggestedFix);
+
+            // Simulate a finding the old build detected and let the user approve.
+            var details = JsonNode.Parse(issue.DetailsJson)!.AsObject();
+            details.Remove("fixerAvailable");
+            issue.DetailsJson = details.ToJsonString();
+            OrphanRemovalObservation.Attach(issue, default(CancellationToken));
+            _db.Issues.ReplaceDetectedIssues(IssueType.OrphanedDebris, [issue]);
+            var old = Assert.Single(_db.Issues.GetIssues());
+            Assert.IsType<NoContentResult>(Controller().ApproveIssue(old.Id));
+            Assert.Equal(IssueStatus.Queued, _db.Issues.GetIssue(old.Id)!.Status);
+            _config.DryRun = false;
+            _config.OrphanCleanupDisposal = DisposalMethod.Permanent;
+            var oldFix = await Fixer().FixAsync(_db.Issues.GetIssue(old.Id)!, null, default);
+            Assert.Equal(FixReason.NothingToRemove, oldFix.Reason);
+
+            // Even if that queued row remains, a later scan cancels it and shows a non-actionable report.
+            var rescanned = await Scanner().ScanAsync([], new Progress<double>(), default);
+            _db.Issues.ReplaceDetectedIssues(IssueType.OrphanedDebris, rescanned);
+            var reviewed = Assert.Single(_db.Issues.GetIssues(), row => row.Path == release);
+            Assert.True(reviewed.IsReportOnly);
+            Assert.True(IssueDto.FromIssue(reviewed).ReportOnly);
+            Assert.Equal(IssueStatus.Detected, reviewed.Status);
+            Assert.IsType<ConflictObjectResult>(Controller().ApproveIssue(reviewed.Id));
+            Controller().ApproveAll(IssueType.OrphanedDebris);
+            Assert.Equal(IssueStatus.Detected, _db.Issues.GetIssue(reviewed.Id)!.Status);
+            Assert.Empty(_db.Issues.QueueDetectedIssues(IssueType.OrphanedDebris, null, requireConsent: true));
+            Assert.Equal(FixReason.NothingToRemove, (await Fixer().FixAsync(reviewed, null, default)).Reason);
+            Assert.True(Directory.Exists(release));
+            Assert.True(File.Exists(Path.Combine(master, "episode.mkv")));
+            return;
+        }
+
         var preview = await Fixer().FixAsync(issue, null, default);
-        if (mode is not ("unique-art" or "unknown-file" or "unrelated-thumbnail" or "unrelated-nfo" or "suffix-thumbnail")) Assert.True(preview.WasDryRun);
+        Assert.True(preview.WasDryRun);
         Assert.True(Directory.Exists(release));
         _config.DryRun = false;
         _config.OrphanCleanupDisposal = DisposalMethod.Permanent;

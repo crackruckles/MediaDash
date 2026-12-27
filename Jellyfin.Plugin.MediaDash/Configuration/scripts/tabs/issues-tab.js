@@ -490,7 +490,7 @@
                             : i.FixRequiresRescan
                                 ? '<button is="emby-button" type="button" class="raised mdIssueRescan" data-type="' + esc(i.Type) + '"' +
                                     (rescanReason ? ' aria-describedby="' + rescanReasonId + '"' : '') + '><span>' + esc(strings.scanNowLabel) + '</span></button>'
-                                : (i.Type === 'Stale' ? '' : '<button is="emby-button" type="button" class="raised mdIssueSettings"><span>' + esc(strings.fixSettings) + '</span></button>')) +
+                                : (i.Type === 'Stale' || i.ReportOnly ? '' : '<button is="emby-button" type="button" class="raised mdIssueSettings"><span>' + esc(strings.fixSettings) + '</span></button>')) +
                             '<button is="emby-button" type="button" class="raised mdDismiss" data-id="' + i.Id + '"><span>' + esc(strings.dismiss) + '</span></button>';
                     }
                 }
@@ -524,8 +524,8 @@
                             (i.Type === 'Stale' ? staleDatesHtml(i, t) : '') +
                             (rescanReason
                                 ? '<div class="mdIssueRescanReason" id="' + rescanReasonId + '">' + esc(rescanReason) + '</div>'
-                                : '<div class="mdIssueHint">' + esc(isMissingArtwork ? strings.missingArtworkHint : i.SuggestedFix) +
-                                    (i.SizeSavings > 0 ? ' <span class="mdIssueSavings">(' + esc(bytes(i.SizeSavings)) + ')</span>' : '') + '</div>') +
+                                : (i.ReportOnly && i.SuggestedFix === i.FixBlockedReason ? '' : '<div class="mdIssueHint">' + esc(isMissingArtwork ? strings.missingArtworkHint : i.SuggestedFix) +
+                                    (i.SizeSavings > 0 ? ' <span class="mdIssueSavings">(' + esc(bytes(i.SizeSavings)) + ')</span>' : '') + '</div>')) +
                             ns.MediaDash.movePreviewHtml(i, strings, false) +
                         '</div>' +
                         '<div class="mdIssueActions">' + actionButtons + '</div>' +

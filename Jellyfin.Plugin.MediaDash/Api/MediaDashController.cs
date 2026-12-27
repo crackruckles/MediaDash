@@ -1216,7 +1216,9 @@ public class MediaDashController : ControllerBase
 
         if (issue.IsReportOnly)
         {
-            return "This finding is report-only. No automatic repair is available; Ignore it or manage the file from Files.";
+            return issue.Type == IssueType.OrphanedDebris && OrphanCleanupFixer.ReadKind(issue.DetailsJson) == OrphanCleanupScanner.KindGroupedLeftover
+                ? OrphanCleanupScanner.GroupedLeftoverReviewMessage
+                : "This finding is report-only. No automatic repair is available; Ignore it or manage the file from Files.";
         }
 
         var typeReason = typeReasons is null ? GetFixBlockedReason(config, issue.Type) : typeReasons[issue.Type];

@@ -43,6 +43,8 @@ public sealed class OrphanCleanupScanner : IScanner
     /// <summary>Sentinel for a series folder whose episodes were grouped into its TVDb master folder.</summary>
     internal const string KindGroupedLeftover = "GroupedLeftover";
 
+    internal const string GroupedLeftoverReviewMessage = "This folder contains files MediaDash cannot confirm are safe to remove. Nothing will be removed automatically. Review the folder in Files.";
+
     /// <summary>
     /// Video extensions the orphan pass considers when pairing subtitles / trickplay folders to a
     /// companion video. Aliased to <see cref="MediaFormats.Video"/> — mirrors Jellyfin's own
@@ -207,7 +209,7 @@ public sealed class OrphanCleanupScanner : IScanner
         var findings = currentReservations is null ? issues : issues.Where(issue => !currentReservations.Value.Path(issue.Path) && !currentReservations.Value.Item(issue.ItemId)).ToList();
         foreach (var issue in findings)
         {
-            if (OrphanCleanupFixer.ReadKind(issue.DetailsJson) != KindOrphanMetadata)
+            if (!issue.IsReportOnly && OrphanCleanupFixer.ReadKind(issue.DetailsJson) != KindOrphanMetadata)
             {
                 OrphanRemovalObservation.Attach(issue, cancellationToken);
             }
@@ -272,7 +274,10 @@ public sealed class OrphanCleanupScanner : IScanner
             && ReadMaster(issue.DetailsJson) is { } master && Filled(master)).ToList();
         foreach (var issue in findings)
         {
-            OrphanRemovalObservation.Attach(issue, cancellationToken);
+            if (!issue.IsReportOnly)
+            {
+                OrphanRemovalObservation.Attach(issue, cancellationToken);
+            }
         }
 
         return findings;
@@ -381,7 +386,8 @@ public sealed class OrphanCleanupScanner : IScanner
                 continue;
             }
 
-            var size = TrySubtreeSize(folder);
+            var fixerAvailable = !untracked || HasOnlySeriesMetadata(folder, master, cancellationToken);
+            var size = fixerAvailable ? TrySubtreeSize(folder) : 0;
             if (existing is not null)
             {
                 issues.Remove(existing);
@@ -400,9 +406,10 @@ public sealed class OrphanCleanupScanner : IScanner
                     master,
                     untracked,
                     tvdbId = candidate.TvdbId,
+                    fixerAvailable,
                     bytesEstimate = size
                 }),
-                SuggestedFix = string.Format(
+                SuggestedFix = !fixerAvailable ? GroupedLeftoverReviewMessage : string.Format(
                     CultureInfo.InvariantCulture,
                     untracked ? "Recycle leftover series artwork and metadata in \"{0}\". The show folder \"{1}\" stays unchanged; the leftovers remain recoverable even if their contents differ."
                         : "Recycle leftover folder \"{0}\" — its episodes are grouped into \"{1}\".",

@@ -397,8 +397,14 @@ public sealed class IssueStore
             }
         }
 
+        using (var revokeUnsafeOrphanApproval = connection.CreateCommand())
         using (var insert = connection.CreateCommand())
         {
+            revokeUnsafeOrphanApproval.Transaction = transaction;
+            revokeUnsafeOrphanApproval.CommandText = "DELETE FROM issues WHERE type = @type AND path = @path AND status = @queued";
+            revokeUnsafeOrphanApproval.Parameters.AddWithValue("@type", (int)IssueType.OrphanedDebris);
+            revokeUnsafeOrphanApproval.Parameters.AddWithValue("@queued", (int)IssueStatus.Queued);
+            var revokePath = revokeUnsafeOrphanApproval.Parameters.Add("@path", SqliteType.Text);
             insert.Transaction = transaction;
             // Dismissed rows suppress re-detection (the user said "never show this again");
             // queued rows suppress duplicates. Fixed rows must NOT suppress — the same path can break again later.
@@ -425,6 +431,14 @@ public sealed class IssueStore
                 if (reserved(issue.Path) || itemReserved(issue.ItemId))
                 {
                     continue;
+                }
+
+                // A fresh scan proved this unsafe: do not let a legacy approval hide the report or
+                // authorize it later. Keep user dismissals and approvals of safe findings intact.
+                if (type == IssueType.OrphanedDebris && issue.IsReportOnly)
+                {
+                    revokePath.Value = issue.Path;
+                    revokeUnsafeOrphanApproval.ExecuteNonQuery();
                 }
 
                 pType.Value = (int)type;

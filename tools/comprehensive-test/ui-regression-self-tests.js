@@ -380,6 +380,21 @@ test('Legacy move findings offer a scan instead of settings or approval', async 
     assert.deepEqual(scans, ['Ungrouped']);
 });
 
+test('Report-only orphan debris links to Files but never offers approval or settings', async () => {
+    const e = issuesEnvironment();
+    const reason = 'This folder contains files MediaDash cannot confirm are safe to remove. Review the folder in Files.';
+    e.tab.activate();
+    e.pending[0].resolve([{ Id: 1, Type: 'OrphanedDebris', Status: 'Detected', Path: '/tv/leftover',
+        FileName: 'leftover', DetailsJson: '{}', ReportOnly: true, SuggestedFix: reason, FixBlockedReason: reason }]);
+    await new Promise(setImmediate);
+    const markup = e.node('#mdIssueList').innerHTML;
+    assert.equal(markup.split(reason).length - 1, 1);
+    assert.match(markup, /mdIssuePath.*data-path="\/tv\/leftover"/);
+    assert.match(markup, /mdDismiss/);
+    assert.doesNotMatch(markup, /mdIssueSettings|mdIssueRescan|class="[^"]*mdApprove/);
+    assert.equal(e.tab.filteredIds(true).length, 0);
+});
+
 test('Issue rescan uses the existing scan flow and never cancels an active scan', () => {
     const code = source('page-controller.js');
     const start = code.indexOf('rescan: function (type) {');
