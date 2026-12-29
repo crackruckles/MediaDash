@@ -111,6 +111,11 @@ internal sealed class JellyfinLibraryScanHold : IDisposable
         }
     }
 
+    private static void RecordDeferred()
+        => Api.Diagnostics.Record(
+            Api.DiagnosticEntry.LibraryDeferredSource,
+            "Jellyfin's library scan was deferred so it doesn't run alongside MediaDash. MediaDash will request a new library scan when it finishes. No action is needed.");
+
     private sealed class State(ITaskManager manager)
     {
         public int Holders { get; set; }
@@ -140,7 +145,7 @@ internal sealed class JellyfinLibraryScanHold : IDisposable
             {
                 manager.Cancel(e.Argument);
                 Logger?.LogInformation("Paused a Jellyfin library scan that started during a MediaDash run; it runs once MediaDash finishes.");
-                Api.Diagnostics.Record("LibraryScanHold", "A Jellyfin library scan that started during a MediaDash run was paused. It runs when MediaDash finishes.");
+                RecordDeferred();
             }
             catch (Exception ex)
             {
@@ -170,7 +175,7 @@ internal sealed class JellyfinLibraryScanHold : IDisposable
             {
                 manager.Cancel(worker);
                 Logger?.LogInformation("Paused Jellyfin's library scan because {Reason}; it runs once MediaDash finishes.", reason);
-                Api.Diagnostics.Record("LibraryScanHold", "Jellyfin's library scan was paused because " + reason + ". It runs when MediaDash finishes.");
+                RecordDeferred();
                 return true;
             }
             catch (Exception ex)
@@ -196,7 +201,7 @@ internal sealed class JellyfinLibraryScanHold : IDisposable
             catch (Exception ex)
             {
                 Logger?.LogWarning(ex, "Could not start the paused Jellyfin library scan.");
-                Api.Diagnostics.Record("LibraryScanHold", "The paused Jellyfin library scan could not be restarted: " + ex.Message + ". Run 'Scan Media Library' from the dashboard.");
+                Api.Diagnostics.Record("LibraryScanHold.RestartFailed", "The paused Jellyfin library scan could not be restarted: " + ex.Message + ". Run 'Scan Media Library' from the dashboard.");
             }
         }
 

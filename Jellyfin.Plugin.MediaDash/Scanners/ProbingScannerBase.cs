@@ -204,6 +204,15 @@ public abstract class ProbingScannerBase : IScanner
         {
             throw;
         }
+        catch (TimeoutException ex) when (Type == IssueType.Playability)
+        {
+            Logger.LogWarning(ex, "Playability check timed out on {Path}; file not verified", path);
+            Api.Diagnostics.Record(
+                Api.DiagnosticEntry.PlayabilityUnverifiedSource,
+                "MediaDash reached the time limit before it could verify playback for '" + path
+                + "'. This does not mean the file is damaged. It was left unchanged, and the scan continued. The next Playability scan can try again.");
+            return null;
+        }
         catch (Exception ex)
         {
             // Never let a single bad file abort the whole scan. Surface to the Errors tab so

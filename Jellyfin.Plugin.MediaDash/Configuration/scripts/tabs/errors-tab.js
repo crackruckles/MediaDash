@@ -44,11 +44,14 @@
                 if (mySeq !== loadSeq) return;
                 var errs = r[0] || [];
                 var persistedTotal = (r[1] && r[1].Total) || errs.length;
-                processErrorsResponse(errs, persistedTotal);
+                var attentionTotal = r[1] && r[1].AttentionTotal;
+                processErrorsResponse(errs, persistedTotal, attentionTotal == null
+                    ? Math.max(0, persistedTotal - errs.filter(function (e) { return e.Severity === 'Information'; }).length)
+                    : attentionTotal);
             });
         }
 
-        function processErrorsResponse(errs, persistedTotal) {
+        function processErrorsResponse(errs, persistedTotal, attentionTotal) {
             var listEl = root.querySelector('#mdErrorList');
             // Fingerprint over source + creation timestamp + occurrence count so we skip
             // re-render when the response is identical to the last one. Prevents mdFade replays,
@@ -61,9 +64,8 @@
                 return (e.Source || '') + '|' + (e.AtUtc || '') + '|' + (e.Count || 1) + '|' + (e.LastAtUtc || '');
             }).join(',');
 
-            // Badge tracks total persisted count, not just the visible slice, so the tab
-            // signals accurately whether the user has unseen errors offscreen.
-            updateErrorBadge(persistedTotal);
+            // Count only warnings/errors, including entries outside the visible page.
+            updateErrorBadge(attentionTotal);
             if (!errs.length) {
                 if (listEl.getAttribute('data-fingerprint') !== fingerprint) {
                     listEl.setAttribute('data-fingerprint', fingerprint);
@@ -79,18 +81,30 @@
                 loadOlderRow = '<div style="text-align:center;margin:.6em 0;">' +
                     '<button is="emby-button" type="button" id="mdErrorsLoadOlder" class="raised mdActionBtn" title="Read the full persisted diagnostics table (up to 5000 rows). Useful when you have more errors than fit in the fast in-memory cache.">' +
                     '<span class="material-icons">unfold_more</span>' +
-                    '<span>Load older errors (' + (persistedTotal - errs.length) + ' more)</span>' +
+                    '<span>Load older entries (' + (persistedTotal - errs.length) + ' more)</span>' +
                     '</button></div>';
             } else if (errorsShowFull && persistedTotal > 100) {
                 loadOlderRow = '<div style="text-align:center;margin:.6em 0;">' +
-                    '<span class="fieldDescription">Showing all ' + persistedTotal + ' persisted errors.</span>' +
+                    '<span class="fieldDescription">Showing all ' + persistedTotal + ' diagnostic entries.</span>' +
                     '</div>';
             }
 
             var html = errs.map(function (e, i) {
+                var info = e.Severity === 'Information';
+                var warning = e.Severity === 'Warning';
+                var accent = info ? 'var(--md-text-info)' : warning ? 'var(--md-text-warn)' : 'var(--md-text-danger)';
                 var meta = errorMeta(e.Source);
+                if (info) meta = { title: 'Library scan deferred', icon: 'info' };
+                else if (warning) meta = { title: 'Playability: could not verify file', icon: 'hourglass_empty',
+                    hint: 'A timeout alone does not mean the file is damaged. If it keeps happening, try playback in Jellyfin and check whether the media storage is responding slowly.' };
+                else if (e.Source === 'LibraryScanHold.RestartFailed' || e.Source === 'LibraryScanHold') {
+                    meta = { title: 'Jellyfin library scan could not restart', icon: 'error' };
+                }
+                var severityLabel = info || warning
+                    ? '<span class="fieldDescription" style="margin-right:.45em;color:' + accent + ';">' + (info ? 'Information' : 'Warning') + '</span>'
+                    : '';
                 var countBadge = (e.Count || 1) > 1
-                    ? '<span class="mdBadge" style="background:rgba(239,68,68,.35);color:var(--md-ink);margin-left:.4em;">×' + e.Count + '</span>'
+                    ? '<span class="mdBadge" style="color:' + accent + ';margin-left:.4em;">×' + e.Count + '</span>'
                     : '';
                 var timeText = (e.Count || 1) > 1 && e.LastAtUtc
                     ? new Date(e.AtUtc).toLocaleString() + ' → ' + new Date(e.LastAtUtc).toLocaleTimeString()
@@ -133,9 +147,9 @@
                         '<div class="fieldDescription" style="margin-top:.4em;font-size:.75em;opacity:.6;">source: <code>' + esc(e.Source || 'unknown') + '</code></div>' +
                         '</details>'
                     : '';
-                return '<div class="mdCard mdFade" style="margin:.5em 0;border-left:4px solid #ef4444;">' +
+                return '<div class="mdCard mdFade" style="margin:.5em 0;border-left:4px solid ' + accent + ';">' +
                     '<div style="display:flex;justify-content:space-between;gap:1em;flex-wrap:wrap;align-items:flex-start;">' +
-                    '<span style="font-weight:600;flex:1;min-width:0;"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;color:var(--md-text-danger);margin-right:.3em;">' + meta.icon + '</span>' + esc(meta.title) + countBadge + '</span>' +
+                    '<span style="font-weight:600;flex:1;min-width:0;"><span class="material-icons" style="font-size:1.1em;vertical-align:-3px;color:' + accent + ';margin-right:.3em;">' + meta.icon + '</span>' + severityLabel + esc(meta.title) + countBadge + '</span>' +
                     '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto;">' +
                     '<span class="fieldDescription" style="font-size:.82em;">' + timeText + '</span>' +
                     actionButton +

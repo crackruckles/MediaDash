@@ -213,27 +213,28 @@ public sealed class DiagnosticService
     }
 
     /// <summary>Total number of persisted diagnostic entries.</summary>
+    /// <param name="includeInformation">Whether to include routine informational notices.</param>
     /// <returns>Persisted row count, or the in-memory buffer size when the DB isn't attached.</returns>
-    public int PersistedCount()
+    public int PersistedCount(bool includeInformation = true)
     {
         var db = _diag;
         if (db is null)
         {
             lock (_lock)
             {
-                return _entries.Count;
+                return includeInformation ? _entries.Count : _entries.Count(entry => entry.Severity != "Information");
             }
         }
 
         try
         {
-            return db.CountDiagnostics();
+            return db.CountDiagnostics(includeInformation);
         }
         catch (Exception)
         {
             lock (_lock)
             {
-                return _entries.Count;
+                return includeInformation ? _entries.Count : _entries.Count(entry => entry.Severity != "Information");
             }
         }
     }

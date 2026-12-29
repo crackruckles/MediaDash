@@ -1382,3 +1382,26 @@ test('Settings checks selected library permissions in one request and shows pass
     assert.match(rows[1], /Read PASS.*Write FAIL.*Permission denied/);
     assert.equal(node('#mdLibAccessTest').disabled, false);
 });
+
+test('Library scan holds are information rather than errors and do not raise the badge', async () => {
+    const list = { innerHTML: '', attrs: {}, getAttribute(key) { return this.attrs[key]; }, setAttribute(key, value) { this.attrs[key] = value; }, querySelectorAll: () => [] };
+    const context = { window: { MediaDash: { esc: String } } };
+    vm.runInNewContext(source('tabs/errors-tab.js'), context);
+    let badge;
+    const entries = [
+        { Source: 'LibraryScanHold.Deferred', Severity: 'Information', Message: 'No action is needed.' },
+        { Source: 'Scanner.Playability.Unverified', Severity: 'Warning', Message: 'This does not mean the file is damaged.' },
+        { Source: 'LibraryScanHold.RestartFailed', Severity: 'Error', Message: 'Run Scan Media Library.' }
+    ];
+    const tab = context.window.MediaDash.createErrorsTab({
+        root: { querySelector: selector => selector === '#mdErrorList' ? list : null },
+        api: route => Promise.resolve(route === 'Errors/Count' ? { Total: 3, AttentionTotal: 2 } : entries),
+        strings: {}, errorMeta: source => ({ title: source, icon: 'error' }), updateErrorBadge: count => { badge = count; }
+    });
+    tab.activate();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(badge, 2);
+    assert.match(list.innerHTML, /md-text-info[^]*Information[^]*Library scan deferred/);
+    assert.match(list.innerHTML, /md-text-warn[^]*Warning[^]*Playability: could not verify file/);
+    assert.match(list.innerHTML, /md-text-danger[^]*Jellyfin library scan could not restart/);
+});

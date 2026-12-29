@@ -53,4 +53,19 @@ public sealed class DiagnosticsTests
         Assert.Equal("B", entries[1].Source);
         Assert.Equal(1, entries[1].Count);
     }
+
+    [Theory]
+    [InlineData("LibraryScanHold.Deferred", "Routine hold", "Information")]
+    [InlineData("LibraryScanHold", "A Jellyfin library scan that started during a MediaDash run was paused. It runs when MediaDash finishes.", "Information")]
+    [InlineData("LibraryScanHold", "Jellyfin's library scan was paused because a MediaDash run started. It runs when MediaDash finishes.", "Information")]
+    [InlineData("LibraryScanHold", "The paused Jellyfin library scan could not be restarted: unavailable.", "Error")]
+    [InlineData("LibraryScanHold.RestartFailed", "Restart failed.", "Error")]
+    [InlineData("Scanner.Playability.Unverified", "An unfinished check.", "Warning")]
+    [InlineData("Scanner.Playability", "Details: The decode check timed out; the file could not be checked safely.", "Warning")]
+    [InlineData("Scanner.Playability", "Permission denied.", "Error")]
+    public void SeverityDistinguishesRoutineHoldsAndUnknownPlayabilityResults(string source, string message, string expected)
+    {
+        var entry = new DiagnosticEntry { Source = source, Message = message };
+        Assert.Equal(expected, entry.Severity);
+    }
 }

@@ -94,13 +94,25 @@ public sealed class DiagnosticStore
         return rows;
     }
 
-    /// <summary>Returns the total row count in the diagnostics table.</summary>
+    /// <summary>Returns the row count in the diagnostics table.</summary>
     /// <returns>Total persisted diagnostic entries.</returns>
-    public int CountDiagnostics()
+    public int CountDiagnostics() => CountDiagnostics(includeInformation: true);
+
+    internal int CountDiagnostics(bool includeInformation)
     {
         using var connection = _connectionFactory.Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM diagnostics";
+        if (!includeInformation)
+        {
+            cmd.CommandText += " WHERE source <> $deferred AND NOT (source = $legacy AND message IN ($during, $started, $inProgress))";
+            cmd.Parameters.AddWithValue("$deferred", Api.DiagnosticEntry.LibraryDeferredSource);
+            cmd.Parameters.AddWithValue("$legacy", Api.DiagnosticEntry.LegacyLibraryHoldSource);
+            cmd.Parameters.AddWithValue("$during", Api.DiagnosticEntry.LegacyHoldStartedDuringRun);
+            cmd.Parameters.AddWithValue("$started", Api.DiagnosticEntry.LegacyHoldRunStarted);
+            cmd.Parameters.AddWithValue("$inProgress", Api.DiagnosticEntry.LegacyHoldRunInProgress);
+        }
+
         var raw = cmd.ExecuteScalar();
         return raw is long l ? (int)l : 0;
     }

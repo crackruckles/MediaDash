@@ -61,6 +61,31 @@ public class DiagnosticLifecycleTests : IDisposable
     }
 
     [Fact]
+    public void InformationIsRetainedButExcludedFromPersistedAttentionCount()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "md-diagnostic-count-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            var db = new Data.MediaDashDb(System.IO.Path.Combine(root, "diagnostics.db"));
+            var svc = new DiagnosticService();
+            svc.Attach(db.Diagnostics);
+            svc.Record(DiagnosticEntry.LibraryDeferredSource, "Deferred.");
+            svc.Record(DiagnosticEntry.LegacyLibraryHoldSource, DiagnosticEntry.LegacyHoldRunStarted);
+            svc.Record(DiagnosticEntry.LegacyLibraryHoldSource, "The paused Jellyfin library scan could not be restarted.");
+            svc.Record(DiagnosticEntry.PlayabilityUnverifiedSource, "Timeout.");
+            Assert.Equal(4, svc.PersistedCount());
+            Assert.Equal(2, svc.PersistedCount(includeInformation: false));
+            Assert.Equal(2, svc.RecentAll().Count(entry => entry.Severity == "Information"));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            System.IO.Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void RecordThenClear_LeavesBufferEmpty()
     {
         var svc = new DiagnosticService();

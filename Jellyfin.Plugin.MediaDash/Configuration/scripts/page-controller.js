@@ -471,7 +471,7 @@
                     // occurrences, which pushed the badge to "999+" for any single hot error
                     // (SMART noise, ffmpeg-timeout spam) while the Errors tab only listed one row.
                     api('Errors/Count').then(function (r) {
-                        updateErrorBadge((r && r.Total) || 0);
+                        updateErrorBadge(r ? (r.AttentionTotal == null ? r.Total : r.AttentionTotal) : 0);
                     }, function () { });
                 }
                 if (activeTab && activeTab.getAttribute('data-tab') === 'diagnostics' && diagnosticsTab && refreshCold) {

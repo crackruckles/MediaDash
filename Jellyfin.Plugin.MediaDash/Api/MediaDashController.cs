@@ -2720,7 +2720,7 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<object> GetErrorsCount()
     {
-        return Ok(new { Total = Diagnostics.PersistedCount() });
+        return Ok(new { Total = Diagnostics.PersistedCount(), AttentionTotal = Diagnostics.PersistedCount(includeInformation: false) });
     }
 
     /// <summary>

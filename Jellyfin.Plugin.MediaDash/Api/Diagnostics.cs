@@ -140,18 +140,19 @@ public static class Diagnostics
     }
 
     /// <summary>Total number of persisted diagnostic entries.</summary>
+    /// <param name="includeInformation">Whether to include routine informational notices.</param>
     /// <returns>Persisted row count, or the in-memory buffer size when the DB isn't attached.</returns>
-    public static int PersistedCount()
+    public static int PersistedCount(bool includeInformation = true)
     {
         var service = Plugin.AttachedDiagnosticService;
         if (service is not null)
         {
-            return service.PersistedCount();
+            return service.PersistedCount(includeInformation);
         }
 
         lock (FallbackLock)
         {
-            return FallbackEntries.Count;
+            return includeInformation ? FallbackEntries.Count : FallbackEntries.Count(entry => entry.Severity != "Information");
         }
     }
 
