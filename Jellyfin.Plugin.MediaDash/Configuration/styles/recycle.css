@@ -192,6 +192,7 @@
     display: flex; align-items: center; justify-content: flex-end; gap: 8px;
     flex-wrap: wrap;
 }
+#MediaDashConfigPage .mdBinLocation,
 #MediaDashConfigPage .mdBinRestore {
     display: inline-flex; align-items: center; gap: 6px;
     background: var(--md-neutral) !important;
@@ -202,7 +203,9 @@
     height: 34px; min-height: 34px !important;
     font: 600 13px Figtree, sans-serif !important;
 }
+#MediaDashConfigPage .mdBinLocation:hover,
 #MediaDashConfigPage .mdBinRestore:hover { background: var(--md-neutral-hover) !important; }
+#MediaDashConfigPage .mdBinLocation .material-icons,
 #MediaDashConfigPage .mdBinRestore .material-icons { font-size: 17px !important; }
 #MediaDashConfigPage .mdBinNoHistory {
     display: inline-flex; align-items: center;

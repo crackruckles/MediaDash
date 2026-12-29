@@ -1491,3 +1491,14 @@ test('Recycle Bin settings runs one read/write check and reports the result with
     assert.equal(requests.length, 2);
     assert.match(result.textContent, /Read PASS \/ Write FAIL.*Permission denied/);
 });
+
+test('Recycle Bin Open location uses the same row styling as Restore', () => {
+    const css = fs.readFileSync(path.join(config, 'styles/recycle.css'), 'utf8');
+    const neutralRules = css.split('}').filter(rule => /[.]mdBinRestore(?:[ :]|,)/.test(rule));
+    assert.equal(neutralRules.length, 3);
+    for (const rule of neutralRules) {
+        const selectors = rule.split('{')[0].trim().split(',').map(selector => selector.trim());
+        const restoreSelector = selectors.find(selector => selector.includes('.mdBinRestore'));
+        assert.ok(selectors.includes(restoreSelector.replace('.mdBinRestore', '.mdBinLocation')), restoreSelector);
+    }
+});
