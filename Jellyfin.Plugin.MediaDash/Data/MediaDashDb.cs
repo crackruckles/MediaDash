@@ -712,7 +712,7 @@ public sealed class MediaDashDb
     /// </summary>
     /// <param name="limit">Maximum rows returned.</param>
     /// <returns>The history entries.</returns>
-    public IReadOnlyList<HistoryEntry> GetHistory(int limit = 500) => _history.GetHistory(limit);
+    public IReadOnlyList<HistoryEntry> GetHistory(int limit = HistoryStore.DefaultHistoryLimit) => _history.GetHistory(limit);
 
     /// <summary>
     /// Gets every distinct recycle path recorded by non-dry-run history. These paths

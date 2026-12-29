@@ -23,6 +23,8 @@ namespace Jellyfin.Plugin.MediaDash.Data;
 /// </remarks>
 public sealed class HistoryStore
 {
+    internal const int DefaultHistoryLimit = 500;
+
     internal const int MoveDiagnosticHistoryLimit = 5001;
 
     private readonly MediaDashConnectionFactory _connectionFactory;
@@ -99,7 +101,7 @@ public sealed class HistoryStore
     /// <summary>Gets fix history, newest first.</summary>
     /// <param name="limit">Maximum rows returned.</param>
     /// <returns>The history entries.</returns>
-    public IReadOnlyList<HistoryEntry> GetHistory(int limit = 500)
+    public IReadOnlyList<HistoryEntry> GetHistory(int limit = DefaultHistoryLimit)
     {
         using var connection = _connectionFactory.Open();
         using var cmd = connection.CreateCommand();
@@ -349,7 +351,7 @@ public sealed class HistoryStore
     }
 
     /// <summary>
-    /// Counts failed non-dry-run history rows since the given watermark (Config.HistoryHiddenBeforeUtcTicks).
+    /// Counts failed non-dry-run rows in the History tab's recent window after the clear watermark.
     /// Powers the History tab's badge. 0 for a fresh install or when everything has been cleared.
     /// </summary>
     /// <param name="hiddenBeforeUtcTicks">The Clear-history watermark; 0 = count everything.</param>
@@ -358,8 +360,15 @@ public sealed class HistoryStore
     {
         using var connection = _connectionFactory.Open();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM history WHERE success = 0 AND dry_run = 0 AND fixed_at_utc >= @hidden";
-        cmd.Parameters.AddWithValue("@hidden", hiddenBeforeUtcTicks);
+        // Limit the full history before filtering, just like the History tab.
+        cmd.CommandText = "SELECT COUNT(*) FROM (SELECT success, dry_run, fixed_at_utc FROM history ORDER BY id DESC LIMIT @limit)"
+            + " WHERE success = 0 AND dry_run = 0 AND fixed_at_utc >= @firstVisible";
+        cmd.Parameters.AddWithValue("@limit", DefaultHistoryLimit);
+        // The browser compares Date values at millisecond precision and excludes the clear instant.
+        var firstVisible = hiddenBeforeUtcTicks <= 0
+            ? 0
+            : hiddenBeforeUtcTicks - (hiddenBeforeUtcTicks % TimeSpan.TicksPerMillisecond) + TimeSpan.TicksPerMillisecond;
+        cmd.Parameters.AddWithValue("@firstVisible", firstVisible);
         var raw = cmd.ExecuteScalar();
         return raw is long l ? (int)l : 0;
     }

@@ -272,6 +272,9 @@ function ownGlobalRoundTrip() {
     check('failed matches "failed" (matching reason)', historyMatches(failRow, 'failed', 'Permission denied') === true);
     check('failed rejected by non-matching reason', historyMatches(failRow, 'failed', 'I/O error') === false);
     check('dry-run matches "dryrun"', historyMatches(dryRow, 'dryrun', '') === true);
+    var failedDryRun = { Success: false, WasDryRun: true };
+    check('unsuccessful dry-run stays in Dry run', historyMatches(failedDryRun, 'dryrun', '') === true);
+    check('unsuccessful dry-run is not a History error', historyMatches(failedDryRun, 'failed', '') === false);
     check('dry-run not "succeeded" (WasDryRun disqualifies)', historyMatches(dryRow, 'succeeded', '') === false);
 })();
 

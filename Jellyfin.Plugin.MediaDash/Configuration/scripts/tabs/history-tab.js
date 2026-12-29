@@ -43,7 +43,7 @@
     function historyMatches(h, filter, failReason) {
         if (filter === 'succeeded') return h.Success && !h.WasDryRun;
         if (filter === 'failed') {
-            if (h.Success) return false;
+            if (h.Success || h.WasDryRun) return false;
             if (failReason && historyFailReasonOf(h) !== failReason) return false;
             return true;
         }
@@ -143,7 +143,7 @@
                 var f = btn.getAttribute('data-filter');
                 var n;
                 if (f === 'failed') {
-                    n = visible.filter(function (h) { return !h.Success; }).length;
+                    n = visible.filter(function (h) { return historyMatches(h, 'failed'); }).length;
                 } else if (f === 'succeeded') {
                     n = visible.filter(function (h) { return h.Success && !h.WasDryRun; }).length;
                 } else if (f === 'dryrun') {
@@ -158,7 +158,7 @@
             var reasonSel = root.querySelector('#mdHistoryFailReason');
             if (reasonSel) {
                 if (filter === 'failed') {
-                    var failedRows = visible.filter(function (h) { return !h.Success; });
+                    var failedRows = visible.filter(function (h) { return historyMatches(h, 'failed'); });
                     if (failedRows.length > 0) {
                         var reasonCounts = {};
                         failedRows.forEach(function (h) {

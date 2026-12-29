@@ -31,6 +31,40 @@ public sealed class FixTaskHistoryFanoutTests : IDisposable
     }
 
     [Fact]
+    public void FailedHistoryBadgeCountsOnlyErrorsInTheVisibleHistoryWindow()
+    {
+        var cutoff = new DateTime(2026, 12, 29, 0, 0, 0, DateTimeKind.Utc);
+
+        void AddRow(DateTime time, bool success, bool dryRun = false)
+        {
+            _db.AddHistory(new HistoryEntry
+            {
+                Type = IssueType.SubtitleLanguage,
+                Path = "/lib/tv/episode.mkv",
+                Action = "Example fix attempt",
+                FixedAtUtc = time,
+                Success = success,
+                WasDryRun = dryRun,
+            });
+        }
+
+        // Older by insertion order, but newer than the clear watermark.
+        AddRow(cutoff.AddMinutes(1), false);
+        for (var i = 0; i < 496; i++)
+        {
+            AddRow(cutoff.AddMinutes(1), true);
+        }
+
+        AddRow(cutoff.AddMinutes(-1), false);
+        AddRow(cutoff.AddTicks(1), false);
+        AddRow(cutoff.AddMinutes(1), false, dryRun: true);
+        AddRow(cutoff.AddMinutes(1), false);
+
+        Assert.Equal(1, _db.GetFailedHistoryCount(cutoff.Ticks));
+        Assert.Equal(3, _db.GetFailedHistoryCount(0));
+    }
+
+    [Fact]
     public void MultipleHistoryRowsPerIssueEachCarryDistinctRecyclePaths()
     {
         // Simulates a TrackFixer run: one main video + three external subtitle sidecars.
