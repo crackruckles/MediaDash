@@ -46,11 +46,9 @@
     border-radius: 999px; font: 600 11px 'IBM Plex Mono', monospace;
     color: #fff; vertical-align: middle;
 }
-/* Design tokens for badge fills: Issues cyan, History amber, Errors red. */
+/* Design tokens for badge fills: Issues cyan, Errors red. */
 #MediaDashConfigPage #mdIssueBadge { background: var(--md-primary) !important; color: var(--md-primary-ink) !important; }
-#MediaDashConfigPage #mdHistoryBadge { background: #f59e0b !important; color: #241a00 !important; }
 #MediaDashConfigPage #mdErrorBadge { background: #ef4444 !important; color: #fff !important; }
-#MediaDashConfigPage[data-md-color-scheme="light"] #mdHistoryBadge { background: #b45309 !important; color: #fff !important; }
 #MediaDashConfigPage[data-md-color-scheme="light"] #mdErrorBadge { background: #dc2626 !important; color: #fff !important; }
 
 /* Tab content column — bottom-only bottom padding so the tab bar sits directly under

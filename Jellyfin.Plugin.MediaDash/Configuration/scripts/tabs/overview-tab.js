@@ -819,7 +819,6 @@
                 var openClient = deps.issuesTab && !deps.issuesTab.showingIgnored() ? deps.issuesTab.count() : null;
                 var issueTotal = openClient != null ? openClient : (s.OpenIssueTotal || 0);
                 deps.updateTabBadge('#mdIssueBadge', issueTotal);
-                deps.updateTabBadge('#mdHistoryBadge', s.FailedHistoryTotal || 0);
                 // Detect a just-finished fix run — the server sets s.LastFixRun.FinishedAtUtc on completion.
                 // Every new completion rolls into the page-session accumulators; the alert only fires
                 // ONCE per session so a user who leaves the page open across several scheduled runs

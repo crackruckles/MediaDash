@@ -20,6 +20,16 @@ function element() {
     };
 }
 
+test('History has no notification badge, while Issues and Errors retain theirs', () => {
+    const history = html.match(/<button[^>]*data-tab="history"[^>]*>.*?<\/button>/s);
+    assert.ok(history);
+    assert.doesNotMatch(history[0], /mdBadge|mdHistoryBadge/);
+    assert.match(html, /id="mdIssueBadge"/);
+    assert.match(html, /id="mdErrorBadge"/);
+    assert.doesNotMatch(source('tabs/overview-tab.js'), /mdHistoryBadge/);
+    assert.doesNotMatch(fs.readFileSync(path.join(config, 'styles', 'tabs.css'), 'utf8'), /mdHistoryBadge/);
+});
+
 test('Fix order dialog keeps repairs before filename changes and folder moves, including saved orders', () => {
     const list = { innerHTML: '', attributes: {}, querySelectorAll: () => [], setAttribute(key, value) { this.attributes[key] = value; } };
     const warning = { innerHTML: '', style: {} };
