@@ -55,6 +55,11 @@ public sealed class DiagnosticsTests
     }
 
     [Theory]
+    [InlineData("ScanTask.PlaybackDeferred", "Scheduled scan skipped because of playback.", "Information")]
+    [InlineData("FixTask.PlaybackDeferred", "Queued fixes deferred because of playback.", "Information")]
+    [InlineData("FixTask.LowImpactHint", "Fix run paused because someone started using the server.", "Information")]
+    [InlineData("FixTask.RunTimedOut", "A step timed out during playback.", "Error")]
+    [InlineData("ScanTask.Timeout.Run", "A step timed out during playback.", "Error")]
     [InlineData("LibraryScanHold.Deferred", "Routine hold", "Information")]
     [InlineData("LibraryScanHold", "A Jellyfin library scan that started during a MediaDash run was paused. It runs when MediaDash finishes.", "Information")]
     [InlineData("LibraryScanHold", "Jellyfin's library scan was paused because a MediaDash run started. It runs when MediaDash finishes.", "Information")]

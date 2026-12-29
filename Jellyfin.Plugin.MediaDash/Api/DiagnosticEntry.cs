@@ -12,8 +12,12 @@ public sealed class DiagnosticEntry
     internal const string LegacyHoldRunInProgress = "Jellyfin's library scan was paused because a MediaDash run is in progress. It runs when MediaDash finishes.";
     internal const string PlayabilityUnverifiedSource = "Scanner.Playability.Unverified";
 
+    internal const string ScanPlaybackDeferredSource = "ScanTask.PlaybackDeferred";
+    internal const string FixPlaybackDeferredSource = "FixTask.PlaybackDeferred";
+    internal const string FixLowImpactHintSource = "FixTask.LowImpactHint";
+
     /// <summary>Gets the display severity without changing existing persisted diagnostics.</summary>
-    public string Severity => Source == LibraryDeferredSource
+    public string Severity => Source is LibraryDeferredSource or ScanPlaybackDeferredSource or FixPlaybackDeferredSource or FixLowImpactHintSource
         || (Source == LegacyLibraryHoldSource && Message is LegacyHoldStartedDuringRun or LegacyHoldRunStarted or LegacyHoldRunInProgress)
         ? "Information"
         : Source == PlayabilityUnverifiedSource || (Source == "Scanner.Playability"

@@ -94,7 +94,16 @@
                 var warning = e.Severity === 'Warning';
                 var accent = info ? 'var(--md-text-info)' : warning ? 'var(--md-text-warn)' : 'var(--md-text-danger)';
                 var meta = errorMeta(e.Source);
-                if (info) meta = { title: 'Library scan deferred', icon: 'info' };
+                if (info) {
+                    var infoTitles = {
+                        'LibraryScanHold': 'Library scan deferred',
+                        'LibraryScanHold.Deferred': 'Library scan deferred',
+                        'ScanTask.PlaybackDeferred': 'Scan deferred for playback',
+                        'FixTask.PlaybackDeferred': 'Fix run deferred for playback',
+                        'FixTask.LowImpactHint': 'Fix run paused for playback'
+                    };
+                    meta = { title: infoTitles[e.Source] || meta.title, icon: 'info' };
+                }
                 else if (warning) meta = { title: 'Playability: could not verify file', icon: 'hourglass_empty',
                     hint: 'A timeout alone does not mean the file is damaged. If it keeps happening, try playback in Jellyfin and check whether the media storage is responding slowly.' };
                 else if (e.Source === 'LibraryScanHold.RestartFailed' || e.Source === 'LibraryScanHold') {

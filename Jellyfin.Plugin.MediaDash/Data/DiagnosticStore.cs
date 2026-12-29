@@ -105,8 +105,11 @@ public sealed class DiagnosticStore
         cmd.CommandText = "SELECT COUNT(*) FROM diagnostics";
         if (!includeInformation)
         {
-            cmd.CommandText += " WHERE source <> $deferred AND NOT (source = $legacy AND message IN ($during, $started, $inProgress))";
+            cmd.CommandText += " WHERE source NOT IN ($deferred, $scanPlayback, $fixPlayback, $lowImpact) AND NOT (source = $legacy AND message IN ($during, $started, $inProgress))";
             cmd.Parameters.AddWithValue("$deferred", Api.DiagnosticEntry.LibraryDeferredSource);
+            cmd.Parameters.AddWithValue("$scanPlayback", Api.DiagnosticEntry.ScanPlaybackDeferredSource);
+            cmd.Parameters.AddWithValue("$fixPlayback", Api.DiagnosticEntry.FixPlaybackDeferredSource);
+            cmd.Parameters.AddWithValue("$lowImpact", Api.DiagnosticEntry.FixLowImpactHintSource);
             cmd.Parameters.AddWithValue("$legacy", Api.DiagnosticEntry.LegacyLibraryHoldSource);
             cmd.Parameters.AddWithValue("$during", Api.DiagnosticEntry.LegacyHoldStartedDuringRun);
             cmd.Parameters.AddWithValue("$started", Api.DiagnosticEntry.LegacyHoldRunStarted);

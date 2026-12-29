@@ -74,9 +74,12 @@ public class DiagnosticLifecycleTests : IDisposable
             svc.Record(DiagnosticEntry.LegacyLibraryHoldSource, DiagnosticEntry.LegacyHoldRunStarted);
             svc.Record(DiagnosticEntry.LegacyLibraryHoldSource, "The paused Jellyfin library scan could not be restarted.");
             svc.Record(DiagnosticEntry.PlayabilityUnverifiedSource, "Timeout.");
-            Assert.Equal(4, svc.PersistedCount());
+            svc.Record("ScanTask.PlaybackDeferred", "Previous results are unchanged.");
+            svc.Record("FixTask.PlaybackDeferred", "Remaining fixes are queued.");
+            svc.Record("FixTask.LowImpactHint", "Playback is active.");
+            Assert.Equal(7, svc.PersistedCount());
             Assert.Equal(2, svc.PersistedCount(includeInformation: false));
-            Assert.Equal(2, svc.RecentAll().Count(entry => entry.Severity == "Information"));
+            Assert.Equal(5, svc.RecentAll().Count(entry => entry.Severity == "Information"));
         }
         finally
         {

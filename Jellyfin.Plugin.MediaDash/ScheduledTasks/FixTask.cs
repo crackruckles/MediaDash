@@ -159,6 +159,7 @@ public sealed class FixTask : IScheduledTask
         if (config.PauseDuringPlayback && !isManualRun && IdleCheck.IsServerBusy(_sessionManager))
         {
             _logger.LogInformation("Skipping fix run: someone is watching or was recently active. Queued issues stay queued.");
+            Api.Diagnostics.Record(Api.DiagnosticEntry.FixPlaybackDeferredSource, "The scheduled fix run did not start because someone was watching Jellyfin or had watched recently. Approved fixes are still queued.");
             progress.Report(100);
             return;
         }
@@ -766,6 +767,7 @@ public sealed class FixTask : IScheduledTask
                     else
                     {
                         _logger.LogInformation("Pausing fix run: someone started using the server. Remaining issues stay queued.");
+                        Api.Diagnostics.Record(Api.DiagnosticEntry.FixPlaybackDeferredSource, "The scheduled fix run ended early to give Jellyfin playback priority. Completed fixes are kept and the rest stay queued for the next run.");
                         break;
                     }
                 }
@@ -1288,7 +1290,7 @@ public sealed class FixTask : IScheduledTask
         }
 
         Api.Diagnostics.Record(
-            "FixTask.LowImpactHint",
+            Api.DiagnosticEntry.FixLowImpactHintSource,
             "Fix run paused because someone started using the server. If MediaDash's ffmpeg is making this machine unresponsive (spinning HDDs pinned at 100 %, general lag), turn on Settings → Safety → Low system impact mode. Encodes take longer in exchange but the disk and CPU stay usable for daily work.");
         return true;
     }

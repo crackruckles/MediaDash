@@ -1432,18 +1432,24 @@ test('Library scan holds are information rather than errors and do not raise the
     let badge;
     const entries = [
         { Source: 'LibraryScanHold.Deferred', Severity: 'Information', Message: 'No action is needed.' },
+        { Source: 'ScanTask.PlaybackDeferred', Severity: 'Information', Message: 'Previous results are unchanged.' },
+        { Source: 'FixTask.PlaybackDeferred', Severity: 'Information', Message: 'Remaining fixes are still queued.' },
+        { Source: 'FixTask.LowImpactHint', Severity: 'Information', Message: 'Playback active. Low impact mode is optional.' },
         { Source: 'Scanner.Playability.Unverified', Severity: 'Warning', Message: 'This does not mean the file is damaged.' },
         { Source: 'LibraryScanHold.RestartFailed', Severity: 'Error', Message: 'Run Scan Media Library.' }
     ];
     const tab = context.window.MediaDash.createErrorsTab({
         root: { querySelector: selector => selector === '#mdErrorList' ? list : null },
-        api: route => Promise.resolve(route === 'Errors/Count' ? { Total: 3, AttentionTotal: 2 } : entries),
+        api: route => Promise.resolve(route === 'Errors/Count' ? { Total: 6, AttentionTotal: 2 } : entries),
         strings: {}, errorMeta: source => ({ title: source, icon: 'error' }), updateErrorBadge: count => { badge = count; }
     });
     tab.activate();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(badge, 2);
     assert.match(list.innerHTML, /md-text-info[^]*Information[^]*Library scan deferred/);
+    assert.match(list.innerHTML, /Information<\/span>Scan deferred for playback/);
+    assert.match(list.innerHTML, /Information<\/span>Fix run deferred for playback/);
+    assert.match(list.innerHTML, /Information<\/span>Fix run paused for playback/);
     assert.match(list.innerHTML, /md-text-warn[^]*Warning[^]*Playability: could not verify file/);
     assert.match(list.innerHTML, /md-text-danger[^]*Jellyfin library scan could not restart/);
 });

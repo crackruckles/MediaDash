@@ -104,6 +104,7 @@ public sealed class ScanTask : IScheduledTask
         if (runConfig.PauseDuringPlayback && !bypassIdleCheck && IdleCheck.IsServerBusy(_sessionManager))
         {
             _logger.LogInformation("Skipping scheduled scan: someone is watching or was recently active.");
+            Api.Diagnostics.Record(Api.DiagnosticEntry.ScanPlaybackDeferredSource, "The scheduled scan did not start because someone was watching Jellyfin or had watched recently. Previous scan results are unchanged.");
             progress.Report(100);
             return;
         }
