@@ -606,16 +606,23 @@
             var scanPickSelection = [];
 
             function scanTypeIsOff(entry, config) {
-                // The Settings form reflects unsaved edits too, and requestScan saves those before
-                // the scan starts — so prefer it over the last-saved config when it has a value.
-                var el = view.querySelector('#mdMode' + entry.key);
-                var mode = (el && el.value) ? el.value : (config ? config[entry.mode] : null);
-                return mode === 'Off' || mode === 0;
+                // Until Settings loads, its hidden inputs contain placeholders. Only use
+                // the form for pending edits that requestScan will save before starting.
+                var el = settingsTab.mdSettingsDirty ? view.querySelector('#mdMode' + entry.key) : null;
+                var mode = (el && el.value) ? el.value : config[entry.mode];
+                return String(mode).toLowerCase() === 'off' || String(mode) === '0';
             }
 
             function openScanPicker() {
                 if (overviewTab.busy.scan || (overviewTab.lastStatus && overviewTab.lastStatus.IsScanning)) return;
-                api.configuration(PLUGIN_ID).then(function (c) { renderScanPicker(c); }, function () { renderScanPicker(null); });
+                function unavailable() {
+                    view.querySelector('#mdScanState').textContent = 'Could not load scanner settings. Open the scan menu again to retry.';
+                }
+                api.configuration(PLUGIN_ID).then(function (c) {
+                    if (!c) return unavailable();
+                    if (overviewTab.busy.scan || (overviewTab.lastStatus && overviewTab.lastStatus.IsScanning)) return;
+                    renderScanPicker(c);
+                }, unavailable);
             }
 
             function renderScanPicker(config) {

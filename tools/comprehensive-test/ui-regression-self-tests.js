@@ -503,11 +503,13 @@ test('Scan picker greys out scans switched off in Settings and remembers the las
     const node = sel => nodes[sel] || (nodes[sel] = { style: {}, textContent: '', innerHTML: '', disabled: false, value: '',
         focus() {}, querySelector: () => null });
     let checked = [];
+    let configAvailable = true;
+    node('#mdModeStale').value = 'ManualApprove'; // Default before Settings opens.
     const scans = [];
     const ctx = { esc: s => String(s), PLUGIN_ID: 'x', STR: { types: { Ungrouped: { title: 'Ungrouped media' }, Duplicate: { title: 'Duplicates' } } },
-        settingsTab: { FIX_TYPES: [{ key: 'Duplicate', mode: 'DuplicateFixMode' }, { key: 'Ungrouped', mode: 'UngroupedFixMode' }, { key: 'Stale', mode: 'StaleFixMode' }] },
+        settingsTab: { mdSettingsDirty: false, FIX_TYPES: [{ key: 'Duplicate', mode: 'DuplicateFixMode' }, { key: 'Ungrouped', mode: 'UngroupedFixMode' }, { key: 'Stale', mode: 'StaleFixMode' }] },
         overviewTab: { busy: {}, lastStatus: {} }, requestScan: types => scans.push(types),
-        api: { configuration: () => ({ then: ok => ok({ DuplicateFixMode: 'ManualApprove', UngroupedFixMode: 'ManualApprove', StaleFixMode: 'Off' }) }) },
+        api: { configuration: () => ({ then: (ok, reject) => configAvailable ? ok({ DuplicateFixMode: 'ManualApprove', UngroupedFixMode: 'ManualApprove', StaleFixMode: 0 }) : reject() }) },
         view: { querySelector: node, querySelectorAll: () => checked.map(value => ({ value })) } };
     vm.runInNewContext(code.slice(start, end) + ';this.api_ = { openScanPicker, runPickedScans };', ctx);
     ctx.api_.openScanPicker();
@@ -524,6 +526,18 @@ test('Scan picker greys out scans switched off in Settings and remembers the las
     assert.equal(node('#mdScanPickDialog').style.display, '');
     ctx.api_.openScanPicker();
     assert.match(node('#mdScanPickList').innerHTML, /value="Ungrouped" checked/);
+    ctx.settingsTab.mdSettingsDirty = true;
+    node('#mdModeDuplicate').value = 'Off';
+    ctx.api_.openScanPicker();
+    assert.match(node('#mdScanPickList').innerHTML, /value="Duplicate" disabled/);
+    assert.doesNotMatch(node('#mdScanPickList').innerHTML, /value="Stale" disabled/);
+    ctx.settingsTab.mdSettingsDirty = false;
+    configAvailable = false;
+    node('#mdScanPickDialog').style.display = '';
+    ctx.api_.openScanPicker();
+    assert.equal(node('#mdScanPickDialog').style.display, '');
+    assert.match(node('#mdScanState').textContent, /could not load.*settings/i);
+    configAvailable = true;
     ctx.overviewTab.lastStatus.IsScanning = true;
     node('#mdScanPickDialog').style.display = '';
     ctx.api_.openScanPicker();
