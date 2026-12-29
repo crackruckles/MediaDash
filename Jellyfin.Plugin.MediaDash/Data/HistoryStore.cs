@@ -23,6 +23,8 @@ namespace Jellyfin.Plugin.MediaDash.Data;
 /// </remarks>
 public sealed class HistoryStore
 {
+    internal const int MoveDiagnosticHistoryLimit = 5001;
+
     private readonly MediaDashConnectionFactory _connectionFactory;
 
     /// <summary>Initializes a new instance of the <see cref="HistoryStore"/> class.</summary>
@@ -30,6 +32,32 @@ public sealed class HistoryStore
     public HistoryStore(MediaDashConnectionFactory connectionFactory)
     {
         _connectionFactory = connectionFactory ?? throw new ArgumentNullException(nameof(connectionFactory));
+    }
+
+    // Bounded evidence only; the caller must not infer recovery from a partial window.
+    internal IReadOnlyList<HistoryEntry> GetMoveDiagnosticHistory(DateTime since)
+    {
+        using var connection = _connectionFactory.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT " + HistoryRowReader.ProjectionColumns
+            + " FROM history WHERE type IN ($ungrouped, $misplaced, $manual) AND dry_run = 0"
+            + " AND fixed_at_utc >= $since ORDER BY fixed_at_utc, id LIMIT $limit";
+        cmd.Parameters.AddWithValue("$ungrouped", (int)IssueType.Ungrouped);
+        cmd.Parameters.AddWithValue("$misplaced", (int)IssueType.Misplaced);
+        cmd.Parameters.AddWithValue("$manual", (int)IssueType.ManualMove);
+        cmd.Parameters.AddWithValue("$since", since.Ticks);
+        cmd.Parameters.AddWithValue("$limit", MoveDiagnosticHistoryLimit);
+        using var reader = cmd.ExecuteReader();
+        var result = new List<HistoryEntry>();
+        while (reader.Read())
+        {
+            if (HistoryRowReader.TryRead(reader, "history", out var entry))
+            {
+                result.Add(entry);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Records a fix action in the history.</summary>

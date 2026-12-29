@@ -61,7 +61,7 @@
             // Fingerprint includes persistedTotal + showFull so a state transition (Load older
             // → shows 500; new error trips the count → 501) still triggers a re-render.
             var fingerprint = (errorsShowFull ? 'full:' : 'buf:') + persistedTotal + '|' + errs.map(function (e) {
-                return (e.Source || '') + '|' + (e.AtUtc || '') + '|' + (e.Count || 1) + '|' + (e.LastAtUtc || '');
+                return (e.Source || '') + '|' + (e.AtUtc || '') + '|' + (e.Count || 1) + '|' + (e.LastAtUtc || '') + '|' + (e.Resolved === true);
             }).join(',');
 
             // Count only warnings/errors, including entries outside the visible page.
@@ -90,6 +90,7 @@
             }
 
             var html = errs.map(function (e, i) {
+                var resolved = e.Resolved === true;
                 var info = e.Severity === 'Information';
                 var warning = e.Severity === 'Warning';
                 var accent = info ? 'var(--md-text-info)' : warning ? 'var(--md-text-warn)' : 'var(--md-text-danger)';
@@ -102,7 +103,8 @@
                         'FixTask.PlaybackDeferred': 'Fix run deferred for playback',
                         'FixTask.LowImpactHint': 'Fix run paused for playback'
                     };
-                    meta = { title: infoTitles[e.Source] || meta.title, icon: 'info' };
+                    meta = resolved ? { title: e.Source === 'Move.NativeIndex' ? 'Moved files indexed' : 'Move completed on a later attempt', icon: 'check_circle' }
+                        : { title: infoTitles[e.Source] || meta.title, icon: 'info' };
                 }
                 else if (warning) meta = { title: 'Playability: could not verify file', icon: 'hourglass_empty',
                     hint: 'A timeout alone does not mean the file is damaged. If it keeps happening, try playback in Jellyfin and check whether the media storage is responding slowly.' };
@@ -110,7 +112,7 @@
                     meta = { title: 'Jellyfin library scan could not restart', icon: 'error' };
                 }
                 var severityLabel = info || warning
-                    ? '<span class="fieldDescription" style="margin-right:.45em;color:' + accent + ';">' + (info ? 'Information' : 'Warning') + '</span>'
+                    ? '<span class="fieldDescription" style="margin-right:.45em;color:' + accent + ';">' + (resolved ? 'Resolved' : info ? 'Information' : 'Warning') + '</span>'
                     : '';
                 var countBadge = (e.Count || 1) > 1
                     ? '<span class="mdBadge" style="color:' + accent + ';margin-left:.4em;">×' + e.Count + '</span>'
@@ -142,7 +144,7 @@
                 // warning, the file path in a permission error, etc. Fall back to the source slug in
                 // the collapsed <details> for filing bug reports.
                 var messageBlock = e.Message
-                    ? '<div style="margin-top:.5em;font-size:.9em;white-space:pre-wrap;word-break:break-word;">' + esc(e.Message) + '</div>'
+                    ? '<div style="margin-top:.5em;font-size:.9em;white-space:pre-wrap;word-break:break-word;">' + (resolved ? 'Original message: ' : '') + esc(e.Message) + '</div>'
                     : '';
                 // The plain-language message is always visible above; the deeper explanation
                 // (impact if ignored, technical background) lives inside a collapsed <details>

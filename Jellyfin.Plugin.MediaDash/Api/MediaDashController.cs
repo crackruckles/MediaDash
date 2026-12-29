@@ -2726,7 +2726,9 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<DiagnosticEntry>> GetErrors([FromQuery] bool full = false)
     {
-        return Ok(full ? Diagnostics.RecentAll() : Diagnostics.Recent());
+        var entries = full ? Diagnostics.RecentAll() : Diagnostics.Recent();
+        var resolved = MoveDiagnosticRecovery.FindResolved(entries, _db, _libraryManager);
+        return Ok(entries.Select(entry => resolved.Contains((entry.Source, entry.MessageHash)) ? entry.AsResolved() : entry).ToArray());
     }
 
     /// <summary>
@@ -2738,7 +2740,10 @@ public class MediaDashController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<object> GetErrorsCount()
     {
-        return Ok(new { Total = Diagnostics.PersistedCount(), AttentionTotal = Diagnostics.PersistedCount(includeInformation: false) });
+        var total = Diagnostics.PersistedCount();
+        var attention = Diagnostics.PersistedCount(includeInformation: false);
+        var resolved = attention == 0 ? 0 : MoveDiagnosticRecovery.FindResolved(Diagnostics.RecentAll(), _db, _libraryManager).Count;
+        return Ok(new { Total = total, AttentionTotal = Math.Max(0, attention - resolved) });
     }
 
     /// <summary>

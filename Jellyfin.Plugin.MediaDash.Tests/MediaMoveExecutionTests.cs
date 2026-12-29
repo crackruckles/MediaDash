@@ -81,6 +81,66 @@ public sealed class MediaMoveExecutionTests : IDisposable
     private string Movies => Path.Combine(_root, "movies");
     private string Tv => Path.Combine(_root, "tv");
 
+
+    [Fact]
+    public async Task ErrorsTabKeepsMoveRefusalButStopsCountingItAfterVerifiedIndex()
+    {
+        const string message = "Not moved: an approved file changed.";
+        var issue = await Approve();
+        var destination = MediaMovePlan.ReadIssue(issue)!.Entries[0].Destination;
+        var oldDiagnostics = Plugin.AttachedDiagnosticService;
+        try
+        {
+            var diagnostics = new Api.DiagnosticService();
+            diagnostics.Attach(_db.Diagnostics);
+            diagnostics.Record("MediaMove.Refused", message);
+            diagnostics.Record("LibraryScanHold.RestartFailed", "Native scan restart failed.");
+            _db.History.AddHistory(new HistoryEntry
+            {
+                Type = issue.Type, IssueId = issue.Id, Path = issue.Path, Action = message,
+                Success = false, FixedAtUtc = DateTime.UtcNow
+            });
+
+            var controller = new Api.MediaDashController(_db, _db.Issues, _db.History, null!, null!, null!,
+                _manager, null!, [], [], null!, _guard, new RunState(), null!, null!, _protection);
+            int Attention()
+            {
+                var result = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(controller.GetErrorsCount().Result);
+                return System.Text.Json.JsonSerializer.SerializeToElement(result.Value).GetProperty("AttentionTotal").GetInt32();
+            }
+
+            Assert.Equal(2, Attention());
+            var move = await _service.ExecuteAsync(issue, null, CancellationToken.None);
+            Assert.True(move.Success, move.Message);
+            Assert.NotNull(move.MoveOperationId);
+            _db.History.AddHistory(new HistoryEntry
+            {
+                Type = issue.Type, IssueId = issue.Id, Path = issue.Path, Action = move.Message,
+                Success = true, MoveOperationId = move.MoveOperationId, FixedAtUtc = DateTime.UtcNow
+            });
+
+            Assert.Equal(2, Attention()); // Moved on disk, not indexed yet.
+            _items.Single().Path = destination;
+            Assert.Equal(1, Attention());
+            foreach (var full in new[] { false, true })
+            {
+                var result = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(controller.GetErrors(full).Result);
+                var entries = Assert.IsType<Api.DiagnosticEntry[]>(result.Value);
+                var resolved = Assert.Single(entries, entry => entry.Source == "MediaMove.Refused");
+                Assert.True(resolved.Resolved);
+                Assert.Equal(message, resolved.Message);
+                Assert.Equal("Information", resolved.Severity);
+            }
+
+            Assert.False(Assert.Single(diagnostics.Recent(), entry => entry.Source == "MediaMove.Refused").Resolved);
+            Assert.Equal(2, _db.Diagnostics.CountDiagnostics());
+        }
+        finally
+        {
+            Plugin.AttachedDiagnosticService = oldDiagnostics;
+        }
+    }
+
     [Fact]
     public void SameFilesystemCompatibilityMoveKeepsAnOpenWritersBytesAccessibleAtDestination()
     {

@@ -1502,3 +1502,26 @@ test('Recycle Bin Open location uses the same row styling as Restore', () => {
         assert.ok(selectors.includes(restoreSelector.replace('.mdBinRestore', '.mdBinLocation')), restoreSelector);
     }
 });
+
+test('Errors tab updates a retained move entry when the same event becomes resolved', async () => {
+    const list = { innerHTML: '', attrs: {}, getAttribute(key) { return this.attrs[key]; }, setAttribute(key, value) { this.attrs[key] = value; }, querySelectorAll: () => [] };
+    const context = { window: { MediaDash: { esc: String } } };
+    vm.runInNewContext(source('tabs/errors-tab.js'), context);
+    let badge;
+    const entry = { Source: 'MediaMove.Refused', Severity: 'Error', Count: 1, AtUtc: '2026-12-29T07:00:00Z', Message: 'File changed after approval.' };
+    const tab = context.window.MediaDash.createErrorsTab({
+        root: { querySelector: selector => selector === '#mdErrorList' ? list : null },
+        api: route => Promise.resolve(route === 'Errors/Count' ? { Total: 1, AttentionTotal: entry.Resolved ? 0 : 1 } : [entry]),
+        strings: {}, errorMeta: source => ({ title: source, icon: 'error' }), updateErrorBadge: count => { badge = count; }
+    });
+    tab.activate();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(badge, 1);
+    assert.doesNotMatch(list.innerHTML, /Move completed on a later attempt/);
+    Object.assign(entry, { Resolved: true, Severity: 'Information' });
+    tab.activate();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(badge, 0);
+    assert.match(list.innerHTML, /Resolved<\/span>Move completed on a later attempt/);
+    assert.match(list.innerHTML, /Original message: File changed after approval/);
+});
