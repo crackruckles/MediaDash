@@ -1513,8 +1513,7 @@
                     });
 
                     view.querySelector('#mdBinRefresh').addEventListener('click', function () {
-                        recycleTab.refreshInfo();
-                        recycleTab.refreshList();
+                        recycleTab.activate();
                     });
 
                     view.querySelector('#mdPostUpgradeRun').addEventListener('click', function () {
@@ -1936,6 +1935,8 @@
                 }
 
                 refresh();
+                // Jellyfin can reopen the same dashboard with Recycle Bin still selected.
+                if (recycleTab && view.querySelector('.mdTab.mdTabActive[data-tab="recycle"]')) recycleTab.activate();
                 // Render the library breakdown once on init since Overview is the default tab. From
                 // then on it only re-renders when the user re-opens the Overview tab (see showTab).
                 overviewTab.renderLibraryBreakdown();

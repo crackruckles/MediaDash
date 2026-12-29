@@ -144,3 +144,58 @@ test('Recovery controls still work after leaving and reopening the same page', a
     e.node('#mdBinRestoreAll').handlers.click(); await settled();
     assert.equal(e.restored.length, 1);
 });
+
+// Jellyfin keeps the same dashboard DOM when navigating away and back.
+test('Reopening the dashboard with Recycle Bin selected reloads all bin data', async () => {
+    const items = [{ BinPath: '/bin/old', FileName: 'old-backup' }];
+    const e = environment(items);
+    const code = fs.readFileSync(path.join(__dirname, '../../Jellyfin.Plugin.MediaDash/Configuration/scripts/page-controller.js'), 'utf8');
+    const start = code.lastIndexOf('\n                refresh();');
+    const end = code.indexOf("\n            document.querySelector('#MediaDashConfigPage').addEventListener('pagehide'", start);
+    assert.ok(start >= 0 && end > start);
+    const finishInit = code.slice(start, end).trim().replace(/\}$/, '');
+    let selected = 'recycle';
+    const context = {
+        view: { querySelector: selector => selector === '.mdTab.mdTabActive[data-tab="recycle"]' && selected === 'recycle' ? {} : null },
+        recycleTab: e.tab, refresh() {}, overviewTab: { renderLibraryBreakdown() {}, activateOverview() {} }
+    };
+    e.tab.activate();
+    await settled();
+    e.leave();
+    items[0] = { BinPath: '/bin/new', FileName: 'new-backup' };
+    e.requests.length = 0;
+    vm.runInNewContext(finishInit, context);
+    await settled();
+    assert.deepEqual(e.requests, ['RecycleBin', 'RecycleBin/Items', 'RecycleBin/OtherBins']);
+    assert.match(e.node('#mdBinList').innerHTML, /new-backup/);
+    assert.doesNotMatch(e.node('#mdBinList').innerHTML, /old-backup/);
+    selected = 'overview';
+    e.requests.length = 0;
+    vm.runInNewContext(finishInit, context);
+    assert.deepEqual(e.requests, []);
+});
+
+test('Selecting Recycle Bin again fetches a fresh list, totals and other locations', async () => {
+    const items = [{ BinPath: '/bin/first', FileName: 'first-backup' }];
+    const e = environment(items);
+    const code = fs.readFileSync(path.join(__dirname, '../../Jellyfin.Plugin.MediaDash/Configuration/scripts/page-controller.js'), 'utf8');
+    const start = code.indexOf('function showTab(name)');
+    const end = code.indexOf('\n            }', start);
+    assert.ok(start >= 0 && end > start);
+    const context = {
+        view: { querySelector: e.node, querySelectorAll: () => [] },
+        recycleTab: e.tab, errorsTab: null
+    };
+    vm.runInNewContext(code.slice(start, end + '\n            }'.length), context);
+    context.showTab('recycle');
+    await settled();
+    assert.match(e.node('#mdBinList').innerHTML, /first-backup/);
+    context.showTab('errors');
+    items[0] = { BinPath: '/bin/second', FileName: 'second-backup' };
+    e.requests.length = 0;
+    context.showTab('recycle');
+    await settled();
+    assert.deepEqual(e.requests, ['RecycleBin', 'RecycleBin/Items', 'RecycleBin/OtherBins']);
+    assert.match(e.node('#mdBinList').innerHTML, /second-backup/);
+    assert.doesNotMatch(e.node('#mdBinList').innerHTML, /first-backup/);
+});
