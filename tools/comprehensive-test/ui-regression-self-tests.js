@@ -726,6 +726,25 @@ test('Scan progress advances within a long scanner while retaining the completed
     assert.equal(e.node('#mdProgressFill').style.width, '50%');
 });
 
+test('Refreshing during a fix shows the server progress, not zero from a new queue baseline', () => {
+    const before = overviewEnvironment();
+    const initial = { IsFixing: true, FixProgress: 3, PendingFixCount: 200 };
+    const running = { IsFixing: true, FixProgress: 21.67, PendingFixCount: 159, CurrentOperationProgress: 0.46 };
+    before.tab.renderStatus(initial, true);
+    before.tab.renderStatus(running, true);
+    const reloaded = overviewEnvironment();
+    reloaded.tab.renderStatus(running, true);
+    const label = reloaded.node('#mdScanState').textContent;
+    assert.match(label, /22%/);
+    assert.match(label, /159 queued/);
+    assert.match(label, /this file 46%/);
+    assert.equal(label, before.node('#mdScanState').textContent);
+    assert.equal(reloaded.node('#mdProgressFill').style.width, '22%');
+    reloaded.tab.renderStatus({ IsFixing: true, FixProgress: null, PendingFixCount: 159 }, true);
+    assert.doesNotMatch(reloaded.node('#mdScanState').textContent, /0%/);
+    assert.equal(reloaded.node('#mdProgressWrap').style.display, 'none');
+});
+
 test('Grouping file activity stays visible while the overall scanner percentage is unchanged', () => {
     const e = overviewEnvironment();
     const status = { IsScanning: true, ScanProgress: 15, CurrentActivity: '/tv/Show/episode.mkv' };

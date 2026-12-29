@@ -90,6 +90,8 @@
         enterSeasonPrompt: 'Which season is this episode in? Enter 0 for specials.',
         enterSeasonInvalid: 'Enter a season number such as 4, or 0 for specials.',
         stopScanLabel: 'Stop scanning',
+        fixRunningUnknown: 'Applying fixes…',
+        fixQueuedCount: '{0} queued',
         fixRunning: 'Applying fixes… {0}%',
         fixStarting: 'Starting fix run…',
         fixStartFailed: 'Could not start fixes.',

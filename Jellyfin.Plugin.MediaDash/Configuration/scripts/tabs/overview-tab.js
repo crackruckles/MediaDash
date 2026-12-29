@@ -98,15 +98,6 @@
 
             var fixAlertShown = false;
 
-            // Progress-run start markers. `fixPendingBase` snapshots the fix queue depth at run
-            // start so the fix status can render "5 / 20 items left" instead of an ETA — users
-            // found the elapsed-time projection unhelpful when a single Blu-ray transcode
-            // dominated the wall time. The scan run uses server-provided ScanScannersDone /
-            // ScanScannersTotal directly (no client capture needed) since those numbers are
-            // published from the scan-task main loop. Both fields cleared when the run ends.
-            var progressStart = { fixPendingBase: 0 };
-
-
             function pctColor(p) {
                 return p >= 90 ? '#ef4444' : p >= 70 ? '#f59e0b' : '#00a4dc';
             }
@@ -920,34 +911,17 @@
                     deps.schedulePoll();
                 } else if (s.IsFixing) {
                     busy.fix = true;
-                    var fixPct = s.FixProgress || 0;
+                    // Jellyfin owns the running percentage. A reloaded tab sees the same progress.
+                    var fixPct = Number.isFinite(s.FixProgress) ? Math.round(Math.min(100, Math.max(0, s.FixProgress))) : null;
                     var remaining = s.PendingFixCount || 0;
-                    // Snapshot the queue depth on the first poll we see a real remaining count so
-                    // the ratio has a stable denominator. If new issues get auto-queued mid-run,
-                    // bump the denominator so we never show "22 / 20 left".
-                    if (!progressStart.fixPendingBase && remaining > 0) {
-                        progressStart.fixPendingBase = remaining;
-                    } else if (remaining > progressStart.fixPendingBase) {
-                        progressStart.fixPendingBase = remaining;
-                    }
-                    // Both the percent text and the progress bar derive from the same items ratio
-                    // as the "N / M items left" caption so the whole progress cluster tells one
-                    // story. Falls back to the server's FixProgress on the very first poll before
-                    // a denominator is captured, so the bar isn't stuck at 0% for the first tick.
-                    var itemsDone = Math.max(0, progressStart.fixPendingBase - remaining);
-                    var itemsPct = progressStart.fixPendingBase > 0
-                        ? Math.round(itemsDone / progressStart.fixPendingBase * 100)
-                        : Math.round(fixPct);
-                    var itemsPart = progressStart.fixPendingBase > 0
-                        ? ' · ' + remaining + ' / ' + progressStart.fixPendingBase + ' items left'
-                        : (remaining > 0 ? ' · ' + remaining + ' item' + (remaining === 1 ? '' : 's') + ' left' : '');
+                    var itemsPart = remaining > 0 ? ' · ' + deps.fmt(deps.STR.fixQueuedCount, remaining) : '';
                     // Per-file % (fraction 0..1) from ffmpeg -progress. Only shown when the current
                     // fixer is actually reporting it; cheap fixers (delete, rename, tag write) omit it.
                     var opPart = (typeof s.CurrentOperationProgress === 'number')
                         ? ' · this file ' + Math.round(s.CurrentOperationProgress * 100) + '%'
                         : '';
-                    state.textContent = deps.fmt(deps.STR.fixRunning, itemsPct) + itemsPart + opPart;
-                    setProgress(true, itemsPct);
+                    state.textContent = (fixPct === null ? deps.STR.fixRunningUnknown : deps.fmt(deps.STR.fixRunning, fixPct)) + itemsPart + opPart;
+                    setProgress(fixPct !== null, fixPct);
                     deps.schedulePoll();
                 } else if (busy.scan) {
                     busy.scan = false;
@@ -955,7 +929,6 @@
                     state.textContent = deps.fmt(deps.STR.scanDone, s.OpenIssueTotal);
                 } else if (busy.fix) {
                     busy.fix = false;
-                    progressStart.fixPendingBase = 0;
                     setProgress(false);
                     state.textContent = curr && curr.FinishedAtUtc !== prevFinishedAt && curr.NoWorkReason
                         ? (curr.NoWorkReason === s.FixPauseReason ? localizedPause(s.FixPauseText, curr.NoWorkReason) : curr.NoWorkReason)
