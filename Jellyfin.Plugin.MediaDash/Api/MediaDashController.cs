@@ -1572,6 +1572,15 @@ public class MediaDashController : ControllerBase
     public async Task<ActionResult<LibraryAccessResult>> CheckRecycleBinAccess(CancellationToken cancellationToken = default)
         => Ok(await LibraryStorageDiagnostics.ReadAsync("Recycle bin", _recycleBin.GetEffectiveRoot(), cancellationToken).ConfigureAwait(false));
 
+    /// <summary>Tests read and write access to the current recycle bin without modifying its contents.</summary>
+    /// <param name="cancellationToken">Request cancellation.</param>
+    /// <returns>Observed read and write results for the server-selected recycle folder.</returns>
+    [HttpPost("RecycleBinAccessCheck")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<LibraryAccessResult>> VerifyRecycleBinAccess(CancellationToken cancellationToken = default)
+        => Ok(await LibraryStorageDiagnostics.VerifySelectedRootAsync(
+            "Recycle bin", _recycleBin.GetEffectiveRoot(), _db.FallbackPath is null, cancellationToken, isRecycleBin: true).ConfigureAwait(false));
+
     /// <summary>Verifies write primitives only in an administrator-prepared disposable scratch folder.</summary>
     /// <param name="path">An exact configured library or recycle root.</param>
     /// <param name="cancellationToken">Request cancellation.</param>

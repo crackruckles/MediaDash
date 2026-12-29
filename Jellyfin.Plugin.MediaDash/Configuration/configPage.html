@@ -1134,8 +1134,8 @@
                                 </div>
                             </div>
                             <div style="margin-top:1em;display:flex;align-items:center;gap:.8em;flex-wrap:wrap;">
-                                <button is="emby-button" type="button" id="mdBinAccessTest" class="raised mdActionBtn" title="Probe the currently-configured recycle bin path for read + write access. Creates the folder if missing."><span class="material-icons">verified_user</span><span>Test read / write access</span></button>
-                                <div id="mdBinAccessResults" class="fieldDescription" style="flex:1;min-width:16em;"></div>
+                                <button is="emby-button" type="button" id="mdBinAccessTest" class="raised mdActionBtn" title="Test read and write access to the current recycle bin with a temporary file. Existing files are not changed."><span class="material-icons">verified_user</span><span>Test read / write access</span></button>
+                                <div id="mdBinAccessResults" role="status" class="fieldDescription" style="flex:1;min-width:16em;"></div>
                             </div>
                             <div id="mdBinDiskWarn" style="display:none;margin-top:1em;padding:.75em 1em;background:rgba(220,38,38,.08);border:1px solid #dc2626;border-radius:6px;color:var(--md-text-danger-pale);font-size:13px;line-height:1.5;"></div>
                         </section>

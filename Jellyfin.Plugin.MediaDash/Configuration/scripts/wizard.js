@@ -659,57 +659,20 @@
                     });
                 });
 
-                function accessLabel(r) {
-                    if (!r.CanRead) return 'Cannot read';
-                    if (r.WriteState === 'ReadOnly') return 'Read-only: scan only';
-                    if (r.WriteState === 'VerifiedScratchOnly') return 'Scratch write/rename verified';
-                    if (r.WriteState === 'ProbeFailed') return 'Scratch write test failed';
-                    return 'Readable; writes not verified';
-                }
-
-                function renderAccess(resultsEl, results) {
-                    resultsEl.replaceChildren();
-                    if (!results.length) {
-                        resultsEl.textContent = 'No libraries are configured.';
-                        return;
-                    }
-                    results.forEach(function (r) {
-                        var row = document.createElement('div');
-                        row.className = 'fieldDescription';
-                        var message = document.createElement('span');
-                        var set = function (v) {
-                            message.textContent = v.Name + ' (' + v.Path + '): ' + accessLabel(v) + (v.Error ? '. ' + v.Error : '');
-                        };
-                        set(r);
-                        row.appendChild(message);
-                        if (r.CanRead && r.WriteState !== 'ReadOnly') {
-                            var verify = document.createElement('button');
-                            verify.type = 'button';
-                            verify.className = 'raised';
-                            verify.textContent = 'Test disposable scratch folder';
-                            verify.title = 'Optional: prepare a .mediadash-access-probe directory containing a .ignore file inside this location; only that folder is used.';
-                            verify.addEventListener('click', function () {
-                                verify.disabled = true;
-                                deps.api.ajax({ type: 'POST', url: ApiClient.getUrl('MediaDash/LibraryAccessCheck/VerifyWrite?path=' + encodeURIComponent(r.Path)), dataType: 'json' }).then(set, function () {
-                                    message.textContent = 'Scratch test unavailable. Nothing was authorised for library writes.';
-                                }).finally(function () { verify.disabled = false; });
-                            });
-                            row.appendChild(verify);
-                        }
-                        resultsEl.appendChild(row);
-                    });
-                }
-
-                function bindRecycleAccess(buttonId, resultId, endpoint) {
+                function bindRecycleAccess(buttonId, resultId) {
                     var btn = deps.view.querySelector(buttonId);
                     var result = deps.view.querySelector(resultId);
                     if (!btn || !result) return;
                     btn.addEventListener('click', function () {
                         btn.disabled = true;
                         result.style.display = 'block';
-                        result.textContent = 'Checking folder access without writing.';
-                        deps.api(endpoint).then(function (response) {
-                            renderAccess(result, [response]);
+                        result.textContent = 'Checking read and write access.';
+                        deps.api.ajax({
+                            type: 'POST',
+                            url: ApiClient.getUrl('MediaDash/RecycleBinAccessCheck'),
+                            dataType: 'json'
+                        }).then(function (r) {
+                            result.textContent = r.Name + ' (' + r.Path + '): ' + readWriteLabel(r) + (r.Error ? '. ' + r.Error : '');
                         }, function () {
                             result.textContent = 'Access check failed to run.';
                         }).finally(function () { btn.disabled = false; });
@@ -767,7 +730,7 @@
                 }
                 bindLibraryAccess('#mdWizCheckAccess', '#mdWizAccessResults', '#mdWizLibraries .mdWizLib', false);
                 bindLibraryAccess('#mdLibAccessTest', '#mdLibAccessSummary', '#mdLibraries .mdLib', true);
-                bindRecycleAccess('#mdBinAccessTest', '#mdBinAccessResults', 'RecycleBinAccessCheck');
+                bindRecycleAccess('#mdBinAccessTest', '#mdBinAccessResults');
             }
         return {
             get WIZ_STEP_LABELS() { return WIZ_STEP_LABELS; },

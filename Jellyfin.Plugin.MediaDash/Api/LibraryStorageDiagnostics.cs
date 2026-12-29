@@ -129,7 +129,7 @@ internal static class LibraryStorageDiagnostics
     }
 
     internal static async Task<LibraryAccessResult> VerifySelectedRootAsync(
-        string name, string root, bool allowWrite, CancellationToken cancellationToken)
+        string name, string root, bool allowWrite, CancellationToken cancellationToken, bool isRecycleBin = false)
     {
         var result = await ReadAsync(name, root, cancellationToken).ConfigureAwait(false);
         if (!result.CanRead)
@@ -146,8 +146,10 @@ internal static class LibraryStorageDiagnostics
         var before = await LibraryMountContinuity.ProbeAsync(root, cancellationToken).ConfigureAwait(false);
         if (!allowWrite || !Path.IsPathFullyQualified(root) || before.State != LibraryMountContinuity.StorageState.Ready
             || !before.Directory
-            || Scanners.SystemFolderFilter.IsInsideSystemEntry(root)
-            || Scanners.SystemFolderFilter.IsInsideDisposableEntry(root))
+            // A configured recycle bin may be dot-prefixed; known NAS/system folders are never probed.
+            || (isRecycleBin
+                ? Scanners.SystemFolderFilter.IsInsideKnownSystemEntry(root, [])
+                : Scanners.SystemFolderFilter.IsInsideSystemEntry(root)))
         {
             result.Error = "Write access was not verified because this location could not be safely tested.";
             return result;

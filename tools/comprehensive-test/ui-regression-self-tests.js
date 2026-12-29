@@ -1391,7 +1391,7 @@ test('Recycle bin bulk restore buttons share the refresh pill styling', () => {
 
 test('Settings checks selected library permissions in one request and shows pass or fail', async () => {
     const js = source('wizard.js');
-    const start = js.indexOf('function accessLabel(');
+    const start = js.indexOf('function bindRecycleAccess(');
     assert.ok(start >= 0);
     const nodes = new Map();
     function node(key) {
@@ -1452,4 +1452,42 @@ test('Library scan holds are information rather than errors and do not raise the
     assert.match(list.innerHTML, /Information<\/span>Fix run paused for playback/);
     assert.match(list.innerHTML, /md-text-warn[^]*Warning[^]*Playability: could not verify file/);
     assert.match(list.innerHTML, /md-text-danger[^]*Jellyfin library scan could not restart/);
+});
+
+test('Recycle Bin settings runs one read/write check and reports the result without another button', async () => {
+    const js = source('wizard.js');
+    const start = js.indexOf('function bindRecycleAccess(');
+    const binding = js.indexOf("bindRecycleAccess('#mdBinAccessTest", start);
+    assert.ok(start >= 0 && binding > start);
+    const nodes = new Map();
+    const node = key => {
+        if (!nodes.has(key)) nodes.set(key, Object.assign(element(), { style: {}, children: [], disabled: false, textContent: '',
+            replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } }));
+        return nodes.get(key);
+    };
+    const requests = [];
+    let writable = true;
+    const response = () => ({ Name: 'Recycle bin', Path: '/media/.mediadash-recycle', CanRead: true, CanWrite: writable,
+        Error: writable ? null : 'Permission denied' });
+    const api = Object.assign(endpoint => { requests.push({ type: 'GET', url: endpoint }); return Promise.resolve(response()); },
+        { ajax(request) { requests.push(request); return Promise.resolve(response()); } });
+    vm.runInNewContext(js.slice(start, js.indexOf(';', binding) + 1), {
+        ApiClient: { getUrl: String }, document: { createElement: type => Object.assign(node('element:' + type), { type }) },
+        deps: { view: { querySelector: node }, api }
+    });
+    const button = node('#mdBinAccessTest'), result = node('#mdBinAccessResults');
+    button.fire('click');
+    assert.equal(button.disabled, true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].type, 'POST');
+    assert.equal(requests[0].url, 'MediaDash/RecycleBinAccessCheck');
+    assert.match(result.textContent, /Read PASS \/ Write PASS/);
+    assert.equal(result.children.length, 0);
+    assert.equal(button.disabled, false);
+    writable = false;
+    button.fire('click');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.length, 2);
+    assert.match(result.textContent, /Read PASS \/ Write FAIL.*Permission denied/);
 });
