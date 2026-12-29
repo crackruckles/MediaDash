@@ -101,3 +101,12 @@ test('Diagnostics is placed next to Errors with its toggle inside Maintenance', 
     const maintenance = html.slice(html.indexOf('id="mdSet-maintenance"'), html.indexOf('<div class="mdSetSave">'));
     assert.match(maintenance, /id="mdDiagnosticsEnabled"/);
 });
+
+test('Diagnostics distinguishes full and targeted scans without guessing for older runs', async () => {
+    for (const [ScanScope, expected] of [['Targeted', 'Targeted scan'], ['Full', 'Full scan'], [undefined, 'Scan scope not recorded']]) {
+        const e = environment(() => Promise.resolve({ Scan: { ScanScope, Outcome: 'Completed', StartedAtUtc: '2026-11-20T00:00:00Z' } }));
+        e.tab.setEnabled(true);
+        await e.tab.activate();
+        assert.ok(e.node('#mdDiagnosticsData').innerHTML.includes(expected), expected);
+    }
+});

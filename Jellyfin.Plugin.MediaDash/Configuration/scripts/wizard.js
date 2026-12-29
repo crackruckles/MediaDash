@@ -700,7 +700,7 @@
                     });
                 }
 
-                function bindAccess(buttonId, resultId, endpoint, many) {
+                function bindRecycleAccess(buttonId, resultId, endpoint) {
                     var btn = deps.view.querySelector(buttonId);
                     var result = deps.view.querySelector(resultId);
                     if (!btn || !result) return;
@@ -709,33 +709,38 @@
                         result.style.display = 'block';
                         result.textContent = 'Checking folder access without writing.';
                         deps.api(endpoint).then(function (response) {
-                            renderAccess(result, many ? response : [response]);
-                            if (buttonId === '#mdLibAccessTest') {
-                                deps.view.querySelectorAll('.mdLibAccessSlot').forEach(function (slot) {
-                                    var matching = response.filter(function (r) { return r.Name === slot.getAttribute('data-lib'); });
-                                    slot.textContent = matching.map(accessLabel).join('; ');
-                                });
-                            }
+                            renderAccess(result, [response]);
                         }, function () {
                             result.textContent = 'Access check failed to run.';
                         }).finally(function () { btn.disabled = false; });
                     });
                 }
 
-                var wizardAccess = deps.view.querySelector('#mdWizCheckAccess');
-                var wizardAccessResults = deps.view.querySelector('#mdWizAccessResults');
-                if (wizardAccess && wizardAccessResults) {
-                    wizardAccess.addEventListener('click', function () {
-                        var ids = Array.from(deps.view.querySelectorAll('#mdWizLibraries .mdWizLib:checked'), function (input) {
-                            return input.getAttribute('data-id');
-                        }).filter(Boolean);
-                        wizardAccessResults.style.display = 'block';
+                function readWriteLabel(r) {
+                    return 'Read ' + (r.CanRead ? 'PASS' : 'FAIL') + ' / Write ' + (r.CanWrite ? 'PASS' : 'FAIL');
+                }
+
+                function bindLibraryAccess(buttonId, resultId, selector, useAllWhenEmpty) {
+                    var btn = deps.view.querySelector(buttonId);
+                    var result = deps.view.querySelector(resultId);
+                    if (!btn || !result) return;
+                    btn.addEventListener('click', function () {
+                        function selectedIds(query) {
+                            return Array.from(deps.view.querySelectorAll(query), function (input) {
+                                return input.getAttribute('data-id');
+                            }).filter(Boolean);
+                        }
+                        var ids = selectedIds(selector + ':checked');
+                        if (!ids.length && useAllWhenEmpty) ids = selectedIds(selector);
+                        var slots = useAllWhenEmpty ? deps.view.querySelectorAll('.mdLibAccessSlot') : [];
+                        Array.from(slots).forEach(function (slot) { slot.textContent = ''; });
+                        result.style.display = 'block';
                         if (!ids.length) {
-                            wizardAccessResults.textContent = 'Select at least one library to check.';
+                            result.textContent = useAllWhenEmpty ? 'No libraries are available to check.' : 'Select at least one library to check.';
                             return;
                         }
-                        wizardAccess.disabled = true;
-                        wizardAccessResults.textContent = 'Checking read and write access for the selected libraries…';
+                        btn.disabled = true;
+                        result.textContent = 'Checking read and write access.';
                         deps.api.ajax({
                             type: 'POST',
                             url: ApiClient.getUrl('MediaDash/LibraryAccessCheck/Selected'),
@@ -743,24 +748,26 @@
                             data: JSON.stringify(ids),
                             dataType: 'json'
                         }).then(function (rows) {
-                            wizardAccessResults.replaceChildren();
-                            if (!rows.length) {
-                                wizardAccessResults.textContent = 'No configured folders to check in the selected libraries.';
-                            }
+                            result.replaceChildren();
+                            if (!rows.length) result.textContent = 'No configured folders to check in the selected libraries.';
                             rows.forEach(function (r) {
                                 var row = document.createElement('div');
                                 row.className = 'fieldDescription';
-                                row.textContent = r.Name + ' (' + r.Path + '): Read ' + (r.CanRead ? 'PASS' : 'FAIL')
-                                    + ' · Write ' + (r.CanWrite ? 'PASS' : 'FAIL') + (r.Error ? '. ' + r.Error : '');
-                                wizardAccessResults.appendChild(row);
+                                row.textContent = r.Name + ' (' + r.Path + '): ' + readWriteLabel(r) + (r.Error ? '. ' + r.Error : '');
+                                result.appendChild(row);
+                            });
+                            Array.from(slots).forEach(function (slot) {
+                                var matching = rows.filter(function (r) { return r.Name === slot.getAttribute('data-lib'); });
+                                slot.textContent = matching.map(readWriteLabel).join('; ');
                             });
                         }, function () {
-                            wizardAccessResults.textContent = 'Access check failed to run. Recheck the library selection and try again.';
-                        }).finally(function () { wizardAccess.disabled = false; });
+                            result.textContent = 'Access check failed to run. Recheck the library selection and try again.';
+                        }).finally(function () { btn.disabled = false; });
                     });
                 }
-                bindAccess('#mdLibAccessTest', '#mdLibAccessSummary', 'LibraryAccessCheck', true);
-                bindAccess('#mdBinAccessTest', '#mdBinAccessResults', 'RecycleBinAccessCheck', false);
+                bindLibraryAccess('#mdWizCheckAccess', '#mdWizAccessResults', '#mdWizLibraries .mdWizLib', false);
+                bindLibraryAccess('#mdLibAccessTest', '#mdLibAccessSummary', '#mdLibraries .mdLib', true);
+                bindRecycleAccess('#mdBinAccessTest', '#mdBinAccessResults', 'RecycleBinAccessCheck');
             }
         return {
             get WIZ_STEP_LABELS() { return WIZ_STEP_LABELS; },

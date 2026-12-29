@@ -126,7 +126,8 @@ public sealed class ScanTask : IScheduledTask
             return;
         }
 
-        using var scanRecording = RunDiagnosticsRecording.Start(_db, _logger, runConfig.DiagnosticsEnabled);
+        var scanScope = typeFilter is { Count: > 0 } ? "Targeted" : "Full";
+        using var scanRecording = RunDiagnosticsRecording.Start(_db, _logger, runConfig.DiagnosticsEnabled, scanScope: scanScope);
         using var diagnostics = RunDiagnostics.Start(_logger, "scan", "ScanTask");
         // See FixTask: Jellyfin's library scan waits for MediaDash rather than the other way round.
         using var libraryScanHold = JellyfinLibraryScanHold.Acquire(_taskManager, _logger, cancelRunning: bypassIdleCheck);
@@ -400,6 +401,7 @@ public sealed class ScanTask : IScheduledTask
         // and FailedTranscode) is skipped whenever the primary type is Off — silently disabling
         // the secondary feature.
         var scanners = _scanners.Where(s => AnyProducedTypeEnabled(s, runConfig)).ToList();
+        var enabledScannerCount = scanners.Count;
 
         // Targeted-rescan filter (issue #64). ConfigChangeRescanner arms this via RunState so a
         // single-setting edit only re-runs the scanner(s) that read that setting, not the whole
@@ -413,7 +415,7 @@ public sealed class ScanTask : IScheduledTask
         }
 
         _logger.LogInformation("MediaDash scan phase {Phase}: {ElapsedMilliseconds} ms; {ItemCount} items.", "Preparation", materialization.Elapsed.TotalMilliseconds, items.Count);
-        _logger.LogInformation("MediaDash scan starting: {ItemCount} items, {ScannerCount} scanners ({SkippedCount} skipped as Off)", items.Count, scanners.Count, _scanners.Count() - scanners.Count);
+        _logger.LogInformation("MediaDash scan starting: {ItemCount} items, {ScannerCount} scanners ({OffCount} off, {OutOfScopeCount} outside scan scope)", items.Count, scanners.Count, _scanners.Count() - enabledScannerCount, enabledScannerCount - scanners.Count);
         // Publish the run counts so the dashboard can render "N / M scanners done" alongside the
         // progress bar (same shape as fix runs' "N / M items left"). Cleared to null in the finally
         // below so the caption doesn't linger after the run finishes.

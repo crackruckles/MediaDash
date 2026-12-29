@@ -1023,8 +1023,8 @@
                             </h2>
                             <div id="mdLibraries"></div>
                             <div style="margin-top:1em;display:flex;align-items:center;gap:.8em;flex-wrap:wrap;">
-                                <button is="emby-button" type="button" id="mdLibAccessTest" class="raised mdActionBtn" title="Probe each configured library folder for read + write access with the Jellyfin service user's identity. Catches ownership / ACL problems that would silently fail at fix time."><span class="material-icons">verified_user</span><span>Test read / write access</span></button>
-                                <div id="mdLibAccessSummary" class="fieldDescription" style="flex:1;min-width:16em;"></div>
+                                <button is="emby-button" type="button" id="mdLibAccessTest" class="raised mdActionBtn" title="Check read and write access as Jellyfin for the selected libraries, or all listed libraries when none are selected."><span class="material-icons">verified_user</span><span>Test read / write access</span></button>
+                                <div id="mdLibAccessSummary" class="fieldDescription" role="status" aria-live="polite" style="flex:1;min-width:16em;"></div>
                             </div>
                         </section>
 

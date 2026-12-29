@@ -24,6 +24,9 @@
         function renderTable(run, kind) {
             var fixing = kind === 'fix';
             var records = run && Array.isArray(run.Records) ? run.Records : [];
+            var scopeLabel = !run || fixing ? '' : run.ScanScope === 'Full' ? (strings.diagnosticsFullScan || 'Full scan (enabled scanners)') :
+                run.ScanScope === 'Targeted' ? (strings.diagnosticsTargetedScan || 'Targeted scan (selected scanners only)') :
+                    (strings.diagnosticsUnknownScanScope || 'Scan scope not recorded');
             var columns = [
                 fixing ? (strings.diagnosticsFixer || 'Fixer') : (strings.diagnosticsScanner || 'Scanner'),
                 strings.diagnosticsTime || 'Time'
@@ -39,6 +42,7 @@
                 (run ? esc(new Date(run.StartedAtUtc).toLocaleString()) + ' · ' + esc(run.Outcome || '') :
                     esc(fixing ? (strings.diagnosticsNoFix || 'Run fixes with diagnostics enabled to record their details.') :
                         (strings.diagnosticsNoScan || 'Run a scan with diagnostics enabled to record its details.'))) + '</span>' +
+                (scopeLabel ? '<span>' + esc(scopeLabel) + '</span>' : '') +
                 '<span>' + esc(strings.diagnosticsPeaksHint || 'Sampled host/container peaks. I/O combines reads and writes; network combines receive and send.') + '</span>' +
                 (records.some(function (r) { return r && r.ResourceSampleFailures > 0; }) ? '<span class="mdDiagnosticsWarn">' + esc(strings.diagnosticsSamplesFailed) + '</span>' : '') +
                 (fixing ? '<span>' + esc(strings.diagnosticsFixersHint || 'Totals combine calls to each fixer. Targets include dry-run previews; resolved issues count applied fixes only.') + '</span>' : '') + '</caption>' +

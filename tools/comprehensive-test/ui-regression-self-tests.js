@@ -449,12 +449,12 @@ test('Scan picker runs only the ticked scans and reports a refused start', async
     const start = code.indexOf('function requestScan(scope)');
     const end = code.indexOf('function schedulePoll()', start);
     assert(start >= 0 && end > start);
-    const requests = [];
+    const requests = [], ordinaryPosts = [];
     let reply = Promise.resolve();
     const state = { textContent: '' };
     const ctx = { overviewTab: { busy: {}, setProgress() {} }, STR: { scanStarting: 'Scanning' },
         view: { querySelector: sel => sel === '#mdScanState' ? state : { textContent: '' } },
-        settingsTab: { mdSettingsDirty: false }, post: () => Promise.resolve(),
+        settingsTab: { mdSettingsDirty: false }, post: route => { ordinaryPosts.push(route); return Promise.resolve(); },
         api: { ajax: req => { requests.push(req); return reply; } }, ApiClient: { getUrl: p => '/' + p },
         errorMessage: () => 'A scan is already running.', lifetime: { timeout() {} }, refresh() {} };
     vm.runInNewContext(code.slice(start, end), ctx);
@@ -462,6 +462,9 @@ test('Scan picker runs only the ticked scans and reports a refused start', async
     assert.equal(requests.length, 1);
     assert.equal(requests[0].url, '/MediaDash/Scan/Selected');
     assert.deepEqual(JSON.parse(requests[0].data), { Types: ['Ungrouped', 'Duplicate'] });
+    ctx.requestScan(false); await new Promise(setImmediate);
+    assert.deepEqual(ordinaryPosts, ['Scan']);
+    assert.equal(requests.length, 1);
     reply = Promise.reject(new Error('409'));
     ctx.requestScan(['Ungrouped']); await new Promise(setImmediate);
     assert.equal(ctx.overviewTab.busy.scan, false);
@@ -1333,4 +1336,49 @@ test('wizard language labels target visible chip entry fields, not hidden values
         assert(html.includes('type="hidden" id="' + id + '"'));
         assert(!html.includes('for="' + id + '"'));
     }
+});
+
+test('Recycle bin bulk restore buttons share the refresh pill styling', () => {
+    const css = fs.readFileSync(path.join(config, 'styles/errors.css'), 'utf8');
+    const selectors = css.match(/([^{}]+)\{\s*background: var\(--md-neutral\)/g)
+        .find(rule => rule.includes('#mdBinRefresh'));
+    for (const id of ['mdBinRestoreSelected', 'mdBinRestoreAll']) {
+        assert.ok(selectors.includes('#' + id), id);
+    }
+});
+
+test('Settings checks selected library permissions in one request and shows pass or fail', async () => {
+    const js = source('wizard.js');
+    const start = js.indexOf('function accessLabel(');
+    assert.ok(start >= 0);
+    const nodes = new Map();
+    function node(key) {
+        if (!nodes.has(key)) nodes.set(key, Object.assign(element(), { style: {}, children: [], disabled: false, textContent: '',
+            replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } }));
+        return nodes.get(key);
+    }
+    const calls = [];
+    const api = Object.assign(() => Promise.resolve([]), { ajax(request) {
+        calls.push(request);
+        return Promise.resolve([
+            { Name: 'Movies', Path: '/media/a', CanRead: true, CanWrite: true },
+            { Name: 'Movies', Path: '/media/b', CanRead: true, CanWrite: false, Error: 'Permission denied' }
+        ]);
+    } });
+    const context = {
+        ApiClient: { getUrl: String }, document: { createElement: () => ({ textContent: '' }) },
+        deps: { view: { querySelector: node, querySelectorAll: key => key.includes('.mdLib:checked')
+            ? [{ getAttribute: () => 'movies-id' }] : [] }, api }
+    };
+    vm.runInNewContext(js.slice(start, js.indexOf("bindRecycleAccess('#mdBinAccessTest", start)), context);
+    node('#mdLibAccessTest').fire('click');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].type, 'POST');
+    assert.equal(calls[0].url, 'MediaDash/LibraryAccessCheck/Selected');
+    assert.equal(calls[0].data, '["movies-id"]');
+    const rows = node('#mdLibAccessSummary').children.map(row => row.textContent);
+    assert.match(rows[0], /Read PASS.*Write PASS/);
+    assert.match(rows[1], /Read PASS.*Write FAIL.*Permission denied/);
+    assert.equal(node('#mdLibAccessTest').disabled, false);
 });

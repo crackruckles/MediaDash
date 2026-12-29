@@ -17,31 +17,33 @@ internal sealed class RunDiagnosticsRecording : IDisposable
     private readonly ILogger _logger;
     private readonly string _kind;
     private readonly string _stateKey;
+    private readonly string? _scanScope;
     private readonly DateTime _started = DateTime.UtcNow;
     private readonly List<JsonElement> _records = [];
     private string _outcome = "Running";
     private string? _error;
     private DateTime? _finished;
 
-    private RunDiagnosticsRecording(MediaDashDb db, ILogger logger, string kind)
+    private RunDiagnosticsRecording(MediaDashDb db, ILogger logger, string kind, string? scanScope)
     {
         _db = db;
         _logger = logger;
         _kind = kind;
+        _scanScope = scanScope;
         _stateKey = kind == "fix" ? "LastFixDiagnostics" : "LastScanDiagnostics";
     }
 
     internal static RunDiagnosticsRecording? Active(string kind)
         => kind == "fix" ? System.Threading.Volatile.Read(ref _activeFix) : System.Threading.Volatile.Read(ref _activeScan);
 
-    internal static RunDiagnosticsRecording? Start(MediaDashDb db, ILogger logger, bool enabled, string kind = "scan")
+    internal static RunDiagnosticsRecording? Start(MediaDashDb db, ILogger logger, bool enabled, string kind = "scan", string? scanScope = null)
     {
         if (!enabled)
         {
             return null;
         }
 
-        var recording = new RunDiagnosticsRecording(db, logger, kind);
+        var recording = new RunDiagnosticsRecording(db, logger, kind, scanScope);
         if (kind == "fix")
         {
             System.Threading.Volatile.Write(ref _activeFix, recording);
@@ -156,6 +158,7 @@ internal sealed class RunDiagnosticsRecording : IDisposable
         return JsonSerializer.SerializeToElement(new
         {
             StartedAtUtc = _started,
+            ScanScope = _scanScope,
             snapshot.FinishedAtUtc,
             snapshot.Outcome,
             snapshot.Error,
