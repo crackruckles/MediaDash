@@ -485,9 +485,17 @@ public sealed class MediaMovePlanningTests : IDisposable
             });
             Assert.DoesNotContain(plan.BlockingReasons, reason => reason.Contains("overlaps", StringComparison.Ordinal));
             if (collision && issue.Path.EndsWith("02.mkv", StringComparison.Ordinal))
+            {
                 Assert.Contains(plan.BlockingReasons, reason => reason.Contains("already occupied", StringComparison.Ordinal));
+                var recycle = Assert.IsType<MediaMovePlan.Entry>(plan.OccupiedRecycleSource());
+                Assert.Equal(issue.Path, recycle.Source);
+                Assert.Equal(Path.Combine(target, "MobLand.S02E02.en.srt"), recycle.Destination);
+            }
             else
+            {
                 Assert.Empty(plan.BlockingReasons);
+                Assert.Null(plan.OccupiedRecycleSource());
+            }
         }
     }
 

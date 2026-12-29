@@ -329,7 +329,7 @@
                         try { var movePlan = JSON.parse(i.DetailsJson || '{}').movePlan; moveFingerprint = movePlan && movePlan.fingerprint || ''; } catch (_) { /* Malformed plans remain blocked by the server. */ }
                     }
                     var staleFingerprint = i.Type === 'Stale' ? JSON.stringify([i.DetailsJson, i.StaleSeriesId, i.StaleSeriesName, getIssueDisposal(i.Type), getDryRun()]) : '';
-                    return i.Id + ':' + i.Status + ':' + i.RepairFailed + ':' + (i.FixBlockedReason || '') + ':' + JSON.stringify(i.Warnings) + ':' + moveFingerprint + ':' + staleFingerprint + ':' + f;
+                    return i.Id + ':' + i.Status + ':' + i.RepairFailed + ':' + (i.FixBlockedReason || '') + ':' + JSON.stringify(i.Warnings) + ':' + moveFingerprint + ':' + staleFingerprint + ':' + (i.OccupiedRecycleFingerprint || '') + ':' + f;
                 }).join(',');
             if (el.getAttribute('data-fingerprint') === fingerprint) return;
             el.setAttribute('data-fingerprint', fingerprint);
@@ -494,6 +494,10 @@
                             '<button is="emby-button" type="button" class="raised mdDismiss" data-id="' + i.Id + '"><span>' + esc(strings.dismiss) + '</span></button>';
                     }
                 }
+                if (!isDismissed && !isQueued && !getDryRun() && i.OccupiedRecyclePath && i.OccupiedRecycleFingerprint) {
+                    actionButtons += '<button is="emby-button" type="button" class="raised mdRecycleOccupied" data-id="' + esc(i.Id) +
+                        '" title="' + esc(strings.occupiedRecycleHint) + '">' + esc(strings.occupiedRecycleLabel) + '</button>';
+                }
                 if (i.Type === 'Duplicate' && i.DetailsJson) {
                     try { var d = JSON.parse(i.DetailsJson); keeperPath = d && d.keeperPath ? d.keeperPath : ''; } catch (e) { keeperPath = ''; }
                 }
@@ -587,6 +591,15 @@
             });
             el.querySelectorAll('.mdIssueRescan').forEach(function (b) {
                 b.addEventListener('click', function () { deps.rescan(b.getAttribute('data-type')); });
+            });
+            el.querySelectorAll('.mdRecycleOccupied').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var id = b.getAttribute('data-id');
+                    var issue = lastIssueList.find(function (i) { return String(i.Id) === id; });
+                    if (!issue || !issue.OccupiedRecyclePath || !issue.OccupiedRecycleFingerprint ||
+                        !window.confirm(fmt(strings.occupiedRecycleConfirm, issue.OccupiedRecyclePath))) return;
+                    messageAction(b, 'Files/RecycleOccupied/' + encodeURIComponent(id) + '?fingerprint=' + encodeURIComponent(issue.OccupiedRecycleFingerprint));
+                });
             });
             el.querySelectorAll('.mdMoveAnyway').forEach(function (b) {
                 b.addEventListener('click', function () { messageAction(b, 'Issues/' + b.getAttribute('data-id') + '/MoveAnyway'); });

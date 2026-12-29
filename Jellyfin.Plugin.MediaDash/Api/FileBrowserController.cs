@@ -41,6 +41,8 @@ namespace Jellyfin.Plugin.MediaDash.Api;
 [Produces("application/json")]
 public class FileBrowserController : ControllerBase
 {
+    internal const string OccupiedRecycleAction = "Recycled incoming file after a destination conflict";
+
     private const string UploadTempSuffix = ".mediadash.upload.tmp";
 
     // Cap at 50 GB — realistic ceiling for any single media file admins would upload via a plugin
@@ -667,9 +669,60 @@ public class FileBrowserController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult Delete([FromBody] DeleteRequest request)
+    public ActionResult Delete([FromBody] DeleteRequest request) => Recycle(request.Path);
+
+    /// <summary>Recycles only the confirmed incoming file in an occupied-destination finding.</summary>
+    /// <param name="id">The issue id.</param>
+    /// <param name="fingerprint">The plan revision shown to the admin.</param>
+    /// <returns>The result. The occupied destination is never modified.</returns>
+    [HttpPost("RecycleOccupied/{id}")]
+    public ActionResult RecycleOccupied([FromRoute] long id, [FromQuery] string fingerprint)
     {
-        if (!TryResolveInsideLibrary(request.Path, out var full, out var forbid))
+        var issue = _db?.GetIssue(id);
+        if (issue is null)
+        {
+            return NotFound();
+        }
+
+        if (Plugin.Instance?.Configuration.DryRun != false)
+        {
+            return Conflict("Dry run is on. No files were moved.");
+        }
+
+        if (issue.Status != Data.IssueStatus.Detected || issue.Type is not (Data.IssueType.Ungrouped or Data.IssueType.Misplaced)
+            || MediaMovePlan.ReadIssue(issue) is not { } plan || plan.Fingerprint != fingerprint
+            || plan.OccupiedRecycleSource() is not { } source)
+        {
+            return Conflict("This finding has changed or isn't eligible. Scan again before recycling anything.");
+        }
+
+        if ((!System.IO.File.Exists(source.Destination) && !Directory.Exists(source.Destination))
+            || _protection.IsFixerBlocked(source.Source, issue.Type))
+        {
+            return Conflict("The destination is no longer occupied or the incoming file is protected. Nothing was moved.");
+        }
+
+        var result = Recycle(source.Source, source.Inventory, id);
+        if (result is not NoContentResult)
+        {
+            return result;
+        }
+
+        try
+        {
+            _db!.TryTransitionIssueStatus(id, [Data.IssueStatus.Detected], Data.IssueStatus.Fixed);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex)
+        {
+            _logger.LogWarning(ex, "The incoming file was recycled but issue {Id} could not be closed.", id);
+        }
+
+        return Ok("Incoming file moved to the Recycle Bin. The destination was left untouched.");
+    }
+
+    private ActionResult Recycle(string path, MediaMovePlan.Payload[]? expected = null, long issueId = 0)
+    {
+        if (!TryResolveInsideLibrary(path, out var full, out var forbid))
         {
             return forbid;
         }
@@ -714,7 +767,11 @@ public class FileBrowserController : ControllerBase
         long size = 0;
         try
         {
-            if (System.IO.File.Exists(full))
+            if (expected is not null)
+            {
+                size = expected[0].Length;
+            }
+            else if (System.IO.File.Exists(full))
             {
                 size = new System.IO.FileInfo(full).Length;
             }
@@ -747,7 +804,9 @@ public class FileBrowserController : ControllerBase
                 }
             }
 
-            binPath = _recycleBin.MoveToBin(full);
+            binPath = expected is null
+                ? _recycleBin.MoveToBin(full)
+                : _recycleBin.MoveVerifiedFileToBin(full, expected, HttpContext?.RequestAborted ?? default);
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -768,10 +827,10 @@ public class FileBrowserController : ControllerBase
         {
             _history.AddHistory(new Data.HistoryEntry
             {
-                IssueId = 0,
+                IssueId = issueId,
                 Type = Data.IssueType.ManualDelete,
                 Path = full,
-                Action = "Manual delete via Files tab",
+                Action = issueId == 0 ? "Manual delete via Files tab" : OccupiedRecycleAction,
                 BytesFreed = size,
                 RecyclePath = binPath,
                 FixedAtUtc = DateTime.UtcNow,

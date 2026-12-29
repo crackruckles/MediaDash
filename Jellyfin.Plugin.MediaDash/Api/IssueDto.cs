@@ -76,6 +76,12 @@ public sealed class IssueDto
     /// <summary>Gets or sets a value indicating whether the move waits only on an unknown season, which the user can enter.</summary>
     public bool NeedsSeason { get; set; }
 
+    /// <summary>Gets or sets the single incoming file the admin can explicitly recycle after a move collision.</summary>
+    public string? OccupiedRecyclePath { get; set; }
+
+    /// <summary>Gets or sets the preview revision that must still match when the admin confirms.</summary>
+    public string? OccupiedRecycleFingerprint { get; set; }
+
     /// <summary>
     /// Gets or sets when the issue was detected (UTC).
     /// </summary>

@@ -195,11 +195,17 @@ public sealed class RecycleBin
         ? MoveManagedMetadataToBin(path, holdAfterSuccess: true)
         : MoveToBinCore(path, holdAfterSuccess: true);
 
-    private string MoveToBinCore(string path, bool holdAfterSuccess)
+    internal string MoveVerifiedFileToBin(string path, MediaMovePlan.Payload[] expected, System.Threading.CancellationToken cancellationToken)
+        => MoveToBinCore(
+            path,
+            holdAfterSuccess: false,
+            validate: () => MediaMoveSnapshot.VerifyInventory(path, expected, sameIdentity: true, cancellationToken));
+
+    private string MoveToBinCore(string path, bool holdAfterSuccess, Action? validate = null)
     {
         try
         {
-            return MoveIntoRoot(path, Root, holdAfterSuccess: holdAfterSuccess);
+            return MoveIntoRoot(path, Root, holdAfterSuccess: holdAfterSuccess, validate: validate);
         }
         catch (IOException ex) when (ex.Message == MediaMoveSafety.UnsafeSourceDeletionMessage)
         {
@@ -209,7 +215,7 @@ public sealed class RecycleBin
                 throw;
             }
 
-            return MoveIntoRoot(path, localRoot, holdAfterSuccess: holdAfterSuccess);
+            return MoveIntoRoot(path, localRoot, holdAfterSuccess: holdAfterSuccess, validate: validate);
         }
     }
 
@@ -321,7 +327,7 @@ public sealed class RecycleBin
         "Security",
         "CA3003:Review code for file path injection vulnerabilities",
         Justification = "The Files endpoint checks library containment and protection before calling MoveToBin. The destination root is the validated recycle setting or the plugin-owned metadata root.")]
-    private string MoveIntoRoot(string path, string root, bool managedMetadata = false, bool holdAfterSuccess = false)
+    private string MoveIntoRoot(string path, string root, bool managedMetadata = false, bool holdAfterSuccess = false, Action? validate = null)
     {
         MediaMoveSafety.RequireSameFilesystemMove(path, root);
         RequireBinAvailability(root);
@@ -329,6 +335,7 @@ public sealed class RecycleBin
         string target;
         lock (RenameJournalGate)
         {
+            validate?.Invoke();
             var sourceIsDir = (File.GetAttributes(path) & FileAttributes.Directory) != 0;
             if (sourceIsDir && Scanners.SystemFolderFilter.ContainsProtectedEntries(path, preserveIgnore: !managedMetadata))
             {

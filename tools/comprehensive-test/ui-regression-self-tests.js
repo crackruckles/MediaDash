@@ -51,7 +51,7 @@ function issuesEnvironment(rescan = () => {}, configCache = null) {
             querySelectorAll: selector => {
                 if (selector === 'details[data-stale-show]') return groups.map(group => group.details);
                 if (selector === '[data-stale-action]') return groups.flatMap(group => group.buttons);
-                if (selector === '.mdIssueRescan' || (selector === '.mdApprove' && (nodes.get('#mdIssueList').innerHTML || '').includes(' mdApprove"'))) return [node(selector)];
+                if ((selector === '.mdRecycleOccupied' && nodes.get('#mdIssueList').innerHTML.includes(' mdRecycleOccupied')) || selector === '.mdIssueRescan' || (selector === '.mdApprove' && (nodes.get('#mdIssueList').innerHTML || '').includes(' mdApprove"'))) return [node(selector)];
                 return [];
             },
             getAttribute(key) { return this[key]; }, setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; }
@@ -378,6 +378,29 @@ test('Legacy move findings offer a scan instead of settings or approval', async 
     e.node('.mdIssueRescan').setAttribute('data-type', 'Ungrouped');
     e.node('.mdIssueRescan').fire('click');
     assert.deepEqual(scans, ['Ungrouped']);
+});
+
+test('An occupied move confirms the incoming file and sends only the issue and plan revision', async () => {
+    const e = issuesEnvironment();
+    const reason = 'The destination is already occupied.';
+    e.tab.activate();
+    e.pending[0].resolve([{ Id: 7, Type: 'Ungrouped', Status: 'Detected', Path: '/incoming/folder',
+        FileName: 'film', FixBlockedReason: reason, OccupiedRecyclePath: '/incoming/folder/film.mkv',
+        OccupiedRecycleFingerprint: 'a'.repeat(64) },
+    { Id: 8, Type: 'Ungrouped', Status: 'Detected', Path: '/other', FileName: 'other', FixBlockedReason: reason }]);
+    await new Promise(setImmediate);
+    const markup = e.node('#mdIssueList').innerHTML;
+    assert.equal((markup.match(/Move to Recycle Bin/g) || []).length, 1);
+    const button = e.node('.mdRecycleOccupied');
+    button.setAttribute('data-id', '7');
+    button.closest = () => null;
+    button.fire('click');
+    assert.deepEqual(e.posted, []);
+    assert.match(e.confirmations[0], /incoming\/folder\/film\.mkv/);
+    assert.match(e.confirmations[0], /destination stays untouched/);
+    e.confirm();
+    button.fire('click');
+    assert.deepEqual(e.posted, ['Files/RecycleOccupied/7?fingerprint=' + 'a'.repeat(64)]);
 });
 
 test('Report-only orphan debris links to Files but never offers approval or settings', async () => {

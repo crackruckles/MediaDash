@@ -620,8 +620,25 @@ public sealed partial class MediaMovePlanner
             }
         }
 
+        var itemPath = Path.GetFullPath(item.Path);
+        MediaMovePlan.Payload[]? occupiedItemInventory = null;
+        if (entries.FirstOrDefault() is { IsDirectory: true } primary
+            && FindOccupiedDestination(entries, blockers) is not null
+            && LibraryGuard.IsUnder(itemPath, primary.Source) && File.Exists(itemPath))
+        {
+            try
+            {
+                occupiedItemInventory = MediaMoveSnapshot.CaptureRootIdentity(itemPath, cancellationToken).Export();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // The folder collision is still reported; without evidence don't offer a recycle action.
+            }
+        }
+
         return new MediaMovePlan
         {
+            OccupiedItemInventory = occupiedItemInventory,
             Type = type,
             ItemId = item.Id,
             ItemPath = Path.GetFullPath(item.Path),
@@ -977,7 +994,7 @@ public sealed partial class MediaMovePlanner
 
         if (File.Exists(target) || Directory.Exists(target))
         {
-            blockers.Add("The destination is already occupied: '" + target + "'. Nothing will be overwritten or merged.");
+            blockers.Add(OccupiedDestinationMessage(target));
         }
 
         if (_protection.IsFixerBlocked(source, type) || _protection.IsFixerBlocked(target, type)
@@ -1018,6 +1035,19 @@ public sealed partial class MediaMovePlanner
         return Directory.EnumerateFileSystemEntries(container).Any(child => !entries.Any(entry => LibraryGuard.IsUnder(entry.Destination, child)
                 || (!Paths.Equals(entry.Source, child) && LibraryGuard.IsUnder(entry.Source, child)))
             && manifest?.Steps.Any(step => Paths.Equals(step.Stage, child)) != true);
+    }
+
+    internal static string OccupiedDestinationMessage(string path) => "The destination is already occupied: '" + path + "'. Nothing will be overwritten or merged.";
+
+    internal static string? FindOccupiedDestination(IEnumerable<MediaMovePlan.Entry> entries, IReadOnlyCollection<string> reasons)
+    {
+        if (reasons.Count == 0)
+        {
+            return null;
+        }
+
+        var targets = entries.Select(entry => entry.Destination).Distinct(StringComparer.Ordinal).ToDictionary(OccupiedDestinationMessage, path => path, StringComparer.Ordinal);
+        return reasons.All(targets.ContainsKey) ? targets[reasons.First()] : null;
     }
 
     internal static bool Overlap(string first, string second) => LibraryGuard.IsUnder(first, second) || LibraryGuard.IsUnder(second, first);

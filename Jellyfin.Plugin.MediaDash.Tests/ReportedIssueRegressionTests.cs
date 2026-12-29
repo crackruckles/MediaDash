@@ -84,6 +84,75 @@ public sealed class ReportedIssueRegressionTests : IDisposable
         Assert.IsType<Microsoft.AspNetCore.Mvc.StatusCodeResult>(browser.List(outside).Result);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void OccupiedMoveRecyclesOnlyTheConfirmedIncomingFile(bool changed, bool folderMove)
+    {
+        _config.DryRun = false;
+        var library = Library();
+        var paths = Proxy<IApplicationPaths>((method, _) => method.Name == "get_DataPath" ? _root : null);
+        var bin = new RecycleBin(paths, NullLogger<RecycleBin>.Instance, _db.History, library);
+        var moveSource = Path.Combine(Media, folderMove ? "incoming-folder" : "incoming.mkv");
+        var destination = Path.Combine(Media, folderMove ? "existing-folder" : "existing.mkv");
+        var source = folderMove ? Path.Combine(moveSource, "incoming.mkv") : moveSource;
+        var keeper = folderMove ? Path.Combine(destination, "existing.mkv") : destination;
+        if (folderMove)
+        {
+            Directory.CreateDirectory(moveSource);
+            Directory.CreateDirectory(destination);
+            File.WriteAllText(Path.Combine(moveSource, "keep.srt"), "sidecar");
+        }
+
+        File.WriteAllText(source, "owned incoming file");
+        File.WriteAllText(keeper, "keeper");
+        var plan = new MediaMovePlan
+        {
+            Type = IssueType.Misplaced,
+            ItemId = Guid.NewGuid(),
+            ItemPath = source,
+            Entries = [new(moveSource, destination, folderMove, MediaMoveSnapshot.CaptureRootIdentity(moveSource).Export())],
+            OccupiedItemInventory = folderMove ? MediaMoveSnapshot.CaptureRootIdentity(source).Export() : null,
+            BlockingReasons = [MediaMovePlanner.OccupiedDestinationMessage(destination)],
+        }.Seal();
+        _db.ReplaceDetectedIssues(plan.Type, [new Issue
+        {
+            Type = plan.Type, ItemId = plan.ItemId, Path = moveSource,
+            DetailsJson = System.Text.Json.JsonSerializer.Serialize(new { movePlan = plan }, MediaMovePlan.JsonOptions),
+        }]);
+        var issue = Assert.Single(_db.GetIssues(plan.Type));
+        var browser = new FileBrowserController(new LibraryGuard(library), bin, Proxy<ILibraryMonitor>((_, _) => null), library, paths,
+            _db.History, new ProtectionService(_db.Protection, library), NullLogger<FileBrowserController>.Instance, database: _db);
+
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>(browser.RecycleOccupied(issue.Id, "old preview"));
+        _config.DryRun = true;
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>(browser.RecycleOccupied(issue.Id, plan.Fingerprint));
+        _config.DryRun = false;
+        if (changed)
+        {
+            File.WriteAllText(source, "replacement that was not confirmed");
+            Assert.IsType<Microsoft.AspNetCore.Mvc.ObjectResult>(browser.RecycleOccupied(issue.Id, plan.Fingerprint));
+            Assert.Equal("replacement that was not confirmed", File.ReadAllText(source));
+            Assert.Equal("keeper", File.ReadAllText(keeper));
+            Assert.Empty(_db.History.GetHistory());
+            return;
+        }
+
+        Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(browser.RecycleOccupied(issue.Id, plan.Fingerprint));
+        Assert.False(File.Exists(source));
+        Assert.Equal("keeper", File.ReadAllText(keeper));
+        if (folderMove)
+        {
+            Assert.Equal("sidecar", File.ReadAllText(Path.Combine(moveSource, "keep.srt")));
+        }
+
+        var history = Assert.Single(_db.History.GetHistory());
+        Assert.Equal("owned incoming file", File.ReadAllText(history.RecyclePath!));
+        bin.Restore(history.RecyclePath!, source);
+        Assert.Equal("owned incoming file", File.ReadAllText(source));
+    }
+
     [Fact]
     public void RecycleBinSeparatesFileLengthFromPrimaryFixSavings()
     {

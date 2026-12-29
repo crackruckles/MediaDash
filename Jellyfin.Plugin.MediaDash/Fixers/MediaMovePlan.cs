@@ -48,6 +48,9 @@ internal sealed record MediaMovePlan
 
     public string[] BlockingReasons { get; init; } = [];
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Payload[]? OccupiedItemInventory { get; init; }
+
     public string Fingerprint { get; init; } = string.Empty;
 
     public bool IndependentFiles { get; init; }
@@ -57,6 +60,23 @@ internal sealed record MediaMovePlan
     internal bool KeepsSharedDirectories => !Entries[0].IsDirectory
         && ((Type == IssueType.Ungrouped && ContainerIdentity.StartsWith("series-folder:", StringComparison.Ordinal))
             || ContainerIdentity.StartsWith(FilmFromShowPrefix, StringComparison.Ordinal));
+
+    internal Entry? OccupiedRecycleSource()
+    {
+        if (Entries.FirstOrDefault() is not { } primary || MediaMovePlanner.FindOccupiedDestination(Entries, BlockingReasons) is not { } occupied)
+        {
+            return null;
+        }
+
+        if (!primary.IsDirectory)
+        {
+            return primary.Source == ItemPath && primary.Inventory is [{ IsDirectory: false, FileId: not 0 }] ? primary with { Destination = occupied } : null;
+        }
+
+        return ItemPath != primary.Source && Canonical(ItemPath) && LibraryGuard.IsUnder(ItemPath, primary.Source)
+            && OccupiedItemInventory is [{ IsDirectory: false, RelativePath.Length: 0 } payload] && payload.FileId != 0
+            ? new Entry(ItemPath, occupied, false, OccupiedItemInventory) : null;
+    }
 
     internal MediaMovePlan Seal() => this with { Fingerprint = Hash(JsonSerializer.Serialize(this with { Fingerprint = string.Empty }, JsonOptions)) };
 

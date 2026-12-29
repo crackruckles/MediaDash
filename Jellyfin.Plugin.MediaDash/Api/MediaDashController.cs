@@ -219,6 +219,14 @@ public class MediaDashController : ControllerBase
             dto.FixRequiresRescan = requiresRescan;
             dto.CanMoveAnyway = issue.Status == IssueStatus.Detected && IsBlockedOnlyByParkedMove(issue);
             dto.NeedsSeason = issue.Status == IssueStatus.Detected && IsBlockedOnlyByUnknownSeason(issue);
+            if (!config.DryRun && issue.Status == IssueStatus.Detected && issue.Type is (IssueType.Ungrouped or IssueType.Misplaced)
+                && MediaMovePlan.ReadIssue(issue) is { } occupiedPlan && occupiedPlan.OccupiedRecycleSource() is { } source
+                && protectionCheck?.Invoke(source.Source, IssueType.ManualDelete) != true)
+            {
+                dto.OccupiedRecyclePath = source.Source;
+                dto.OccupiedRecycleFingerprint = occupiedPlan.Fingerprint;
+            }
+
             if (!restoredByType.TryGetValue(issue.Type, out var restored))
             {
                 restored = _db.GetRestoredPathsBlockingAutoQueue(issue.Type);
@@ -2099,7 +2107,8 @@ public class MediaDashController : ControllerBase
                     item.OriginalPath = h.Path;
                     item.Provenance = RecycleProvenance.History;
                     item.IssueType = h.Type.ToString();
-                    item.Reason = RecycleReasonMapper.ReasonFor(h.Type);
+                    item.Reason = h.Type == IssueType.ManualDelete && h.Action == FileBrowserController.OccupiedRecycleAction
+                        ? FileBrowserController.OccupiedRecycleAction : RecycleReasonMapper.ReasonFor(h.Type);
                     item.ActionText = h.Action ?? string.Empty;
                     item.TechnicalDetail = h.TechnicalDetail;
                     item.RestoreHint = RecycleReasonMapper.RestoreHintFor(RecycleProvenance.History, h.Path);

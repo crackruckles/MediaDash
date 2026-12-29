@@ -36,4 +36,22 @@ public sealed class MediaMoveRefusalMessageTests
         Assert.Equal("'Pilot.srt' was removed or renamed", MediaMoveSnapshot.DescribeChange(Root, [File("Pilot.mkv"), File("Pilot.srt")], [File("Pilot.mkv")], true));
         Assert.Equal("a new file 'Pilot.nfo' appeared in 'Dig (2026)'", MediaMoveSnapshot.DescribeChange(Root, [File("Pilot.mkv")], [File("Pilot.mkv"), File("Pilot.nfo")], true));
     }
+
+    [Fact]
+    public void OccupiedMoveOnlyOffersTheIncomingMediaFile()
+    {
+        var source = System.IO.Path.GetFullPath("incoming/film.mkv");
+        var target = System.IO.Path.GetFullPath("library/film.mkv");
+        var plan = new MediaMovePlan
+        {
+            ItemPath = source,
+            Entries = [new(source, target, false, [File("")])],
+            BlockingReasons = [MediaMovePlanner.OccupiedDestinationMessage(target)]
+        }.Seal();
+        Assert.Equal(source, plan.OccupiedRecycleSource()?.Source);
+        Assert.Null((plan with { BlockingReasons = ["An unrelated move blocker."] }).OccupiedRecycleSource());
+        Assert.Null((plan with { BlockingReasons = [MediaMovePlanner.OccupiedDestinationMessage(target), "Protected path."] }).OccupiedRecycleSource());
+        Assert.Null((plan with { ItemPath = target }).OccupiedRecycleSource());
+    }
+
 }
