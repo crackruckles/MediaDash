@@ -77,6 +77,16 @@ internal static class MediaMoveSafety
                 {
                     return;
                 }
+
+                // Fallback for NFS-backed volumes that cannot honour RENAME_NOREPLACE
+                var linuxErrorCode = Marshal.GetLastWin32Error();
+                if ((linuxErrorCode == 22 || linuxErrorCode == 17) && !DestinationOccupied(source, target))
+                {
+                    if (RenameNoReplace(currentDirectory, source, currentDirectory, target, 0) == 0)
+                    {
+                        return;
+                    }
+                }
             }
             catch (EntryPointNotFoundException error)
             {
@@ -94,6 +104,25 @@ internal static class MediaMoveSafety
         throw new IOException(
             crossFilesystem ? UnsafeSourceDeletionMessage : "Not moved: the file could not be renamed into place without risking overwriting something, so it was left where it is. Check whether something already exists at the destination, then run a scan.",
             new Win32Exception(errorCode));
+    }
+
+    private static bool DestinationOccupied(string source, string target)
+    {
+        if (!File.Exists(target) && !Directory.Exists(target))
+        {
+            return false;
+        }
+
+        if (string.Equals(source, target, StringComparison.Ordinal)
+            && PhysicalFileIdentity.TryRead(source, out var sourceId)
+            && PhysicalFileIdentity.TryRead(target, out var targetId)
+            && sourceId.Volume == targetId.Volume
+            && sourceId.FileId == targetId.FileId)
+        {
+            return false;
+        }
+
+        return true;
     }
 
     internal static void Revalidate(Issue issue, LibraryGuard guard, ProtectionService protection, IssueStore issues, string source, string target, CancellationToken cancellationToken)
