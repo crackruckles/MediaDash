@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -10,10 +11,21 @@ import uuid
 import xml.etree.ElementTree as ET
 
 
+def isolated_git_environment():
+    # Git hooks export repository-local variables. A child Git command with -C
+    # still inherits those variables and can write to the caller's worktree.
+    local_names = subprocess.run(
+        ["git", "rev-parse", "--local-env-vars"], check=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    ).stdout.splitlines()
+    names = {name.upper() for name in local_names}
+    return {key: value for key, value in os.environ.items() if key.upper() not in names}
+
+
 def git(root, *args):
     return subprocess.run(
         ["git", "-c", f"safe.directory={root.as_posix()}", "-C", str(root), *args],
-        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=isolated_git_environment(),
     ).stdout
 
 
@@ -209,7 +221,8 @@ def check_push_source(root, records):
 
 def run(command, root, log):
     try:
-        result = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        result = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                                env=isolated_git_environment())
         log.write_text(result.stdout, encoding="utf-8")
         return result.returncode, result.stdout
     except OSError as error:

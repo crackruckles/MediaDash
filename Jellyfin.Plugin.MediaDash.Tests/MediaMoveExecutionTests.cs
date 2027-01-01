@@ -965,6 +965,30 @@ public sealed class MediaMoveExecutionTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("relative")]
+    public async Task ExplicitFileMoveIgnoresUnrelatedPathlessCatalogItemsAndSupportsUndo(string? catalogPath)
+    {
+        var source = Write(Path.Combine(Movies, "selected.opaque"), "explicit bytes");
+        var target = Path.Combine(Tv, "selected.opaque");
+        _items.Add(new Movie { Id = Guid.NewGuid(), Name = "Unrelated", Path = catalogPath! });
+        _config.DryRun = false;
+        var plan = await _planner.BuildExplicitAsync([(source, target)], _items, _config, CancellationToken.None);
+        Assert.Empty(plan.BlockingReasons);
+        Assert.Empty(plan.ItemBindings);
+        var result = await _service.ExecuteExplicitAsync(plan, plan.Fingerprint, null, CancellationToken.None);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal("explicit bytes", File.ReadAllText(target));
+        Assert.False(File.Exists(source));
+        var undo = await _service.UndoAsync(result.MoveOperationId!, null, CancellationToken.None);
+        Assert.True(undo.Success, undo.Message);
+        Assert.Equal("explicit bytes", File.ReadAllText(source));
+        Assert.False(File.Exists(target));
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

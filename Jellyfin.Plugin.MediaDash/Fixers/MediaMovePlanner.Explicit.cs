@@ -24,6 +24,11 @@ public sealed partial class MediaMovePlanner
             throw new IOException("Select between one and 4096 paths for a move preview.");
         }
 
+        if (selection.Any(pair => !HasCatalogPath(pair.Source) || !HasCatalogPath(pair.Destination)))
+        {
+            throw new IOException("Every selected source and destination must have an absolute filesystem path.");
+        }
+
         var roots = _guard.GetEnabledLibraryLocations(config.EnabledLibraries);
         var blockers = new List<string>();
         var actions = new List<(string Source, string Destination)>();

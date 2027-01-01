@@ -1,4 +1,7 @@
 #!/bin/sh
 set -eu
 repo=$(git rev-parse --show-toplevel)
+# Clear repository-local Git variables before the gate starts subprocesses.
+local_env=$(git rev-parse --local-env-vars)
+unset $local_env
 exec python "$repo/tools/reported_issue_gate.py" --pre-push

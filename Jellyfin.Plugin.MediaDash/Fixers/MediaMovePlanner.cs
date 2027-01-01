@@ -663,7 +663,7 @@ public sealed partial class MediaMovePlanner
         }
 
         return peers.OfType<Series>().Where(candidate => candidate.Id != series.Id
-            && Path.IsPathFullyQualified(candidate.Path) && LibraryGuard.IsUnder(candidate.Path, targetRoot)).Any(candidate =>
+            && HasCatalogPath(candidate.Path) && LibraryGuard.IsUnder(candidate.Path, targetRoot)).Any(candidate =>
         {
             var candidateRoot = Path.Combine(targetRoot, RenameTemplate.Scrub(MediaGrouperScanner.ResolveSafeSeriesName(
                 candidate.Name, candidate.PremiereDate?.Year, Path.Combine(candidate.Path, ".episode"), targetRoot)));
@@ -1052,9 +1052,14 @@ public sealed partial class MediaMovePlanner
 
     internal static bool Overlap(string first, string second) => LibraryGuard.IsUnder(first, second) || LibraryGuard.IsUnder(second, first);
 
+    // Virtual or otherwise pathless catalog entries cannot own a filesystem path.
+    // Do not normalize them into the working directory or let them abort unrelated moves.
+    private static bool HasCatalogPath([NotNullWhen(true)] string? path)
+        => !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path);
+
     internal static MediaMovePlan.ItemBinding[] CaptureItemBindings(MediaMovePlan.Entry[] entries, IReadOnlyList<BaseItem> peers, BaseItem? relatedContainer = null) => peers
-        .Where(peer => Path.IsPathFullyQualified(peer.Path) && entries.Any(entry => LibraryGuard.IsUnder(peer.Path, entry.Source)))
-        .Concat(relatedContainer is not null && Path.IsPathFullyQualified(relatedContainer.Path) && entries.Any(entry => Overlap(relatedContainer.Path, entry.Source)) ? [relatedContainer] : [])
+        .Where(peer => HasCatalogPath(peer.Path) && entries.Any(entry => LibraryGuard.IsUnder(peer.Path, entry.Source)))
+        .Concat(relatedContainer is not null && HasCatalogPath(relatedContainer.Path) && entries.Any(entry => Overlap(relatedContainer.Path, entry.Source)) ? [relatedContainer] : [])
         .Where(peer => peer.Id != Guid.Empty).DistinctBy(peer => peer.Id).OrderBy(peer => peer.Id)
         .Select(peer => new MediaMovePlan.ItemBinding(peer.Id, Path.TrimEndingDirectorySeparator(Path.GetFullPath(peer.Path)), Identity(peer))).ToArray();
 

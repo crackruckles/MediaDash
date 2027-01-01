@@ -876,6 +876,40 @@ public sealed class MediaMovePlanningTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("relative")]
+    public async Task ExplicitMovePreservesValidOwnerBindingsDespitePathlessCatalogPeers(string? catalogPath)
+    {
+        var movie = Film("Film", Path.Combine(Movies, "Film.mkv"));
+        var peer = new Series { Id = Guid.NewGuid(), Name = "Unrelated series", Path = catalogPath! };
+        var target = Path.Combine(Tv, "Film.mkv");
+        var original = await _planner.BuildExplicitAsync([(movie.Path, target)], _items, _config, default);
+        _items.Add(peer);
+        var plan = await _planner.BuildExplicitAsync([(movie.Path, target)], _items, _config, default);
+        Assert.Empty(plan.BlockingReasons);
+        Assert.Equal(original.Fingerprint, plan.Fingerprint);
+        Assert.Equal(movie.Id, Assert.Single(plan.ItemBindings).ItemId);
+        Assert.Equal(movie.Id, Assert.Single(MediaMovePlanner.CaptureItemBindings(plan.Entries, _items, peer)).ItemId);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("relative")]
+    public async Task ExplicitMoveRefusesInvalidSelectedSourceOrDestination(string? invalid)
+    {
+        var source = Write(Path.Combine(Movies, "selected.opaque"));
+        var target = Path.Combine(Tv, "selected.opaque");
+        await Assert.ThrowsAsync<IOException>(() => _planner.BuildExplicitAsync([(invalid!, target)], _items, _config, default));
+        await Assert.ThrowsAsync<IOException>(() => _planner.BuildExplicitAsync([(source, invalid!)], _items, _config, default));
+        Assert.True(File.Exists(source));
+        Assert.False(File.Exists(target));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ExplicitMoveNeverSelectsAnEnabledLibraryRootEvenWithTrailingSeparator(bool trailingSeparator)

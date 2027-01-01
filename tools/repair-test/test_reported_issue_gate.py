@@ -2,11 +2,13 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location("reported_issue_gate", Path(__file__).resolve().parents[1] / "reported_issue_gate.py")
 gate = importlib.util.module_from_spec(SPEC)
@@ -168,6 +170,28 @@ class ReportedIssueGateTests(unittest.TestCase):
         (self.root / ".git/info/exclude").write_text("docs/\n")
         return gate.git(self.root, "rev-parse", "HEAD").decode().strip()
 
+    def test_gate_and_child_commands_do_not_inherit_the_callers_repository(self):
+        head = self.make_repo()
+        with tempfile.TemporaryDirectory(prefix="md-gate-foreign-") as other:
+            foreign = Path(other)
+            with patch.dict(os.environ, {
+                "GIT_DIR": str(self.root / ".git"),
+                "GIT_WORK_TREE": str(self.root),
+                "GIT_INDEX_FILE": str(self.root / ".git/index"),
+            }):
+                gate.git(foreign, "init", "--quiet")
+                (foreign / "fixture.txt").write_text("foreign fixture")
+                gate.git(foreign, "add", "fixture.txt")
+                gate.git(foreign, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                         "commit", "--quiet", "-m", "Foreign fixture")
+                # Also cover a raw descendant Git command, not just gate.git().
+                status, stdout = gate.run(["git", "rev-parse", "--show-toplevel"], foreign, foreign / "result.log")
+                self.assertEqual(0, status)
+                self.assertEqual(foreign.resolve(), Path(stdout.strip()).resolve())
+                self.assertNotEqual(head, gate.git(foreign, "rev-parse", "HEAD").decode().strip())
+                self.assertEqual(head, gate.git(self.root, "rev-parse", "HEAD").decode().strip())
+                self.assertEqual(b"", gate.git(self.root, "status", "--porcelain").strip())
+
     def test_code_changes_invalidate_evidence_but_text_line_endings_and_docs_do_not(self):
         self.make_repo()
         before = gate.source_digest(self.root)
@@ -234,6 +258,16 @@ class ReportedIssueGateTests(unittest.TestCase):
         self.assertIn("dirty working-tree", result.stderr + result.stdout)
         published = subprocess.run(["git", "--git-dir", remote.name, "show-ref", "--verify", "refs/heads/owned-gate-check"], capture_output=True)
         self.assertNotEqual(0, published.returncode)
+
+    def test_installer_upgrades_only_the_previous_owned_hook(self):
+        self.install_hook_fixture()
+        hook = self.root / ".git/hooks/pre-push"
+        hook.write_text('#!/bin/sh\nset -eu\nrepo=$(git rev-parse --show-toplevel)\n'
+                        'exec python "$repo/tools/reported_issue_gate.py" --pre-push\n', encoding="utf-8")
+        result = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-File", str(self.root / "tools/install-push-gate.ps1")],
+                                capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual((self.root / ".githooks/pre-push").read_text(), hook.read_text())
 
     def test_installer_preserves_an_existing_different_hook(self):
         self.install_hook_fixture()
