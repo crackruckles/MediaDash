@@ -313,6 +313,34 @@ public sealed class MediaMoveExecutionTests : IDisposable
     }
 
     [Fact]
+    public void LinuxNativeRenameStillRefusesWhenDestinationIsOccupied()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var source = Write(Path.Combine(Movies, "conflict-source.mkv"), "source bytes");
+        var target = Write(Path.Combine(Tv, "conflict-source.mkv"), "foreign bytes");
+        Assert.Throws<IOException>(() => MediaMoveSafety.RenameNoCopy(source, target, directory: false));
+        Assert.Equal("source bytes", File.ReadAllText(source));
+        Assert.Equal("foreign bytes", File.ReadAllText(target));
+    }
+
+    [Fact]
+    public void LinuxNativeRenameSamePathSwapIsANoOp()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var source = Write(Path.Combine(Movies, "same-path.mkv"), "original bytes");
+        MediaMoveSafety.RenameNoCopy(source, source, directory: false);
+        Assert.Equal("original bytes", File.ReadAllText(source));
+    }
+
+    [Fact]
     public void ManagedMetadataUsesLocalRecycleWhenMediaBinIsOnAnotherMount()
     {
         if (!OperatingSystem.IsLinux())

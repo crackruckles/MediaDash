@@ -262,7 +262,7 @@ public sealed class LibraryGuard
     public bool IsInsideLibrary(string path)
     {
         var fullPath = Path.GetFullPath(path);
-        if (MountedRecycleRoots.Contains(fullPath) || _recycleBin?.IsRecoveryLocation(fullPath) == true)
+        if (LinuxNfsFileMove.IsHoldPath(fullPath) || MountedRecycleRoots.Contains(fullPath) || _recycleBin?.IsRecoveryLocation(fullPath) == true)
         {
             return false;
         }

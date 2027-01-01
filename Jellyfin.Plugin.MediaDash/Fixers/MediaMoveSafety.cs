@@ -114,12 +114,31 @@ internal static class MediaMoveSafety
         {
             try
             {
+                if (string.Equals(source, target, StringComparison.Ordinal)
+                    && PhysicalFileIdentity.TryRead(source, out var identity) && !identity.IsReparsePoint
+                    && (directory ? Directory.Exists(source) : File.Exists(source)))
+                {
+                    return;
+                }
+
+                // Capture before the first native rename, so an unsupported or
+                // uncertain reply cannot authorize moving a replacement.
+                var fallbackIntent = directory ? null : LinuxNfsFileMove.Capture(source, target);
                 const int currentDirectory = -100;
                 const uint noReplace = 1;
                 if (RenameNoReplace(currentDirectory, source, currentDirectory, target, noReplace) == 0)
                 {
                     return;
                 }
+
+                var linuxErrorCode = Marshal.GetLastWin32Error();
+                if (LinuxNfsFileMove.Eligible(linuxErrorCode, fallbackIntent))
+                {
+                    LinuxNfsFileMove.Move(source, target, fallbackIntent!);
+                    return;
+                }
+
+                ThrowRenameError(linuxErrorCode);
             }
             catch (EntryPointNotFoundException error)
             {
@@ -131,7 +150,11 @@ internal static class MediaMoveSafety
             throw new IOException("Not moved: this system cannot rename files without risking overwriting something, so the file was left where it is. Move it by hand in your file manager instead.");
         }
 
-        var errorCode = Marshal.GetLastWin32Error();
+        ThrowRenameError(Marshal.GetLastWin32Error());
+    }
+
+    private static void ThrowRenameError(int errorCode)
+    {
         // Separate Linux bind mounts can share a device number and still reject rename with EXDEV.
         var crossFilesystem = errorCode == (OperatingSystem.IsWindows() ? 17 : 18);
         var cause = new Win32Exception(errorCode);
