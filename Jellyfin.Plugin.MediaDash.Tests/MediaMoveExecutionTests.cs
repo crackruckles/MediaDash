@@ -306,7 +306,7 @@ public sealed class MediaMoveExecutionTests : IDisposable
 
         var source = Write(Path.Combine(Movies, "native-refusal.mkv"), "original bytes");
         var target = Path.Combine(CreateCopyDeleteRefusalRoot(), "native-refusal.mkv");
-        var error = Assert.Throws<IOException>(() => MediaMoveSafety.RenameNoCopy(source, target, directory: false));
+        var error = Assert.Throws<MediaMoveSafety.CrossFilesystemRenameException>(() => MediaMoveSafety.RenameNoCopy(source, target, directory: false));
         Assert.Equal(MediaMoveSafety.UnsafeSourceDeletionMessage, error.Message);
         Assert.Equal("original bytes", File.ReadAllText(source));
         Assert.False(File.Exists(target));

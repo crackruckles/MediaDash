@@ -259,6 +259,37 @@ class ReportedIssueGateTests(unittest.TestCase):
         published = subprocess.run(["git", "--git-dir", remote.name, "show-ref", "--verify", "refs/heads/owned-gate-check"], capture_output=True)
         self.assertNotEqual(0, published.returncode)
 
+    def test_installed_hook_clears_git_environment_for_a_linked_worktree(self):
+        self.install_hook_fixture()
+        with tempfile.TemporaryDirectory(prefix="md-gate-linked-") as linked, tempfile.TemporaryDirectory(prefix="md-gate-remote-") as remote:
+            linked_path = Path(linked)
+            gate.git(self.root, "worktree", "add", "--detach", linked)
+            try:
+                # Stub only this owned fixture's gate to probe the actual installed shell hook.
+                # Always refuse the push; no fake acceptance result is generated.
+                (linked_path / "tools/reported_issue_gate.py").write_text(
+                    "import os, subprocess, sys, tempfile\n"
+                    "with tempfile.TemporaryDirectory() as repo:\n"
+                    "    subprocess.run(['git', '-C', repo, 'init', '--quiet'], check=True)\n"
+                    "    root = subprocess.check_output(['git', '-C', repo, 'rev-parse', '--show-toplevel'], text=True).strip()\n"
+                    "    assert os.path.realpath(root) == os.path.realpath(repo)\n"
+                    "print('isolated hook fixture', file=sys.stderr)\n"
+                    "sys.exit(1)\n", encoding="utf-8")
+                gate.git(linked_path, "add", "tools/reported_issue_gate.py")
+                gate.git(linked_path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                         "commit", "--quiet", "-m", "Owned hook probe")
+                head = gate.git(linked_path, "rev-parse", "HEAD")
+                gate.git(Path(remote), "init", "--bare", "--quiet")
+                result = subprocess.run(["git", "-C", linked, "push", remote, "HEAD:refs/heads/owned-probe"],
+                                        capture_output=True, text=True)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("isolated hook fixture", result.stderr)
+                self.assertEqual(head, gate.git(linked_path, "rev-parse", "HEAD"))
+                self.assertEqual(b"", gate.git(linked_path, "status", "--porcelain").strip())
+                self.assertFalse((Path(remote) / "refs/heads/owned-probe").exists())
+            finally:
+                gate.git(self.root, "worktree", "remove", linked)
+
     def test_installer_upgrades_only_the_previous_owned_hook(self):
         self.install_hook_fixture()
         hook = self.root / ".git/hooks/pre-push"

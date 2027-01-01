@@ -55,6 +55,26 @@ public sealed class RecycleBinDirectoryVisibilityTests : IDisposable
     }
 
     [Fact]
+    public void DirectorySizeBytes_IncludesHiddenFilesWithoutFollowingReparsePoints()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(_scratch, "owned")).FullName;
+        var file = Path.Combine(root, ".hidden");
+        File.WriteAllBytes(file, new byte[19]);
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(file, FileAttributes.Hidden);
+        }
+        else
+        {
+            var outside = Directory.CreateDirectory(Path.Combine(_scratch, "outside")).FullName;
+            File.WriteAllBytes(Path.Combine(outside, "unrelated.bin"), new byte[50]);
+            Directory.CreateSymbolicLink(Path.Combine(root, "linked"), outside);
+        }
+
+        Assert.Equal(19, RecycleBin.DirectorySizeBytes(root));
+    }
+
+    [Fact]
     public void DirectorySizeBytes_ReturnsZeroForMissingPath()
     {
         // Benign race: a purge / restore removed the directory between ListContents enumerating

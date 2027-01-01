@@ -76,7 +76,7 @@
       "id": "i-filesystem-compatibility-matrix",
       "title": "Filesystem and network-share compatibility matrix",
       "notes": "After 1.0.8.3 stability work, test real disposable NTFS, ext4, ZFS, Btrfs, XFS, SMB and NFS storage first, then exFAT and FAT32 (including the 4 GiB minus one byte file limit). Exercise direct and cross-mount access, same-filesystem no-overwrite move, case-only rename, hardlinks and links, filename and timestamp semantics, permissions, free-space detection, partial writes, disconnect/reconnect and crash recovery, recycle and byte-for-byte Undo. Test incorrect/unsupported capabilities as safe refusals, not successful fixes. Test NFS v3/v4 and Samba/Windows share semantics separately, including collisions between preview and publish and source changes during recovery. Avoid data-loss fallbacks; use owned fixtures and real mounts, never production media. Document support limits and retain a reusable regression matrix. PR #107 NFS fallback requires no-clobber and interruption-safe design before promotion.",
-      "kind": "task",
+      "kind": "feature",
       "versionId": "backlog",
       "createdAt": "2027-01-01T04:29:06.000Z",
       "updatedAt": "2027-01-01T04:29:06.000Z",

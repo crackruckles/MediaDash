@@ -59,8 +59,10 @@ public class PlayabilityFixerRepairTests
         {
             var oneMb = new byte[1024 * 1024];
             File.WriteAllBytes(tmp, oneMb);
-            var drive = new DriveInfo(Path.GetPathRoot(tmp) ?? "/");
-            var impossibleMultiplier = (int)Math.Min(int.MaxValue, drive.AvailableFreeSpace / oneMb.Length + 1);
+            // Measure the actual directory, not the path root (which may be a different mount).
+            Assert.True(FreeSpaceGuard.TryGetDiskSpace(Path.GetDirectoryName(tmp)!, out _, out var total));
+            var impossibleMultiplier = (int)Math.Min(int.MaxValue, total / oneMb.Length + 1);
+            Assert.True(total / oneMb.Length < int.MaxValue, "Fixture requires a volume smaller than 2 PiB.");
             Assert.False(PlayabilityFixer.HasFreeSpace(tmp, impossibleMultiplier));
         }
         finally

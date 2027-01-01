@@ -614,7 +614,7 @@ public sealed class RecycleBin
         var count = 0;
         long size = 0;
         // IgnoreInaccessible so one unreadable subfolder doesn't abort the whole size scan mid-walk.
-        var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true };
+        var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
         foreach (var batch in EnumerateOwnedBatches())
         {
             // EnumerateFiles is lazy: the directory is opened on the first MoveNext and the recursive
@@ -810,7 +810,7 @@ public sealed class RecycleBin
     internal static long DirectorySizeBytes(string path)
     {
         long size = 0;
-        var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true };
+        var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
         try
         {
             foreach (var file in Directory.EnumerateFiles(path, "*", enumOpts))

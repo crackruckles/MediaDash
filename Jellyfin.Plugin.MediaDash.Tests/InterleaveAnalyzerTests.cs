@@ -180,6 +180,15 @@ public sealed class InterleaveAnalyzerTests
         Assert.True(walk.HasAllStreams);
         Assert.Equal(12, walk.MaximumOffsetSeconds);
 
+        // Warm up optimized JIT tiers before measuring allocations. The measured
+        // million-packet walk must still allocate less than 1 KiB.
+        for (var i = 1; i <= 100_000; i++)
+        {
+            walk.Add(Video, i);
+            walk.Add(1, i + 0.1);
+            walk.Add(2, i + 0.2);
+        }
+
         var allocatedBefore = System.GC.GetAllocatedBytesForCurrentThread();
         for (var i = 1; i <= 1_000_000; i++)
         {
