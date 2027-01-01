@@ -73,6 +73,16 @@
   ],
   "items": [
     {
+      "id": "i-1083-nfs-safe-move",
+      "title": "Support NFS-backed file moves without destination overwrite (PR #107)",
+      "notes": "Contributor PR #107 identifies NFS volumes rejecting Linux renameat2(RENAME_NOREPLACE). Do not merge its rename(flags=0) fallback: another writer may create the target after the existence check and be overwritten. Preserve complete inventory, operation claims, fingerprints, no-clobber, Undo and refusal of cross-volume copying. Investigate an exclusively created, journaled private holding directory on the same mount, verified regular-file identity, atomic hard-link publication that cannot replace a target, and removal only of a positively verified private holding entry. Never unlink a public path after a link/identity check; that can delete a replacement. A crash, disconnect or ambiguous rename/link response must leave recorded recoverable paths and no unverified removal. Directory moves remain refused unless a native no-clobber operation is supported. Test both real NFS v3/v4 and simulated unsupported/collision/fault operations, concurrent source replacement/target creation, lost replies, restart and byte-exact Undo before PR integration or beta promotion. No production-media tests.",
+      "kind": "bug",
+      "versionId": "v-1-0-8-3",
+      "createdAt": "2027-01-01T04:32:00.000Z",
+      "updatedAt": "2027-01-01T04:32:00.000Z",
+      "completedAt": null
+    },
+    {
       "id": "i-filesystem-compatibility-matrix",
       "title": "Filesystem and network-share compatibility matrix",
       "notes": "After 1.0.8.3 stability work, test real disposable NTFS, ext4, ZFS, Btrfs, XFS, SMB and NFS storage first, then exFAT and FAT32 (including the 4 GiB minus one byte file limit). Exercise direct and cross-mount access, same-filesystem no-overwrite move, case-only rename, hardlinks and links, filename and timestamp semantics, permissions, free-space detection, partial writes, disconnect/reconnect and crash recovery, recycle and byte-for-byte Undo. Test incorrect/unsupported capabilities as safe refusals, not successful fixes. Test NFS v3/v4 and Samba/Windows share semantics separately, including collisions between preview and publish and source changes during recovery. Avoid data-loss fallbacks; use owned fixtures and real mounts, never production media. Document support limits and retain a reusable regression matrix. PR #107 NFS fallback requires no-clobber and interruption-safe design before promotion.",
