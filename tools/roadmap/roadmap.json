@@ -69,6 +69,11 @@
       "id": "v-1-0-7-7",
       "name": "1.0.7.7 - hotfix (released 2026-09-14)",
       "order": 12
+    },
+    {
+      "id": "v-1-0-8-4",
+      "name": "1.0.8.4 - small follow-up (planned; after 1.0.8.3 stability)",
+      "order": 14
     }
   ],
   "items": [
@@ -85,11 +90,11 @@
     {
       "id": "i-filesystem-compatibility-matrix",
       "title": "Filesystem and network-share compatibility matrix",
-      "notes": "After 1.0.8.3 stability work, test real disposable NTFS, ext4, ZFS, Btrfs, XFS, SMB and NFS storage first, then exFAT and FAT32 (including the 4 GiB minus one byte file limit). Exercise direct and cross-mount access, same-filesystem no-overwrite move, case-only rename, hardlinks and links, filename and timestamp semantics, permissions, free-space detection, partial writes, disconnect/reconnect and crash recovery, recycle and byte-for-byte Undo. Test incorrect/unsupported capabilities as safe refusals, not successful fixes. Test NFS v3/v4 and Samba/Windows share semantics separately, including collisions between preview and publish and source changes during recovery. Avoid data-loss fallbacks; use owned fixtures and real mounts, never production media. Document support limits and retain a reusable regression matrix. PR #107 NFS fallback requires no-clobber and interruption-safe design before promotion.",
+      "notes": "After 1.0.8.3 stability work, test real disposable NTFS, ext4, ZFS, Btrfs, XFS, SMB and NFS storage first, then exFAT and FAT32 (including the 4 GiB minus one byte file limit). Exercise direct and cross-mount access, same-filesystem no-overwrite move, case-only rename, hardlinks and links, filename and timestamp semantics, permissions, free-space detection, partial writes, disconnect/reconnect and crash recovery, recycle and byte-for-byte Undo. Test incorrect/unsupported capabilities as safe refusals, not successful fixes. Test NFS v3/v4 and Samba/Windows share semantics separately, including collisions between preview and publish and source changes during recovery. Avoid data-loss fallbacks; use owned fixtures and real mounts, never production media. Document support limits and retain a reusable regression matrix. PR #107 NFS fallback requires no-clobber and interruption-safe design before promotion.\n\n2027-01-01 Reddit audit: Reddit https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p0jjdly/ reports same apparent NAS mount warning for different Docker bind paths; distinguish source media, bin and plugin-data volume; validate actual mount identity even when path names share prefix. https://www.reddit.com/r/jellyfin/comments/1v518up/comment/ozto46l/ reports move/delete failures, likely permissions but unconfirmed. Include real non-root read/write/delete and restore checks with deliberate permission denial, actual mount aliases and clear guidance. Also test NFS timeout without freezing Jellyfin. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
       "kind": "feature",
       "versionId": "backlog",
       "createdAt": "2027-01-01T04:29:06.000Z",
-      "updatedAt": "2027-01-01T04:29:06.000Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
       "completedAt": null
     },
     {
@@ -105,11 +110,11 @@
     {
       "id": "i-1083-blind-playability-safety",
       "title": "Reject damaged repair outputs and verify intentional track delays",
-      "notes": "Independent 107-file corpus recovered a WMA remux that MediaDash called successful even though a full FFmpeg decode rejected a short audio packet. Playability repair now requires strict staged decode of every real video/audio stream before publishing; normal scan tolerance and separate truncated MP3 packet verification remain. The corpus also exposed a healthy short Matroska file with delayed audio whose combined decode clock ends at the earlier video endpoint. For that exact timeline shape, independently confirm strict decode reaches both declared endpoints before clearing the duration-only warning, keeping real decode errors and truncation reports. Preserve original and Undo behavior. Severely truncated seekable WMV/ASF can expose stream headers but no playable duration. Require matching fixed-packet Data Object and File Properties evidence before reporting substantial missing payload; report only, preserve the file, and do not misclassify optional missing index, small tails or broadcasts. Re-run exact-host acceptance before release.",
+      "notes": "Independent 107-file corpus recovered a WMA remux that MediaDash called successful even though a full FFmpeg decode rejected a short audio packet. Playability repair now requires strict staged decode of every real video/audio stream before publishing; normal scan tolerance and separate truncated MP3 packet verification remain. The corpus also exposed a healthy short Matroska file with delayed audio whose combined decode clock ends at the earlier video endpoint. For that exact timeline shape, independently confirm strict decode reaches both declared endpoints before clearing the duration-only warning, keeping real decode errors and truncation reports. Preserve original and Undo behavior. Severely truncated seekable WMV/ASF can expose stream headers but no playable duration. Require matching fixed-packet Data Object and File Properties evidence before reporting substantial missing payload; report only, preserve the file, and do not misclassify optional missing index, small tails or broadcasts. Re-run exact-host acceptance before release.\n\n2027-01-01 Reddit audit: Original AVI false positives confirmed improved by Reddit reporter https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p5kdtun/; other container errors still possible. Preserve historical AVI regressions and separate diagnostic classification follow-up i-1084-playability-diagnostics. Exact-host tests still pending for release. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
       "kind": "bug",
       "versionId": "v-1-0-8-3",
       "createdAt": "2026-12-22T07:38:06.000Z",
-      "updatedAt": "2026-12-22T07:38:06.000Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
       "completedAt": null
     },
     {
@@ -315,11 +320,11 @@
     {
       "id": "i-180-02",
       "title": "Audio conversion scanner + fixer",
-      "notes": "Depends on 1.1 policy, protection, preview and history support. Add an option to retain original audio and add a compatible track, with explicit storage cost. Preserve original-language, commentary and audio-description tracks unless the selected policy explicitly removes them. Bring the referenced memory-only plan into a repository spec before implementation.\n\nEarlier planning notes (retained for context):\nAudioConversionScanner/Fixer. Four detection triggers (immersive downgrade, channel ceiling, bitrate ceiling, sample-rate ceiling), setup wizard with 5 preset ladders (TV/Soundbar/Surround/Home theatre/Custom), combined-pass integration with Track + Transcode fixers. Full plan in project_mediadash_audio_scanner memory.",
+      "notes": "Depends on 1.1 policy, protection, preview and history support. Add an option to retain original audio and add a compatible track, with explicit storage cost. Preserve original-language, commentary and audio-description tracks unless the selected policy explicitly removes them. Bring the referenced memory-only plan into a repository spec before implementation.\n\nEarlier planning notes (retained for context):\nAudioConversionScanner/Fixer. Four detection triggers (immersive downgrade, channel ceiling, bitrate ceiling, sample-rate ceiling), setup wizard with 5 preset ladders (TV/Soundbar/Surround/Home theatre/Custom), combined-pass integration with Track + Transcode fixers. Full plan in project_mediadash_audio_scanner memory.\n\n2027-01-01 Reddit audit: Audio-only stereo/2.1 downmix request https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p65t1ux/ and https://www.reddit.com/r/jellyfin/comments/1v518up/mediadash_plugin/ (West-Tie-3924). Explicit channel presets; stereo to surround is not true restored spatial content. Video stream copy, preserve original audio by default, validate track selection, sync, loudness/clipping and all retained streams; document that channel conversion requires audio re-encode, not merely remux. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
       "kind": "feature",
       "versionId": "v-1-3-0-0",
       "createdAt": "2026-09-05T13:00:00Z",
-      "updatedAt": "2026-09-18T07:49:16Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
       "completedAt": null
     },
     {
@@ -455,21 +460,21 @@
     {
       "id": "bb59c42f-6e70-4d9e-8ef2-7d49fda0bbda",
       "title": "Explicit main-audio and subtitle retention policies",
-      "notes": "Define main audio using language, default disposition and user preference rather than stream order. Preview removals and protect commentary, audio description, original-language audio, forced subtitles and accessibility tracks by default. Never remove the last audio track. Integrate with per-library profiles and combined passes.\n\nEarlier planning notes (retained for context):\n",
+      "notes": "Define main audio using language, default disposition and user preference rather than stream order. Preview removals and protect commentary, audio description, original-language audio, forced subtitles and accessibility tracks by default. Never remove the last audio track. Integrate with per-library profiles and combined passes.\n\nEarlier planning notes (retained for context):\n\n\n2027-01-01 Reddit audit: Original language feature requested by two users https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p5sn0tx/. Basic Original language picker shipped in 1.0.8.0 (#78; OriginalLanguageFlowTests), including selected languages plus Jellyfin metadata original. Broader policy is still planned: prove ambiguous/missing provider language is conservative and maintain explicit commentary/accessibility protections. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
       "kind": "feature",
       "versionId": "v-1-3-0-0",
       "createdAt": "2026-09-05T13:38:19.622Z",
-      "updatedAt": "2026-09-18T07:49:16Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
       "completedAt": null
     },
     {
       "id": "d58754bb-ad8b-4e49-b99f-11869b6ae6fb",
       "title": "Reintroduce duplicate auto-fix with confidence and protection gates",
-      "notes": "Start with exact byte-identical duplicates, respect editions and protected items, show keeper reasoning, and require an explicit opt-in. Broader automatic matching depends on fixture evidence for remakes, editions and multi-episode files. Recheck both keeper and losing copy before disposal.\n\nEarlier planning notes (retained for context):\n",
+      "notes": "Start with exact byte-identical duplicates, respect editions and protected items, show keeper reasoning, and require an explicit opt-in. Broader automatic matching depends on fixture evidence for remakes, editions and multi-episode files. Recheck both keeper and losing copy before disposal.\n\nEarlier planning notes (retained for context):\n\n\n2027-01-01 Reddit audit: Reports https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p5ivl1o/ and thread Excellent-Dependent4: artwork incorrectly paired with video and false positives despite DB IDs. Stable 1.0.6/1.0.7.3/1.0.8.2 duplicate improvements and current type/sidecar, provider/year/episode evidence gates materially address these classes. Keep exact JPG/MKV and differing IDs/editions negative fixtures; no claim all false positives resolved. Coordinate user-selected keeper with i-1084-duplicate-review-playback. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
       "kind": "feature",
       "versionId": "v-1-4-0-0",
       "createdAt": "2026-09-05T13:39:06.896Z",
-      "updatedAt": "2026-09-18T07:49:16Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
       "completedAt": null
     },
     {
@@ -925,11 +930,11 @@
     {
       "id": "i-110-container-io-throttle",
       "title": "Catastrophic disk I/O in Docker / LXC when Low System Impact mode is off (GitHub #72)",
-      "notes": "Reporter (@spectre10) saw MediaDash pin disk I/O at 100% and make the whole homelab unresponsive twice after a Jellyfin container upgrade silently re-enabled the plugin. The workaround (toggle Low System Impact mode) only helps users who already know about it — by the time an unresponsive server surfaces the plugin as the cause, the user may have disabled the whole plugin.\n\nRoot-cause investigation: SystemStats disk-IO reader uses /proc/diskstats which is host-wide inside LXC; cgroup v2 io.stat is the per-container surface. If the container runtime misreports headroom, the idle-check never defers. Audit the resource probe for container-safe paths and bias toward 'treat unknown as busy' instead of 'treat unknown as free'.\n\nMinimum shippable: detect container runtime (/.dockerenv, DOCKER_HOST, cgroup v2 markers, LXC env vars) during first-run wizard + plugin load; when detected, default Low System Impact mode ON instead of OFF, and surface a one-shot Overview banner explaining why. User can disable later. Full ioStat fix follows if the heuristic isn't enough.\n\nSafety-critical — this is the second GitHub report of 'MediaDash took down my server' (first was GitHub #24, closed via recycle-bin cap). The 1-click guardrail matters more than perfect metering.",
+      "notes": "Reporter (@spectre10) saw MediaDash pin disk I/O at 100% and make the whole homelab unresponsive twice after a Jellyfin container upgrade silently re-enabled the plugin. The workaround (toggle Low System Impact mode) only helps users who already know about it — by the time an unresponsive server surfaces the plugin as the cause, the user may have disabled the whole plugin.\n\nRoot-cause investigation: SystemStats disk-IO reader uses /proc/diskstats which is host-wide inside LXC; cgroup v2 io.stat is the per-container surface. If the container runtime misreports headroom, the idle-check never defers. Audit the resource probe for container-safe paths and bias toward 'treat unknown as busy' instead of 'treat unknown as free'.\n\nMinimum shippable: detect container runtime (/.dockerenv, DOCKER_HOST, cgroup v2 markers, LXC env vars) during first-run wizard + plugin load; when detected, default Low System Impact mode ON instead of OFF, and surface a one-shot Overview banner explaining why. User can disable later. Full ioStat fix follows if the heuristic isn't enough.\n\nSafety-critical — this is the second GitHub report of 'MediaDash took down my server' (first was GitHub #24, closed via recycle-bin cap). The 1-click guardrail matters more than perfect metering.\n\n2027-01-01 Reddit audit: Reddit https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p5l5fxd/: unprivileged Ubuntu LXC (6 CPUs/4 GB), Jellyfin 10.11.11, Proxmox 9.2.3, NFS UNAS-Pro RW, scan froze server. Do not assume rename fallback fixes a stalled read. 1.0.8.2 added throttled hash reads, ionice and native library-scan coordination; 1.0.8.3 isolates tool/network timeout diagnostics. Reproduce NFS outage/hung syscalls, server health and cancellation under load separately; no unsafe forced changes. Review in current release validation and keep deeper cgroup work scheduled. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
       "kind": "bug",
       "versionId": "v-1-1-0-0",
       "createdAt": "2026-10-11T13:30:00Z",
-      "updatedAt": "2026-10-11T13:30:00Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
       "completedAt": null
     },
     {
@@ -945,11 +950,11 @@
     {
       "id": "i-110-anime-split",
       "title": "Split Anime target into Anime TV and Anime Movies (GitHub #66)",
-      "notes": "Reporter (@CerealKing) wants Media Sorter to route anime episodes and anime films into separate libraries, same as the Movies/TV split for live-action content.\n\nMinimum shippable: PluginConfiguration gains AnimeTvTargetPath + AnimeMoviesTargetPath (replacing the single AnimeTargetPath). First-run wizard step 6 (Media sorter) adds the second input. MediaSorterScanner routes to the TV path when BaseItemKind = Episode and to the Movies path when Kind = Movie. Migration: existing AnimeTargetPath carries over to BOTH new paths until the user edits them.\n\nFull auto-routing is blocked on anime-aware metadata (owner comment: Jellyfin's native 'cartoon' collection type can't distinguish anime from western animation; AniDB and Shokofin plugins can, but that's a bigger lift). The split-settings minimum works today for users who route manually via the file-browser context menu (shipped in 1.0.8.0 via i-108 manual-add-issue). The AniDB / Shokofin integration follows when a user with one configured volunteers for testing.",
+      "notes": "Reporter (@CerealKing) wants Media Sorter to route anime episodes and anime films into separate libraries, same as the Movies/TV split for live-action content.\n\nMinimum shippable: PluginConfiguration gains AnimeTvTargetPath + AnimeMoviesTargetPath (replacing the single AnimeTargetPath). First-run wizard step 6 (Media sorter) adds the second input. MediaSorterScanner routes to the TV path when BaseItemKind = Episode and to the Movies path when Kind = Movie. Migration: existing AnimeTargetPath carries over to BOTH new paths until the user edits them.\n\nFull auto-routing is blocked on anime-aware metadata (owner comment: Jellyfin's native 'cartoon' collection type can't distinguish anime from western animation; AniDB and Shokofin plugins can, but that's a bigger lift). The split-settings minimum works today for users who route manually via the file-browser context menu (shipped in 1.0.8.0 via i-108 manual-add-issue). The AniDB / Shokofin integration follows when a user with one configured volunteers for testing.\n\n2027-01-01 Reddit audit: Reddit https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p5e7ttk/ confirms earlier anime patch did not resolve the reporter. 1.0.8.2 corrected grouping when anime destination configured; add tagged anime already in Anime root versus ordinary TV/western animation fixtures and avoid misroute when metadata is ambiguous. Specific earlier environment not reverified; retain existing split as future work. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
       "kind": "feature",
       "versionId": "v-1-1-0-0",
       "createdAt": "2026-10-11T13:30:00Z",
-      "updatedAt": "2026-10-11T13:30:00Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
       "completedAt": null
     },
     {
@@ -1219,6 +1224,76 @@
       "versionId": "backlog",
       "createdAt": "2026-12-23T04:38:41Z",
       "updatedAt": "2026-12-23T04:38:41Z",
+      "completedAt": null
+    },
+    {
+      "id": "i-1083-season-extras-safety",
+      "title": "Keep season extras in their intended subfolder",
+      "notes": "Newest report: https://www.reddit.com/r/jellyfin/comments/1v518up/comment/19uxwetfcmco1/ — a bonus video named like an episode under Show/Season NN/extras is proposed for relocation into Season NN. Current MediaMovePlanner.Build applies canonical episode location checks to Episode items; its ExtraFolders guards apply to container inventory, not necessarily the selected item. Reproduce before editing. Classify legitimate Jellyfin extras folders and their descendants relative to the verified series/season root (case-insensitive documented names), not arbitrary filenames or generic ancestors; preserve extras, associated tracks, and other content during Ungrouped, Misplaced and OrphanedDebris scans/fix-time revalidation. Treat unknown/misindexed extra as report-only/no destructive action; invalidate already-approved unsafe plans; legitimate episodes outside canonical layout and Season 00/Specials still group. Reproduce positive, negative, stale approval and rescan on both host lines, with hash/Undo checks for any explicit manual move. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
+      "kind": "bug",
+      "versionId": "v-1-0-8-3",
+      "createdAt": "2027-01-01T07:10:53.572Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
+      "completedAt": null
+    },
+    {
+      "id": "i-1083-reddit-settings-persistence",
+      "title": "Investigate reported settings reverting after reload",
+      "notes": "Reported https://www.reddit.com/r/jellyfin/comments/1v518up/comment/19ubehz0rs1i9/ — no Jellyfin/MediaDash version, install type, failed request or log supplied. 1.0.8.3 has settled pill highlighting, saved-mode loading and failure/retry improvements, but the specific report is not reproduced or closed. Test settings/config and library-list GET failure, blocked API, 401/403/proxy 5xx, malformed response, save rejection, slow requests, reload and stale overlapping saves; never overwrite saved state with defaults, show clear error and Retry, verify server values and UI after reload/restart on both ABIs. Await reporter details if no reproduction; do not guess a cause or block solely on an unsupported hypothesis. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
+      "kind": "bug",
+      "versionId": "v-1-0-8-3",
+      "createdAt": "2027-01-01T07:10:53.572Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
+      "completedAt": null
+    },
+    {
+      "id": "i-1083-reddit-fixer-noop",
+      "title": "Verify fixes never disappear as a silent no-op",
+      "notes": "Report https://www.reddit.com/r/jellyfin/comments/1v518up/comment/19rhv7j3io5uo/ (Linux Mint, initial dry scan; approved quality/language fixes vanished with no file changes or recycle copy). Multiple fixes since 1.0.8.0, especially 1.0.8.1 Issues API and 1.0.8.2 recurrence/no-work messages; exact report not independently reproduced. Verify dry-run versus real run, user approvals, disabled modes, no-runnable work, missing FFmpeg, space/permission refusal, cancellation during playback and successful track/quality fixes against disposable files. Dry-run explicitly says no writes; skipped/failed findings remain visible and distinguishable; completed findings only clear after verified mutation or no longer applicable, with accurate History and next-scan behavior. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
+      "kind": "bug",
+      "versionId": "v-1-0-8-3",
+      "createdAt": "2027-01-01T07:10:53.572Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
+      "completedAt": null
+    },
+    {
+      "id": "i-1084-duplicate-review-playback",
+      "title": "Review duplicate groups, choose keeper and play each candidate",
+      "notes": "Two related requests https://www.reddit.com/r/jellyfin/comments/1v518up/comment/ozt6i67/ and https://www.reddit.com/r/jellyfin/comments/1v518up/comment/ph01fmw/. Current Issues UI displays recommended keeper path plus losing path and opens Files, not every candidate with explicit keeper selection and Jellyfin playback. Plan a compact duplicate-group detail showing all valid copies, recommended keeper and why, metadata/size/codec/resolution and individual safe Jellyfin item/details/play links (remote browser and merged versions). Let admin choose keeper and exact copies to recycle; no automatic deletion or changed default policy. Validate choice and authorization server-side against fresh group and fingerprints, never permit all copies to be removed; protected/changed/unreachable/memberless groups refuse. Re-use existing UI styling. If grouped selection requires broader changes, defer it rather than widen a small .4 release; coordinate with duplicate automation card d58754bb-ad8b-4e49-b99f-11869b6ae6fb. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
+      "kind": "feature",
+      "versionId": "v-1-0-8-4",
+      "createdAt": "2027-01-01T07:10:53.572Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
+      "completedAt": null
+    },
+    {
+      "id": "i-1084-playability-diagnostics",
+      "title": "Distinguish decoder warnings, suspect playback and confirmed damage",
+      "notes": "Several reports https://www.reddit.com/r/jellyfin/comments/1v518up/comment/ozt6i67/ https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p56vumc/ https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p5e7ttk/ https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p5ivl1o/. AVI false positives improved in 1.0.7-era release; wider classes remain. Preserve FFmpeg first pass and strict staged repair validation; distinguish warnings where Jellyfin can play, unsuccessful/inconclusive verification, repeatable file-caused playback failure, and confirmed damage. Targeted Quick Target Sweep from Jellyfin logs should not label client, network, permission or hardware failures as corruption. Test healthy warnings, AVI, long files with damage near end, multi-track audio, direct play/transcode and seeking; no broad repair or removal based only on a warning. Coordinate with blind-playability safety and interleave test cards. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
+      "kind": "feature",
+      "versionId": "v-1-0-8-4",
+      "createdAt": "2027-01-01T07:10:53.572Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
+      "completedAt": null
+    },
+    {
+      "id": "i-1084-analytics-consent",
+      "title": "Verify community statistics consent and disclosure",
+      "notes": "Privacy question https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p0i8a6j/. Setup and Settings already expose the analytics switch. However CHANGELOG 1.0.0 says off by default while PluginConfiguration constructor and first-run wizard on both stable and beta turn it on. AnalyticsReporter sends aggregate fix counts, bytes, converter breakdown, versions/month and a rotating pseudonymous ID, not just bytes saved. Reconcile actual behavior with disclosure; recommend explicit affirmative opt-in before outbound stats (including first run, reset and upgrade, preserve explicit choices when identifiable), show exactly fields/destination and distinguish analytics from provider queries, report opt-out clearly. Verify using a fake endpoint that consent absent/off means zero outbound telemetry and no personally identifying file paths or names are sent; test old config migration. This card is planning, not a claim of changed defaults. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
+      "kind": "bug",
+      "versionId": "v-1-0-8-4",
+      "createdAt": "2027-01-01T07:10:53.572Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
+      "completedAt": null
+    },
+    {
+      "id": "i-backlog-smart-megaraid",
+      "title": "SMART on MegaRAID and other behind-controller drives",
+      "notes": "Report https://www.reddit.com/r/jellyfin/comments/1v518up/comment/p6uahzd/ explicitly needs smartctl -d megaraid,N. Current SmartHealthProbe handles WMI, direct smartctl paths, JSON parsing, timeout/unknown and network-share limitations, but no verified MegaRAID discovery. Research safe read-only device inventory and map controller/slot to physical disk, show per-drive health/temperature without claiming virtual volume health; use validated argument list, no arbitrary shell, elevated access only when explicitly configured, no self-tests or controller changes. Cover mocked device discovery, malformed JSON, denied/unsupported and actual opt-in test hardware; unknown remains unknown. Low priority after stability. See docs/testing/REDDIT-FEEDBACK-AUDIT-2027-01-01.md.",
+      "kind": "feature",
+      "versionId": "backlog",
+      "createdAt": "2027-01-01T07:10:53.572Z",
+      "updatedAt": "2027-01-01T07:10:53.572Z",
       "completedAt": null
     }
   ]

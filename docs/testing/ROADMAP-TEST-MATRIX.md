@@ -132,3 +132,17 @@ if ($missing.Count -or $stale.Count -or $duplicates.Count) {
 }
 "Covered $($openIds.Count) unfinished roadmap cards (specifications only)."
 ```
+
+## Reddit community feedback additions — 2027-01-01
+
+See [feedback audit](REDDIT-FEEDBACK-AUDIT-2027-01-01.md) for source links and stable/beta evidence distinctions. The historic count in the header is not a count of today's cards. These are planned acceptance cases, not newly executed tests.
+
+| Card ID | Required acceptance cases |
+|---|---|
+| `i-1083-season-extras-safety` | Episode-identified bonus file under Season 01/extras with S01E01 filename; supported extras variants, nested assets, ordinary misplaced episode, real Specials episode; scan and stale approved fixer must not relocate/recycle extras. Explicit manual moves remain previewed and recoverable. Rerun both Jellyfin hosts. |
+| `i-1083-reddit-settings-persistence` | Direct and reverse-proxy-style GET/save errors, slow/reordered responses, stale config, user reload and restart; saved server value and displayed selection agree, failure prevents default overwrite and permits Retry. |
+| `i-1083-reddit-fixer-noop` | Dry run, real accepted fix, failed dependency, low space, disabled mode, `NoRunnable`, stopped run and recurrence; assert hashes, bins, History and Issues status. No false success or disappearing unresolved findings. |
+| `i-1084-duplicate-review-playback` | 2+ copies including merged versions and missing remote local path; explicit keeper choice, authenticated correct item per playback link, forged/stale selection and protected/changed keeper refused, no disposal of last good copy, reversible recycle, accessible themed UI. |
+| `i-1084-playability-diagnostics` | Healthy warning, uncheckable timeout, real AVI/MKV corruption, end-of-file damage, seeking, audio-track switch, direct and transcode, client-only failure; distinguish suspected vs confirmed, no warning-only repair, strict output verification. |
+| `i-1084-analytics-consent` | New install, older setting absent, explicit choices, reset and restart; fake endpoint sees no requests without consent, aggregate field disclosure matches exact payload and contains no file paths/names, disabling stops future submissions. |
+| `i-backlog-smart-megaraid` | Valid physical disk mapping, duplicate serials, two slots, JSON parse failure, permission denied and unsupported controller; mock read-only invocation with validated argument list; actual hardware required before support claim. |
