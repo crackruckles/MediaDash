@@ -9,6 +9,22 @@
     "imageUrl": "https://raw.githubusercontent.com/crackruckles/MediaDash/main/logo.png",
     "versions": [
       {
+        "version": "1.0.8.4",
+        "changelog": "[BETA] Existing 1.0.8.3 stability preview plus safeguarded NFS regular-file moves (PR #107; issue #108). Preserves no-overwrite and recovery safeguards. All 2,884 backend, 151 dashboard and 26 release-gate tests passed; actual Longhorn/Synology NFS validation pending. Test on disposable media and preserve recovery holds; see release notes.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/crackruckles/MediaDash/releases/download/v1.0.8.4-beta/mediadash_1.0.8.4-beta.zip",
+        "checksum": "8ff0c1fba47d463fc53af6139c41165a",
+        "timestamp": "2027-01-02T05:38:41Z"
+      },
+      {
+        "version": "1.0.8.4",
+        "changelog": "[BETA] Existing 1.0.8.3 stability preview plus safeguarded NFS regular-file moves (PR #107; issue #108). Preserves no-overwrite and recovery safeguards. All 2,884 backend, 151 dashboard and 26 release-gate tests passed; actual Longhorn/Synology NFS validation pending. Test on disposable media and preserve recovery holds; see release notes.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/crackruckles/MediaDash/releases/download/v1.0.8.4-beta/mediadash_1.0.8.4-beta.zip",
+        "checksum": "8ff0c1fba47d463fc53af6139c41165a",
+        "timestamp": "2027-01-02T05:38:41Z"
+      },
+      {
         "version": "1.0.8.3",
         "changelog": "[BETA] Stability preview: safer repair validation and Undo, settings and scan/fix progress corrections, recycle-bin and move recovery improvements, Files move-preview null-path fix, and Linux storage accounting corrections. Please report regressions with MediaDash/Jellyfin versions and sanitized diagnostics. Offline tests passed; fresh live platform/NAS validation remains pending. The unsafe NFS fallback from PR 107 is not included.",
         "targetAbi": "12.0.0.0",
