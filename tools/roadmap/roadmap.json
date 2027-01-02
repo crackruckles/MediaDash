@@ -1305,6 +1305,16 @@
       "createdAt": "2027-01-02T04:48:32.929Z",
       "updatedAt": "2027-01-02T04:48:32.929Z",
       "completedAt": null
+    },
+    {
+      "id": "i-1084-beta-build-update-channel",
+      "title": "Beta-aware update notification and safe same-version build updates",
+      "notes": "Investigate Craig's proposal to keep the public semantic version (e.g. 1.0.8.3) while updating successive beta builds without requiring a new four-part assembly version each time. Current dashboard checkForUpdate in page-controller.js calls GitHub releases/latest (stable only) and compares numeric version, so neither prereleases nor same-version revisions are detected. Provide explicit beta opt-in/channel selection (verify enabled official beta repository and trusted installed artifact provenance; stable installations must never be switched by inference), immutable per-build release assets, signed/revisioned metadata containing monotonic build sequence, UTC publication timestamp, commit/build identifier, ABI and SHA-256; match installed embedded build ID/hash rather than filesystem mtime or tag alone. Show current/latest build, changes and a themed admin-only update button; optional automatic beta mode only by explicit opt-in. Bypass the numeric version comparison, not Jellyfin's security/install lifecycle. Investigate explicit package installation by named repository and exact version through Jellyfin's supported installer (PackageController accepts version/repositoryUrl, but same-version directory replacement/Windows locks and multi-repo duplicate selection are not verified safe). Never self-overwrite a loaded DLL or modify package directories, auto restart, or remove an existing plugin to force an update. If supported APIs cannot safely handle exact revision, retain notification/manual download and/or normally increment package version. Check publisher authenticity, pinned artifact/hash, ABI and no rollback/replay, staging and recoverable backups, settings/history/database compatibility, refuse active scan/fix/playback, report pending restart and verify running build after restart. Test isolated Jellyfin 10.11/12/Linux/Docker/Windows, both repos enabled, equal version different revision, stable promotion, stale/invalid metadata, offline/failed install, rollback/data preservation, locked DLL and no update loop; coordinate with monthly active beta statistics. Existing beta installations must receive one initial supported bridge update before custom checking is available. Investigation planned for 1.0.8.4, not a change to current 1.0.8.3 or authorization to republish.",
+      "kind": "feature",
+      "versionId": "v-1-0-8-4",
+      "createdAt": "2027-01-02T05:14:11.884Z",
+      "updatedAt": "2027-01-02T05:14:11.884Z",
+      "completedAt": null
     }
   ]
 }
