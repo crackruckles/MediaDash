@@ -1295,6 +1295,16 @@
       "createdAt": "2027-01-01T07:10:53.572Z",
       "updatedAt": "2027-01-01T07:10:53.572Z",
       "completedAt": null
+    },
+    {
+      "id": "i-1084-monthly-active-beta-installs",
+      "title": "Count monthly active beta installations in community statistics",
+      "notes": "Add a separate monthly active beta-installation count alongside existing Community impact statistics. Reuse the existing opt-in AnalyticsReporter and monthly rotating installation identifier; report only a minimal release-channel/build provenance marker and existing plugin version/month, not usernames, media paths, IP-based identity or additional persistent tracking. Define active as a consenting installation that reports a valid heartbeat at least once in a UTC calendar month, even if no scan/fix ran; downloads and GitHub stars are not active users. Deduplicate repeated reports/restarts by monthly pseudonymous installation ID; count distinct active beta installs (not people), allow one installation per month, distinguish total active/stable/beta/unknown without double-counting the total. Determine beta status using trustworthy build/catalog provenance, not a hardcoded version-number list: stable and beta can share a version number, and a beta artifact can later be promoted. Document how promoted builds and within-month channel switching are classified; treat older/unknown clients as unknown, never fabricate or retroactively infer beta counts. Update existing community stats collector/README presentation with monthly beta count, clear reporting period and opt-in coverage caveat, retain compatibility with old payloads, make failed stats delivery nonblocking and respect opt-out (zero outbound reports when disabled). Coordinate with i-1084-analytics-consent; no change to consent or extra data collection without disclosure. Acceptance: fake-endpoint tests for zero-fix heartbeat, duplicate submissions, month rollover, stable/beta of same version, promotion/channel switch, unknown legacy payload, opt-out/no transmission, collector aggregation and public display; no real user telemetry during tests. Feature planned for 1.0.8.4, not 1.0.8.3.",
+      "kind": "feature",
+      "versionId": "v-1-0-8-4",
+      "createdAt": "2027-01-02T04:48:32.929Z",
+      "updatedAt": "2027-01-02T04:48:32.929Z",
+      "completedAt": null
     }
   ]
 }
